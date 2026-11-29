@@ -1,0 +1,4 @@
+version=1.2.3
+url=https://github.com/cau2abcnb-rgb/oneall-update/releases/download/v1.2.3/oneall_update.zip
+sha256=12158ff20965aa365c7f85d21b44a004fcdfe613c17b3388fe08ac3fb7b4339a
+sig=15fa0f2b51f3d74e15b97394958b7a5561f9802fff908e6f4b6cc6d8b8cd1c65aacb49257669cc22d265bbe2833900864ba9a1bb1fb9637c99bcede63fe46a04
