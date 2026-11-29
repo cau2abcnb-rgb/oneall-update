@@ -1,0 +1,82 @@
+name: release-oneall
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-oneall
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Kiểm tra phiên bản nhất quán
+        id: v
+        run: |
+          set -eu
+          VER="$(head -n1 OneAll/VERSION | tr -d ' \r\n')"
+          HDR="$(sed -n 's/^#define ONEALL_VERSION "\(.*\)"/\1/p' OneAll/src/common.hpp)"
+          echo "$VER" | grep -Eq '^[0-9]+(\.[0-9]+){1,3}$' || { echo "::error::VERSION không hợp lệ: $VER"; exit 1; }
+          [ "$VER" = "$HDR" ] || { echo "::error::VERSION ($VER) khác ONEALL_VERSION trong common.hpp ($HDR)"; exit 1; }
+          LABEL="$(jq -r .label OneAll/config.json)"
+          case "$LABEL" in
+            *"v$VER"|*"v${VER%.*}") ;;
+            *) echo "::error::Nhãn config.json ($LABEL) chưa có v$VER hoặc v${VER%.*}"; exit 1;;
+          esac
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$VER" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME không khớp VERSION v$VER"; exit 1
+          fi
+          if gh release view "v$VER" >/dev/null 2>&1; then
+            echo "::error::Release v$VER đã tồn tại - hãy tăng VERSION"; exit 1
+          fi
+          echo "ver=$VER" >> "$GITHUB_OUTPUT"
+
+      - name: Biên dịch ARM64 (Ubuntu 20.04, glibc 2.31)
+        run: |
+          set -eu
+          docker run --rm -v "$PWD":/work -w /work/OneAll ubuntu:20.04 bash build_arm64.sh
+          sudo chown -R "$(id -u):$(id -g)" OneAll
+
+      - name: Kiểm tra binary
+        run: |
+          set -eu
+          VER='${{ steps.v.outputs.ver }}'
+          file OneAll/oneall | grep -q 'ARM aarch64'
+          strings -a OneAll/oneall | grep -qF "AThu - One All - v$VER"
+          MAXG="$(readelf -V OneAll/oneall | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -V | tail -1)"
+          echo "glibc cao nhất cần: $MAXG"
+          [ "$(printf '%s\n2.27\n' "$MAXG" | sort -V | tail -1)" = "2.27" ] || { echo "::error::Cần glibc $MAXG > 2.27"; exit 1; }
+
+      - name: Đóng gói OneAll_update.zip
+        run: |
+          set -eu
+          mkdir -p dist/OneAll
+          tar -C OneAll -cf - --exclude=.github --exclude=.ota --exclude='*.o' \
+              --exclude=./src --exclude=./Makefile --exclude=./build_arm64.sh \
+              --exclude=ota.conf --exclude=swap.cfg --exclude=joymap.conf --exclude='*.log' . \
+            | tar -C dist/OneAll -xf -
+          chmod 755 dist/OneAll/oneall dist/OneAll/launch.sh dist/OneAll/scripts/*.sh
+          ( cd dist && zip -qrX OneAll_update.zip OneAll )
+          ( cd dist && sha256sum OneAll_update.zip | tee OneAll_update.zip.sha256 )
+          unzip -l dist/OneAll_update.zip | grep -E ' OneAll/(oneall|launch\.sh|VERSION)$'
+
+      - name: Tạo Release nháp
+        run: |
+          set -eu
+          VER='${{ steps.v.outputs.ver }}'
+          gh release create "v$VER" dist/OneAll_update.zip dist/OneAll_update.zip.sha256 \
+            --draft --target "$GITHUB_SHA" --title "One All v$VER" \
+            --notes "Gói One All v$VER."
