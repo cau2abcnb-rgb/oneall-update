@@ -1,0 +1,40 @@
+name: build-binary
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build ARM64 (Ubuntu 20.04)
+        run: |
+          set -eu
+          SCRIPT="$(find . -name build_arm64.sh -not -path './.git/*' | head -n1)"
+          [ -n "$SCRIPT" ] || { echo "::error::Không thấy build_arm64.sh trong repo"; exit 1; }
+          DIR="$(dirname "$SCRIPT")"
+          echo "Thư mục build: $DIR"
+          ls -la "$DIR"
+          [ -f "$DIR/VERSION" ] && cat "$DIR/VERSION" || true
+          [ -d "$DIR/src" ] || { echo "::error::Thiếu thư mục src trong $DIR"; exit 1; }
+          echo "DIR=$DIR" >> "$GITHUB_ENV"
+          docker run --rm -v "$PWD":/work -w "/work/$DIR" ubuntu:20.04 bash build_arm64.sh
+          sudo chown -R "$(id -u):$(id -g)" .
+          file "$DIR/oneall"
+          ls -la "$DIR/oneall"
+          strings -a "$DIR/oneall" | grep -m1 "One All" || true
+
+      - name: Đưa binary vào Release nháp
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh release create "build-${GITHUB_RUN_NUMBER}" "$DIR/oneall" --draft \
+            --target "$GITHUB_SHA" --title "Binary build ${GITHUB_RUN_NUMBER}" \
+            --notes "oneall ARM64"
