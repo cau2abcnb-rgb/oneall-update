@@ -1,0 +1,33 @@
+name: build-binary
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build ARM64 (Ubuntu 20.04)
+        run: |
+          set -eu
+          cat OneAll/VERSION
+          docker run --rm -v "$PWD":/work -w /work/OneAll ubuntu:20.04 bash build_arm64.sh
+          sudo chown -R "$(id -u):$(id -g)" .
+          file OneAll/oneall
+          ls -la OneAll/oneall
+          strings -a OneAll/oneall | grep -m1 "One All"
+
+      - name: Đưa binary vào Release nháp
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh release create "build-${GITHUB_RUN_NUMBER}" OneAll/oneall --draft \
+            --target "$GITHUB_SHA" --title "Binary build ${GITHUB_RUN_NUMBER}" \
+            --notes "oneall ARM64"
