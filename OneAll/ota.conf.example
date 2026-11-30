@@ -1,9 +1,0 @@
-# Đổi tên thành ota.conf để bật cập nhật qua mạng (tùy chọn).
-# OTA_URL trỏ tới file văn bản (HTTPS) gồm các dòng (sig= bắt buộc nếu đã có scripts/update_pubkey.hex):
-#   version=1.2.1
-#   url=https://.../OneAll_update.zip
-#   sha256=<64 ký tự hex của file zip>
-#   sig=<128 ký tự hex, tạo bằng OneAll_PC_Tools/oneall_sign.py>
-OTA_URL=
-# 1 = tự kiểm tra ngầm mỗi lần mở One All (khi đã có OTA_URL); 0 = chỉ kiểm tra bằng tay
-OTA_AUTO=1
