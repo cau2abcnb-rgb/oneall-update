@@ -1,0 +1,85 @@
+name: build-ota
+
+# Tự build One All (ARM64) và phát hành oneall_update.zip + latest.txt với sha256 ĐÚNG.
+# Chạy: tab Actions > build-ota > Run workflow (hoặc mỗi lần push lên main).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tìm thư mục One All (có build_zig.sh và VERSION)
+        run: |
+          F="$(find . -name build_zig.sh -not -path './.git/*' | head -n1)"
+          [ -n "$F" ] || { echo "KHÔNG thấy build_zig.sh: hãy tải mã nguồn thư mục OneAll lên repo"; exit 1; }
+          D="$(dirname "$F")"
+          [ -f "$D/VERSION" ] || { echo "Thiếu $D/VERSION"; exit 1; }
+          echo "APP=$D" >> "$GITHUB_ENV"
+          echo "VER=$(head -n1 "$D/VERSION" | tr -d ' \r\n')" >> "$GITHUB_ENV"
+
+      - name: Cài công cụ
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq zip unzip libsdl2-dev binutils file
+          pip3 install --break-system-packages -q ziglang
+
+      - name: Build ARM64 bằng Zig
+        run: |
+          cd "$APP"
+          ZIG="python3 -m ziglang" sh build_zig.sh
+          cp .zigbuild/oneall oneall
+          # binary phải chứa đúng số phiên bản trong VERSION (tránh đóng nhầm binary cũ)
+          grep -qa "$VER" oneall || { echo "LỖI: binary không chứa chuỗi $VER (VERSION và mã nguồn không khớp?)"; exit 1; }
+
+      - name: Đóng gói oneall_update.zip và tạo latest.txt (sha256 tính trên đúng file sẽ đăng)
+        run: |
+          python3 - <<'PY'
+          import hashlib, os, zipfile
+          app = os.environ["APP"]; ver = os.environ["VER"]; repo = os.environ["GITHUB_REPOSITORY"]
+          skip_dirs = {".git", ".github", "tests", "build", "__pycache__", ".ota", ".zigbuild"}
+          skip_files = {"ota.conf", "wifi.conf", "joymap.conf", "swap.cfg", "meta.tsv"}
+          skip_ext = (".log", ".result", ".failed", ".applied", ".skipped", ".sig", ".pyc", ".zip", ".1")
+          out = "oneall_update.zip"; n = 0
+          with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+              for dp, dn, fn in os.walk(app):
+                  dn[:] = sorted(d for d in dn if d not in skip_dirs)
+                  for f in sorted(fn):
+                      if f in skip_files or f.endswith(skip_ext): continue
+                      full = os.path.join(dp, f); arc = os.path.relpath(full, app).replace(os.sep, "/")
+                      # máy chạy không ký: KHÔNG đóng kèm khóa công khai (nếu có sẽ bật lại yêu cầu chữ ký)
+                      if arc == "scripts/update_pubkey.hex": continue
+                      zi = zipfile.ZipInfo(arc, date_time=(2026, 1, 1, 0, 0, 0)); zi.compress_type = zipfile.ZIP_DEFLATED
+                      zi.external_attr = (0o755 if f == "oneall" or f.endswith(".sh") else 0o644) << 16
+                      z.writestr(zi, open(full, "rb").read()); n += 1
+          sha = hashlib.sha256(open(out, "rb").read()).hexdigest()
+          url = "https://github.com/%s/releases/download/v%s/%s" % (repo, ver, out)
+          open("latest.txt", "w").write("version=%s\nurl=%s\nsha256=%s\n" % (ver, url, sha))
+          print("Đã đóng gói %d file, phiên bản %s" % (n, ver)); print("sha256 =", sha)
+          PY
+          echo "---- latest.txt ----"; cat latest.txt
+          echo "---- kiểm tra chéo ----"; sha256sum oneall_update.zip
+          unzip -l oneall_update.zip | grep -E " (oneall|launch.sh|VERSION)$"
+
+      - name: Phát hành (tạo/ghi đè release v$VER)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete "v$VER" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "v$VER" oneall_update.zip latest.txt \
+            --title "One All v$VER" --notes "Bản OTA One All v$VER (build tự động, sha256 trong latest.txt)." --latest
+          echo "OTA_URL=https://github.com/${{ github.repository }}/releases/latest/download/latest.txt"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oneall-ota
+          path: |
+            oneall_update.zip
+            latest.txt
