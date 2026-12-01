@@ -32,3 +32,4 @@ SDL_SetRenderDrawBlendMode
 SDL_SetRenderDrawColor
 SDL_ShowCursor
 SDL_UnlockSurface
+SDL_RenderDrawRect
