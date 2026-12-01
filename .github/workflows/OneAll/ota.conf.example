@@ -1,0 +1,2 @@
+OTA_URL=https://github.com/cau2abcnb-rgb/oneall-update/releases/latest/download/latest.txt
+# latest.txt chỉ cần: version= và url= (sha256=, size= là tùy chọn)
