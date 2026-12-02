@@ -1,0 +1,12 @@
+# Tùy chọn: ghi đè chỉ số nút SDL_Joystick nếu máy của bạn khác mặc định.
+# Chạy với ONEALL_DEBUG=1 trong launch.sh để oneall.log ghi "joy button N".
+# Đổi tên file này thành joymap.conf để dùng. Mặc định Brick:
+a=1
+b=0
+x=3
+y=2
+l1=4
+r1=5
+select=6
+start=7
+# zoomout=8   # bỏ comment nếu muốn gán thêm nút thu nhỏ
