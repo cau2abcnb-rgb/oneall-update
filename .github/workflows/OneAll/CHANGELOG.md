@@ -1,0 +1,85 @@
+# Changelog
+
+## v1.2.9
+- **Tự động THÔNG BÁO có bản One All mới (OTA)**: One All tự kiểm tra ~6 giây sau khi mở (cần Wi-Fi đã kết nối), rồi mỗi 30 phút khi đang mở; chưa có mạng thì thử lại sau 15 giây, lỗi mạng thì sau 3 phút. Kiểm tra **chỉ đọc thông tin, KHÔNG tải/cài**. Khi có bản mới: **chấm đỏ nhấp nháy** cạnh tiêu đề (kèm "Có bản mới vX"), trên tab **Cài đặt**, trên mục **Hệ thống** và trên dòng **Cập nhật One All (OTA)**, cộng một thông báo nổi hướng dẫn chỗ bấm. Bấm A ở dòng đó để tải và cài như cũ (có sao lưu, tự hoàn tác nếu lỗi).
+- **Chấm đỏ trên icon One All ngoài launcher gốc**: khi có bản mới, `ota.sh` đổi `icon`/`iconsel` trong `config.json` sang `icon_update.png` (icon có chấm đỏ); hết bản mới hoặc cập nhật xong thì trả về `icon.png`. Chấm này cập nhật mỗi lần One All chạy kiểm tra (nên cần mở One All, hoặc để nó mở sẵn, thì launcher gốc mới thấy chấm).
+- **Các app trong One All giờ cũng được báo bản mới → chấm đỏ trên chính app đó** (tab Ứng dụng: ở góc icon, cả dạng Lưới và Danh sách, kèm chữ "Có bản mới"; tab **Ứng dụng** cũng có chấm nếu có app nào cần cập nhật). Trước v1.2.9 các app khác KHÔNG có cơ chế này. App cần khai báo nguồn cập nhật bằng 1 trong 2 cách: (1) file `update.conf` trong thư mục app (`UPDATE_URL=https://.../latest.txt`), hoặc (2) khai báo tập trung trong `apps_update.conf` cạnh One All (`TênThưMụcApp=https://.../latest.txt`, xem `apps_update.conf.example`). Phiên bản đang cài lấy từ `<app>/VERSION`, hoặc `"version"` trong `config.json`, hoặc `APP_VERSION=` trong `update.conf`. `latest.txt` của app chỉ cần dòng `version=`. One All chỉ **báo**; việc cài bản mới của app vẫn do bạn làm.
+- Mục mới **Cài đặt → Hệ thống → Kiểm tra bản mới của One All và các app** (kiểm tra ngay, báo kết quả).
+- **Biểu tượng pin + % ở đầu màn hình, cạnh thanh Wi-Fi** (mọi tab): xanh bình thường, vàng ≤ 30%, đỏ ≤ 15%, xanh kèm tia sét khi đang sạc; firmware không báo pin thì hiện `--%` với pin rỗng.
+- `launch.sh`: `OTA_AUTO=1` nay mặc định chỉ **thông báo** (`ota.sh notify`) thay vì tự cài ngầm. Muốn như bản cũ (tự cài ngay khi thấy bản mới) thêm `OTA_AUTO_INSTALL=1` vào `ota.conf`.
+- `ota.sh notify` dùng khóa riêng (`.ota/nlock`), file riêng (`notify.txt`, `notify.err`) và không ghi `.ota/progress`, nên không đụng vào hộp OTA đang chạy tay. Mất mạng thì giữ thông báo cũ; app đã được cập nhật tay thì chấm đỏ tự tắt ngay cả khi offline.
+- OTA không ghi đè `apps_update.conf` của người dùng.
+- Test mới `tests/notify_test.sh` (19 ca, dùng curl giả). Đồng bộ phiên bản 1.2.9 ở `VERSION`, `common.hpp`, `config.json`.
+- Lưu ý: phần C++ (`ui.cpp`, `ui.hpp`, `ui_settings.cpp`) cần build lại binary ARM64 (GitHub Actions / `build_zig.sh`); gói zip vẫn chứa binary `oneall` cũ. Đã kiểm tra cú pháp C++ bằng header SDL giả, chưa chạy thử trên máy thật.
+
+## v1.2.8
+- **Sửa vòng sáng chạy vuông dù đã chọn bo góc**: vòng sáng nay đi ĐÚNG theo đường viền bo góc của từng khung (khung chính, tab, hộp thoại, menu, báo cáo, OTA, ô xem trước), cùng bán kính với panel và đổi theo **Cài đặt → Giao diện → Bo góc** (Vuông / Vừa / Tròn).
+- **Độ sáng có thêm mức “Rực rỡ”** (Mờ · Vừa · Rực · Rực rỡ). Rực rỡ = sáng tối đa, đốm to hơn, lõi trắng nóng, hòa sáng kiểu cộng (nền Sáng thì không cộng sáng để khỏi cháy trắng).
+- **Thêm 4 kiểu vòng sáng** (tổng 12): Sao chổi, Đèn LED chạy, Cực quang, Viền sáng tĩnh.
+- **Thêm tùy chọn**: Màu vòng sáng (mặc định theo kiểu / theo màu nhấn / 9 màu cố định), Tốc độ 5 mức, Độ dày (mỏng/vừa/dày), Tỏa sáng (tắt/nhẹ/mạnh, quầng tròn mềm), Hướng chạy (thuận/ngược kim đồng hồ).
+- **Tùy chọn đúng thực tế**: tùy chọn nào không có tác dụng với kiểu đang chọn thì hiện “Không áp dụng” thay vì cho chỉnh vô ích (VD: Viền tĩnh không có tốc độ/hướng chạy; Neon, Tia điện không có hướng). Khi Tắt vòng sáng, các tùy chọn con báo rõ “Đang tắt”.
+- Ô xem trước ở Cài đặt → Vòng sáng vẽ đúng cấu hình hiện tại ở cả cỡ khung thường và cỡ tab.
+- Sửa chữ mô tả trong Cài đặt bị cắt sớm với tiếng Việt (trước đây đếm theo byte, nay đếm theo ký tự).
+- Đồng bộ phiên bản: tiêu đề trong app, `--version`, `VERSION`, tên hiển thị ngoài launcher (`config.json`) đều là v1.2.8. (Trước đó config.json còn ghi v1.2.5.)
+- settings.conf: khóa mới `ring_color`, `ring_speed2`, `ring_bright2`, `ring_thick`, `ring_halo`, `ring_dir`; file v1.2.7 cũ tự đổi sang thang mới.
+
+## v1.2.7
+- **Vòng sáng chạy quanh khung của mọi giao diện**: viền ngoài của cả màn hình, các tab, hộp xác nhận, menu app, báo cáo và hộp OTA.
+- 7 kiểu để chọn: Ánh sáng chạy, Lửa cháy, Băng giá, Nước chảy, Cầu vồng, Tia điện, Neon thở (hoặc Tắt).
+- Mục mới **Cài đặt → Vòng sáng**: chọn kiểu, tốc độ (chậm/vừa/nhanh), độ sáng (mờ/vừa/rực), bật/tắt riêng cho khung chính, tab, hộp thoại; có ô xem trước và nút đặt lại. Tự lưu trong settings.conf.
+- OTA không còn ghi đè `settings.conf` và `meta.tsv` của người dùng.
+
+## v1.2.6
+- OTA: hộp trạng thái giữ trên màn hình suốt lúc kiểm tra/tải/cài; lỗi hoặc dữ liệu thiếu (version/url/sha256/sig) được báo rõ và giữ đến khi bấm A/B (màu: xanh = xong, xanh dương = đã mới nhất, vàng = chưa có nguồn, đỏ = lỗi).
+- OTA: thanh tải % thật khi tải về (dùng `size=` trong latest.txt hoặc Content-Length; không biết kích thước thì hiện KB đã tải).
+- OTA: kèm `assets/cacert.pem` — sửa lỗi `curl (60) unable to get local issuer certificate` trên firmware thiếu CA; ota.sh tự dùng khi lỗi chứng chỉ.
+- OTA: báo rõ khi OTA_URL còn là mẫu `<user>/<repo>`; `ota.sh check` trả mã thoát 0/2/3/khác cho giao diện.
+- Giao diện: viền sáng chạy quanh các tab (tab đang chọn sáng + thở, tab khác mờ chạy chậm).
+- Lưu ý: phần C++ (ui.cpp/ui.hpp) cần build lại binary ARM64; chưa chạy thử trên máy thật.
+
+## 1.2.5
+- **Nút Tắt máy và Khởi động lại** trong Cài đặt → Bảo trì. Có hộp xác nhận (mặc định KHÔNG). One All đóng giao diện, đồng bộ dữ liệu (`sync`), gọi `scripts/power.sh` (ghi `power.log`). Nếu lệnh không chạy được, One All mở lại và báo lỗi.
+- **Mở WPE Browser** trong Cài đặt → Bảo trì, khi thư mục `Apps/WPE` có mặt.
+- Các mã xác nhận mới 9 và 10 không đụng mã 8 của công cụ.
+- Chưa làm: thiết kế lại giao diện kiểu iOS/Android (cần kiểm tra trên màn hình thật).
+
+## 1.2.4
+- **Sửa lỗi Wi-Fi báo TẮT dù máy đang kết nối.** Trước đây `rfkill` báo chặn (soft/hard) là thắng mọi bằng chứng khác, nên firmware có `rfkill` báo sai/cũ khiến One All báo TẮT khi mạng vẫn chạy. Nay: giao diện **down = TẮT** thật; `rfkill` chỉ quyết định khi **không** có bằng chứng đang kết nối (có sóng + có IP). Nếu `rfkill` mâu thuẫn với kết nối thật thì tin kết nối thật (ghi `rfkill_conflict=1`).
+- IP link-local `169.254.x.x` không còn được tính là "đã có IP".
+- Máy có nhiều `wlan*`: chọn giao diện đang hoạt động tốt nhất thay vì dừng ở `wlan0` theo thứ tự tên.
+- **Thanh sóng Wi-Fi ở đầu màn hình (mọi tab):** SÁNG khi bật, TỐI khi tắt. Đã kết nối: xanh, số vạch theo sóng (≥ −55 dBm 4 vạch, ≥ −67 3, ≥ −78 2, còn lại 1); bật nhưng chưa kết nối/chưa IP: 4 vạch vàng; đang bật/tắt: nhấp nháy; tắt/không có wlan: 4 vạch tối; không đọc được: vạch mờ kèm "?".
+- `oneall --wifi-status` in thêm `raw_flags`, `raw_operstate`, `raw_carrier`, `rfkill_conflict`; `launch.sh` ghi chúng vào `oneall.log` (và bản sao `oneall_debug.log` ở gốc thẻ SD) mỗi lần mở để chẩn đoán nếu vẫn báo sai.
+- `tests/wifi_test.sh`: 35 ca (S6/S7 đổi theo quy tắc mới; thêm S6b/c, S7b, S12–S14).
+- **Lưu ý binary:** gói này vẫn kèm binary `oneall` build từ 1.2.2 (không có Zig/SDL2 dev ở môi trường tạo gói). Phải build lại (`sh build_zig.sh` hoặc CI) mới có icon app (1.2.3) và sửa Wi-Fi + thanh sóng (1.2.4).
+
+## 1.2.3
+- **Icon từng app** trong tab Ứng dụng (Lưới + Danh sách): đọc `icon`/`iconsel` trong `config.json`, rơi về `icon.png`; app không có/hỏng icon hiện khung chữ cái đầu. Trước đây `iconPath` được đọc nhưng chưa bao giờ được vẽ.
+- Bộ giải PNG tự chứa `src/pngdec.{hpp,cpp}` (inflate + bộ lọc + Adam7 + thu nhỏ theo vùng). Không thêm phụ thuộc SDL2_image.
+- Nạp icon dàn đều (tối đa 2/khung hình), cache texture theo cỡ, giới hạn file 3 MB / ảnh 1536 px.
+- `config.json` đọc được `\uXXXX` (kể cả cặp surrogate) → UTF-8, nên tên app tiếng Việt ghi dạng escape hiển thị đúng.
+- Test mới `tests/png_test.py` (448 ca, ASan/UBSan), thêm vào CI. Makefile/`build_zig.sh` thêm `pngdec`.
+- **Lưu ý binary:** gói zip này đi kèm binary `oneall` build từ 1.2.2 (môi trường tạo gói không có Zig/SDL2 dev). Cần `sh build_zig.sh` hoặc chạy CI để có binary 1.2.3 mới hiện icon. Giao diện đã được chạy thử với libSDL2 thật trên màn hình ảo (x86_64), chưa chạy trên Brick.
+
+## 1.2.2
+- **Wi-Fi báo đúng trạng thái thật** (đọc từ kernel, không đoán): TẮT / BẬT chưa kết nối / BẬT có sóng chưa IP / đã kết nối (IP, dBm) / không thấy wlan / không xác định. Phân biệt rõ "tắt" với "chưa kết nối"; IP cũ còn sót khi rớt mạng không bị coi là đã kết nối; công tắc phần cứng (rfkill hard) được báo riêng.
+- **Nút bật/tắt Wi-Fi:** phím **Y** ở Dashboard, hoặc Cài đặt > Hệ thống > Wi-Fi. `scripts/wifi.sh` đọc lại trạng thái thật sau khi làm và chỉ báo thành công khi kernel xác nhận.
+- `wifi.conf.example`: lệnh bật/tắt riêng (`WIFI_ON_CMD`/`WIFI_OFF_CMD`) cho firmware khác cách làm mặc định.
+- `oneall --wifi-status` in trạng thái dạng key=value.
+- OTA không ghi đè `wifi.conf`, `wifi.result`.
+- Sửa chữ tiếng Việt bị cắt đôi ký tự khi rút gọn chuỗi (vd. "ứng d▯.").
+- Test mới `tests/wifi_test.sh` (29 kiểm tra), thêm vào CI.
+
+## 1.2.1
+- Sửa lỗi build ARM64: link thiếu `-lSDL2` trong `build_arm64.sh`.
+- Makefile theo dõi phụ thuộc header (`-MMD -MP`).
+- Thêm `build_zig.sh` (build aarch64 bằng Zig, kiểm tra glibc/libstdc++).
+- OTA: bật kiểm tra chữ ký Ed25519 (`scripts/update_pubkey.hex`); từ chối version dạng `1..2`; guard `rm -rf`.
+- Thêm bộ test `tests/ota_test.sh` và `tests/sign_test.py`.
+- Công cụ ký dùng `cryptography` nếu có.
+- `launch.sh` giữ log lần trước vào `oneall.log.1`.
+- Bỏ đường dẫn font của dự án khác; sửa cảnh báo compiler.
+- CI: job test (shellcheck, test OTA/ký, build Zig).
+- Thêm LICENSE (MIT), `.gitignore`.
+
+## 1.2.0
+- Chọn nhiều app, quản lý app (yêu thích, nhóm, đổi tên), tab Công cụ, dashboard pin/Wi-Fi, OTA, chữ ký số (tùy chọn), RAM ảo.
