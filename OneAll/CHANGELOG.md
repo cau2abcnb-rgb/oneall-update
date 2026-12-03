@@ -1,0 +1,144 @@
+# Changelog
+
+## v1.4.1
+Bản 1.4.1 gồm ba phần: (1) bản vá TikTokLite, (2) sửa lỗi Tìm kiếm báo HTTP 403, (3) thư viện cho mpv. Số phiên bản vẫn là **1.4.1** ở `VERSION`, `src/common.hpp` và `config.json`.
+Lưu ý khi phát hành: file `oneall` nằm trong cây mã nguồn là bản cũ (1.2.8). Workflow `.github/workflows/build.yml` build lại bằng Zig và **từ chối đóng gói nếu binary không ghi đúng "One All - v1.4.1"**.
+
+### 1. Bản vá TikTokLite
+- **Nguồn dự phòng**: khi tikwm.com bị chặn (403), tự thử địa chỉ khác (`tikwm.com`) và địa chỉ bạn tự nhập ở Cài đặt > Nguồn video > "Địa chỉ nguồn dự phòng" (hoặc `data/mirror.txt`, mỗi dòng một địa chỉ). Nguồn nào trả lời được sẽ thành nguồn chính.
+- **Lý do lỗi bằng tiếng Việt trên màn hình**: "Bị chặn (403)", "Gọi quá nhanh (429)", "Không có mạng", "Quá thời gian chờ"... kèm thông báo khi đang dùng video đã lưu. Log vẫn ghi chi tiết.
+- **Lưu nhiều video hơn để xem lại**: Cài đặt > Dữ liệu > "Video lưu để xem lại" 40/100/200 (mặc định 40). Kết quả tìm kiếm cũng được lưu để tìm lại khi bị chặn. Lưu ý: đây là danh sách video (liên kết), liên kết cũ có thể hết hạn và sẽ được lấy mới khi phát.
+- **Gợi ý tìm kiếm** từ video đã thích (tính nặng gấp 3) và lịch sử xem: hashtag và tác giả xuất hiện từ 2 lần trở lên, hiện thành chip trên bàn phím tìm kiếm.
+- **Nút "Tải lại bằng cách khác"** (Menu Y, Cài đặt > Nguồn video, màn hình "Mất kết nối"): chuyển vòng Tự động → POST/GET với kiểu web hoặc trình duyệt → curl; cách đã chọn được dùng riêng cho các lần gọi sau.
+- **Chế độ tiết kiệm pin** (Cài đặt > Video & âm thanh): Tắt / Tự động (≤30%, tắt khi ≥35% hoặc đang sạc) / Luôn bật. Khi bật: ép chất lượng thường, hiệu năng "Mượt nhất", tải trước 2 video với 1 luồng (thay vì 8 video, 3 luồng), hiện "Tiết kiệm pin" trên thanh tiến trình.
+- `launch.sh`: nếu chưa có đường ra mạng thì nhờ One All bật WiFi (`scripts/wifi.sh on`, chờ wifi.sh chạy xong, tối đa 30 giây, không chặn nếu thất bại). Thêm `VERSION` (6.5) cho TikTokLite; bỏ `fonts/font.ttf` (bản trùng của Roboto, không dùng).
+- **Kèm pygame 2.6.1 (aarch64, Python 3.11)** trong `pylib/pygame` + `pylib/pygame.libs` (đã rút gọn còn 13 MB: bỏ mixer/midi/scrap/docs/tests và các thư viện âm thanh không dùng). Giao diện TikTok tự dùng pygame, nếu không nạp được thì quay về Pillow. Sửa `gfx.py`: thêm `pylib/` vào đường dẫn tìm module (trước đây pygame đặt trong `pylib` sẽ không bao giờ được thấy). Dòng `gfx backend:` trong `tiktok_debug.log` cho biết đang dùng pygame hay pillow.
+- Sửa nhãn phiên bản TikTokLite thành 6.5, tăng `.relax_stamp` (relax-7); `data/` vẫn được giữ.
+- Không cần biên dịch lại `oneall` (chỉ đổi phần Python). `VERSION`, `common.hpp`, `config.json` giữ 1.4.1.
+- Đã kiểm tra bằng server giả lập (403, nguồn dự phòng, cache, pin, proxy); chưa thử trên TrimUI Brick thật và chưa gọi tikwm.com thật.
+
+### 2. Sửa lỗi Tìm kiếm báo HTTP 403
+- **Sửa lỗi Tìm kiếm báo HTTP 403** (`api.py`): trước đây `feed/search` chỉ thử đúng một bộ header (UA di động + `X-Requested-With` + `Origin`) nên khi tikwm.com chặn bộ này thì lần nào cũng 403. Nay thử lần lượt POST/GET với 2 bộ header (kiểu trình duyệt web và kiểu trình duyệt thường), rồi tới `curl` của máy (dấu vân TLS khác Python/OpenSSL 1.1). Cách thành công được nhớ để lần sau dùng trước.
+- Tìm kiếm gửi thêm `web=1`, `hd=1` như trang tikwm (trước đây là `HD=1`), tương tự cho `user/posts`.
+- Log `tiktok_debug.log` nay ghi cả **nội dung phản hồi 403** và cách đã thử (dòng `api: POST/xhr /api/feed/search -> HTTP 403 ...`) để biết chính xác bị chặn vì lý do gì.
+- Khi bị chặn cứng: dừng thử lại sau 2 lượt (không bắt chờ lâu) và **tìm trong các video đã lưu** (`feed_cache.json`, khớp không dấu) thay vì hiện trống.
+- Tăng `.relax_stamp` (relax-5) để máy đã cài tự cập nhật; `data/` vẫn được giữ.
+- Chưa thử trên TrimUI Brick thật và chưa gọi được tikwm.com thật từ môi trường sửa lỗi; đã kiểm tra bằng server giả lập 403.
+
+### 3. Thư viện cho mpv của TikTokLite
+- **Thư viện cho mpv của TikTokLite**: thêm `Relax/TikTokLite/lib/` gồm libavcodec/avformat/avfilter/avutil/avdevice/swscale/swresample/postproc, libass, libfreetype, libdav1d, libspeex, libssl/libcrypto 1.1, libbz2, libSDL2, libexpat, libfontconfig, libnghttp2 (aarch64). `bin/mpv` có RPATH `$ORIGIN/../lib` nên tự tìm thấy. Tăng `.relax_stamp` (relax-4) để máy đã cài tự cập nhật; `data/` vẫn được giữ.
+- `launch.sh` của TikTokLite ghi lý do mpv không chạy (thiếu .so nào) vào `tiktok.log` / `/mnt/SDCARD/tiktok_debug.log`.
+- **Gói Relax kèm TikTokLite**: đặt app trong `OneAll/Relax/<tên app>/`. Lần đầu One All chạy, `scripts/relax.sh` chép app sang `Apps/<tên app>` (One All chỉ quét thư mục trực tiếp trong `Apps/`) và gán nhóm **Thư giãn**. Lần sau chỉ cập nhật code khi `.relax_stamp` trong gói khác bản đã cài; luôn giữ `data/` và `config.json` hiện có, không ghi đè nhóm bạn tự chọn.
+- **Nhóm mới "Thư giãn"** (Relax): thêm vào vòng đổi nhóm (menu X), bộ lọc nhóm và nhãn tab Ứng dụng; icon nhóm dùng `icons/default/music.png`; có bản dịch English.
+- **TikTokLite**: tải trước 8 video (trước 6), 3 luồng tải song song (trước 2), cache 240 MB, nạp 20 video mỗi lần cuộn (trước 14), lần mở đầu 6 video (trước 4). kèm sẵn `bin/python3` (3.11 aarch64) + `lib/python311.zip` và `bin/mpv` (mpv 0.32).
+- **Lưu ý binary**: phần nhóm "Thư giãn" trong giao diện là code C++ mới nên cần biên dịch lại `oneall`. Chưa build thì TikTok vẫn hiện như app thường và nhãn "Thư giãn" vẫn hiện ở dòng mô tả, chỉ chưa có bộ lọc/đổi nhóm riêng.
+
+### Quy trình phát hành (GitHub)
+- `.github/workflows/build.yml` làm lại: kiểm tra phiên bản đồng nhất (`tools/check_release.sh`), chạy bộ kiểm thử, build ARM64, đóng gói, kiểm tra gói (ELF AArch64, đúng phiên bản, dung lượng dưới giới hạn tải 40 MB của `ota.sh`), rồi tạo Release kèm `oneall_update.zip`, `oneall_update.zip.sha256`, `latest.txt` và ghi chú lấy từ mục này của CHANGELOG.
+- Đẩy tag `v1.4.1` để phát hành; chạy tay trong tab Actions chỉ tạo file tải về, không tạo Release.
+
+## v1.4.0
+- **Yêu thích dễ dùng hơn**: ghim/bỏ ghim app đang chọn bằng **R3** (nút bấm cần analog phải) hoặc phím **F**, không cần mở menu X. App ghim có ★ và luôn nằm trên đầu danh sách. Menu X vẫn còn mục Yêu thích và bộ lọc ★.
+- **Gợi ý nút ở tab Ứng dụng** có thêm "R3 ★ Yêu thích".
+- **Ngôn ngữ Tiếng Việt / English**: Cài đặt → Giao diện → Ngôn ngữ. Lưu trong `settings.conf` (`lang=vi|en`). Hiện dịch các tab, gợi ý nút, các mục Cài đặt, hộp xác nhận và phần lớn thông báo chính. Chuỗi còn lại (đường dẫn, số liệu, một số thông báo động) vẫn tiếng Việt.
+- Thêm `src/i18n.cpp` (từ điển 155 cặp) và `tests/i18n_test.py`.
+- Đồng bộ phiên bản 1.4.0 ở `VERSION`, `common.hpp`, `config.json`.
+- **Lưu ý binary**: binary `oneall` trong gói vẫn cần biên dịch lại (`build_zig.sh` hoặc workflow GitHub). Chưa chạy thử trên TrimUI Brick.
+
+## v1.3.0
+- **Kiểu icon cho app** (Cài đặt → Giao diện → Kiểu icon ứng dụng): Gốc, **iOS** (ô bo góc kiểu iOS, có phản chiếu), **3D** (ô nổi có bóng đổ và mép sáng/tối), **Kính** (ô trong mờ, vệt phản chiếu), **Tròn** (icon trong hình tròn). Áp dụng cho icon ở tab Ứng dụng (cả Lưới và Danh sách). Dựng trên CPU, không cần thư viện ngoài.
+- **Thư mục `icons/`** để thả icon riêng: `icons/<tên thư mục app>.png` ghi đè icon của đúng app đó; `icons/nhom-<game|tool|fix|other>.png` là icon riêng cho cả nhóm. Xem `icons/README.txt`.
+- **Bộ icon mẫu** trong `icons/default/`: 8 icon chủ đề (game, công cụ, fix, khác, nhạc, video, web, terminal) và 4 bản icon launcher One All theo 4 kiểu (`launcher_ios.png`, `launcher_3d.png`, `launcher_glass.png`, `launcher_round.png`). Sinh lại bằng `tools/make_default_icons.py`.
+- **Icon mặc định cho app không có icon**: dùng icon nhóm thay vì khung chữ cái (có thể tắt trong Cài đặt).
+- **Ảnh nền giao diện**: Cài đặt → Giao diện → Ảnh nền. Chọn ảnh JPG hoặc PNG trong `Pictures`, `Imgs` hoặc `Screenshots` trên thẻ SD. Ảnh được phủ kín khung 4:3 rồi cắt giữa. Mục **Độ che nền ảnh** (Nhẹ → Rất đậm) điều chỉnh độ rõ của ảnh; **Gỡ ảnh nền** để quay về nền mặc định.
+- **Bộ giải JPEG baseline mới** (`src/jpegdec.cpp`): đọc JPG thường từ điện thoại/máy ảnh. Không hỗ trợ JPEG progressive (lưu lại dạng baseline nếu gặp lỗi).
+- **OTA giữ icon riêng**: khi cài bản mới, file thả trực tiếp trong `icons/` không bị xóa; `icons/default/` được cập nhật. Có test `tests/icons_ota_test.sh`.
+- Kiểm thử mới: `tests/image_test.py` (giải mã JPEG so với PIL, phủ kín khung, kiểu icon, độ bền với file hỏng).
+- Cài đặt mới lưu trong `settings.conf`: `icon_style`, `icon_fallback`, `bg_dim`, `bg_path`.
+- Đồng bộ phiên bản 1.3.0 ở `VERSION`, `common.hpp`, `config.json`.
+- **Lưu ý binary**: gói này có phần C++ mới (`ui.cpp`, `ui_bg.cpp`, `ui_settings.cpp`, `iconstyle.cpp`, `jpegdec.cpp`, `imagefile.cpp`). Binary `oneall` trong gói vẫn là bản cũ cho tới khi biên dịch lại (`build_zig.sh` hoặc workflow GitHub). Chưa chạy thử trên TrimUI Brick thật.
+
+
+## v1.2.9
+- **Tự động THÔNG BÁO có bản One All mới (OTA)**: One All tự kiểm tra ~6 giây sau khi mở (cần Wi-Fi đã kết nối), rồi mỗi 30 phút khi đang mở; chưa có mạng thì thử lại sau 15 giây, lỗi mạng thì sau 3 phút. Kiểm tra **chỉ đọc thông tin, KHÔNG tải/cài**. Khi có bản mới: **chấm đỏ nhấp nháy** cạnh tiêu đề (kèm "Có bản mới vX"), trên tab **Cài đặt**, trên mục **Hệ thống** và trên dòng **Cập nhật One All (OTA)**, cộng một thông báo nổi hướng dẫn chỗ bấm. Bấm A ở dòng đó để tải và cài như cũ (có sao lưu, tự hoàn tác nếu lỗi).
+- **Chấm đỏ trên icon One All ngoài launcher gốc**: khi có bản mới, `ota.sh` đổi `icon`/`iconsel` trong `config.json` sang `icon_update.png` (icon có chấm đỏ); hết bản mới hoặc cập nhật xong thì trả về `icon.png`. Chấm này cập nhật mỗi lần One All chạy kiểm tra (nên cần mở One All, hoặc để nó mở sẵn, thì launcher gốc mới thấy chấm).
+- **Các app trong One All giờ cũng được báo bản mới → chấm đỏ trên chính app đó** (tab Ứng dụng: ở góc icon, cả dạng Lưới và Danh sách, kèm chữ "Có bản mới"; tab **Ứng dụng** cũng có chấm nếu có app nào cần cập nhật). Trước v1.2.9 các app khác KHÔNG có cơ chế này. App cần khai báo nguồn cập nhật bằng 1 trong 2 cách: (1) file `update.conf` trong thư mục app (`UPDATE_URL=https://.../latest.txt`), hoặc (2) khai báo tập trung trong `apps_update.conf` cạnh One All (`TênThưMụcApp=https://.../latest.txt`, xem `apps_update.conf.example`). Phiên bản đang cài lấy từ `<app>/VERSION`, hoặc `"version"` trong `config.json`, hoặc `APP_VERSION=` trong `update.conf`. `latest.txt` của app chỉ cần dòng `version=`. One All chỉ **báo**; việc cài bản mới của app vẫn do bạn làm.
+- Mục mới **Cài đặt → Hệ thống → Kiểm tra bản mới của One All và các app** (kiểm tra ngay, báo kết quả).
+- **Biểu tượng pin + % ở đầu màn hình, cạnh thanh Wi-Fi** (mọi tab): xanh bình thường, vàng ≤ 30%, đỏ ≤ 15%, xanh kèm tia sét khi đang sạc; firmware không báo pin thì hiện `--%` với pin rỗng.
+- `launch.sh`: `OTA_AUTO=1` nay mặc định chỉ **thông báo** (`ota.sh notify`) thay vì tự cài ngầm. Muốn như bản cũ (tự cài ngay khi thấy bản mới) thêm `OTA_AUTO_INSTALL=1` vào `ota.conf`.
+- `ota.sh notify` dùng khóa riêng (`.ota/nlock`), file riêng (`notify.txt`, `notify.err`) và không ghi `.ota/progress`, nên không đụng vào hộp OTA đang chạy tay. Mất mạng thì giữ thông báo cũ; app đã được cập nhật tay thì chấm đỏ tự tắt ngay cả khi offline.
+- OTA không ghi đè `apps_update.conf` của người dùng.
+- Test mới `tests/notify_test.sh` (19 ca, dùng curl giả). Đồng bộ phiên bản 1.2.9 ở `VERSION`, `common.hpp`, `config.json`.
+- Lưu ý: phần C++ (`ui.cpp`, `ui.hpp`, `ui_settings.cpp`) cần build lại binary ARM64 (GitHub Actions / `build_zig.sh`); gói zip vẫn chứa binary `oneall` cũ. Đã kiểm tra cú pháp C++ bằng header SDL giả, chưa chạy thử trên máy thật.
+
+## v1.2.8
+- **Sửa vòng sáng chạy vuông dù đã chọn bo góc**: vòng sáng nay đi ĐÚNG theo đường viền bo góc của từng khung (khung chính, tab, hộp thoại, menu, báo cáo, OTA, ô xem trước), cùng bán kính với panel và đổi theo **Cài đặt → Giao diện → Bo góc** (Vuông / Vừa / Tròn).
+- **Độ sáng có thêm mức “Rực rỡ”** (Mờ · Vừa · Rực · Rực rỡ). Rực rỡ = sáng tối đa, đốm to hơn, lõi trắng nóng, hòa sáng kiểu cộng (nền Sáng thì không cộng sáng để khỏi cháy trắng).
+- **Thêm 4 kiểu vòng sáng** (tổng 12): Sao chổi, Đèn LED chạy, Cực quang, Viền sáng tĩnh.
+- **Thêm tùy chọn**: Màu vòng sáng (mặc định theo kiểu / theo màu nhấn / 9 màu cố định), Tốc độ 5 mức, Độ dày (mỏng/vừa/dày), Tỏa sáng (tắt/nhẹ/mạnh, quầng tròn mềm), Hướng chạy (thuận/ngược kim đồng hồ).
+- **Tùy chọn đúng thực tế**: tùy chọn nào không có tác dụng với kiểu đang chọn thì hiện “Không áp dụng” thay vì cho chỉnh vô ích (VD: Viền tĩnh không có tốc độ/hướng chạy; Neon, Tia điện không có hướng). Khi Tắt vòng sáng, các tùy chọn con báo rõ “Đang tắt”.
+- Ô xem trước ở Cài đặt → Vòng sáng vẽ đúng cấu hình hiện tại ở cả cỡ khung thường và cỡ tab.
+- Sửa chữ mô tả trong Cài đặt bị cắt sớm với tiếng Việt (trước đây đếm theo byte, nay đếm theo ký tự).
+- Đồng bộ phiên bản: tiêu đề trong app, `--version`, `VERSION`, tên hiển thị ngoài launcher (`config.json`) đều là v1.2.8. (Trước đó config.json còn ghi v1.2.5.)
+- settings.conf: khóa mới `ring_color`, `ring_speed2`, `ring_bright2`, `ring_thick`, `ring_halo`, `ring_dir`; file v1.2.7 cũ tự đổi sang thang mới.
+
+## v1.2.7
+- **Vòng sáng chạy quanh khung của mọi giao diện**: viền ngoài của cả màn hình, các tab, hộp xác nhận, menu app, báo cáo và hộp OTA.
+- 7 kiểu để chọn: Ánh sáng chạy, Lửa cháy, Băng giá, Nước chảy, Cầu vồng, Tia điện, Neon thở (hoặc Tắt).
+- Mục mới **Cài đặt → Vòng sáng**: chọn kiểu, tốc độ (chậm/vừa/nhanh), độ sáng (mờ/vừa/rực), bật/tắt riêng cho khung chính, tab, hộp thoại; có ô xem trước và nút đặt lại. Tự lưu trong settings.conf.
+- OTA không còn ghi đè `settings.conf` và `meta.tsv` của người dùng.
+
+## v1.2.6
+- OTA: hộp trạng thái giữ trên màn hình suốt lúc kiểm tra/tải/cài; lỗi hoặc dữ liệu thiếu (version/url/sha256/sig) được báo rõ và giữ đến khi bấm A/B (màu: xanh = xong, xanh dương = đã mới nhất, vàng = chưa có nguồn, đỏ = lỗi).
+- OTA: thanh tải % thật khi tải về (dùng `size=` trong latest.txt hoặc Content-Length; không biết kích thước thì hiện KB đã tải).
+- OTA: kèm `assets/cacert.pem` — sửa lỗi `curl (60) unable to get local issuer certificate` trên firmware thiếu CA; ota.sh tự dùng khi lỗi chứng chỉ.
+- OTA: báo rõ khi OTA_URL còn là mẫu `<user>/<repo>`; `ota.sh check` trả mã thoát 0/2/3/khác cho giao diện.
+- Giao diện: viền sáng chạy quanh các tab (tab đang chọn sáng + thở, tab khác mờ chạy chậm).
+- Lưu ý: phần C++ (ui.cpp/ui.hpp) cần build lại binary ARM64; chưa chạy thử trên máy thật.
+
+## 1.2.5
+- **Nút Tắt máy và Khởi động lại** trong Cài đặt → Bảo trì. Có hộp xác nhận (mặc định KHÔNG). One All đóng giao diện, đồng bộ dữ liệu (`sync`), gọi `scripts/power.sh` (ghi `power.log`). Nếu lệnh không chạy được, One All mở lại và báo lỗi.
+- **Mở WPE Browser** trong Cài đặt → Bảo trì, khi thư mục `Apps/WPE` có mặt.
+- Các mã xác nhận mới 9 và 10 không đụng mã 8 của công cụ.
+- Chưa làm: thiết kế lại giao diện kiểu iOS/Android (cần kiểm tra trên màn hình thật).
+
+## 1.2.4
+- **Sửa lỗi Wi-Fi báo TẮT dù máy đang kết nối.** Trước đây `rfkill` báo chặn (soft/hard) là thắng mọi bằng chứng khác, nên firmware có `rfkill` báo sai/cũ khiến One All báo TẮT khi mạng vẫn chạy. Nay: giao diện **down = TẮT** thật; `rfkill` chỉ quyết định khi **không** có bằng chứng đang kết nối (có sóng + có IP). Nếu `rfkill` mâu thuẫn với kết nối thật thì tin kết nối thật (ghi `rfkill_conflict=1`).
+- IP link-local `169.254.x.x` không còn được tính là "đã có IP".
+- Máy có nhiều `wlan*`: chọn giao diện đang hoạt động tốt nhất thay vì dừng ở `wlan0` theo thứ tự tên.
+- **Thanh sóng Wi-Fi ở đầu màn hình (mọi tab):** SÁNG khi bật, TỐI khi tắt. Đã kết nối: xanh, số vạch theo sóng (≥ −55 dBm 4 vạch, ≥ −67 3, ≥ −78 2, còn lại 1); bật nhưng chưa kết nối/chưa IP: 4 vạch vàng; đang bật/tắt: nhấp nháy; tắt/không có wlan: 4 vạch tối; không đọc được: vạch mờ kèm "?".
+- `oneall --wifi-status` in thêm `raw_flags`, `raw_operstate`, `raw_carrier`, `rfkill_conflict`; `launch.sh` ghi chúng vào `oneall.log` (và bản sao `oneall_debug.log` ở gốc thẻ SD) mỗi lần mở để chẩn đoán nếu vẫn báo sai.
+- `tests/wifi_test.sh`: 35 ca (S6/S7 đổi theo quy tắc mới; thêm S6b/c, S7b, S12–S14).
+- **Lưu ý binary:** gói này vẫn kèm binary `oneall` build từ 1.2.2 (không có Zig/SDL2 dev ở môi trường tạo gói). Phải build lại (`sh build_zig.sh` hoặc CI) mới có icon app (1.2.3) và sửa Wi-Fi + thanh sóng (1.2.4).
+
+## 1.2.3
+- **Icon từng app** trong tab Ứng dụng (Lưới + Danh sách): đọc `icon`/`iconsel` trong `config.json`, rơi về `icon.png`; app không có/hỏng icon hiện khung chữ cái đầu. Trước đây `iconPath` được đọc nhưng chưa bao giờ được vẽ.
+- Bộ giải PNG tự chứa `src/pngdec.{hpp,cpp}` (inflate + bộ lọc + Adam7 + thu nhỏ theo vùng). Không thêm phụ thuộc SDL2_image.
+- Nạp icon dàn đều (tối đa 2/khung hình), cache texture theo cỡ, giới hạn file 3 MB / ảnh 1536 px.
+- `config.json` đọc được `\uXXXX` (kể cả cặp surrogate) → UTF-8, nên tên app tiếng Việt ghi dạng escape hiển thị đúng.
+- Test mới `tests/png_test.py` (448 ca, ASan/UBSan), thêm vào CI. Makefile/`build_zig.sh` thêm `pngdec`.
+- **Lưu ý binary:** gói zip này đi kèm binary `oneall` build từ 1.2.2 (môi trường tạo gói không có Zig/SDL2 dev). Cần `sh build_zig.sh` hoặc chạy CI để có binary 1.2.3 mới hiện icon. Giao diện đã được chạy thử với libSDL2 thật trên màn hình ảo (x86_64), chưa chạy trên Brick.
+
+## 1.2.2
+- **Wi-Fi báo đúng trạng thái thật** (đọc từ kernel, không đoán): TẮT / BẬT chưa kết nối / BẬT có sóng chưa IP / đã kết nối (IP, dBm) / không thấy wlan / không xác định. Phân biệt rõ "tắt" với "chưa kết nối"; IP cũ còn sót khi rớt mạng không bị coi là đã kết nối; công tắc phần cứng (rfkill hard) được báo riêng.
+- **Nút bật/tắt Wi-Fi:** phím **Y** ở Dashboard, hoặc Cài đặt > Hệ thống > Wi-Fi. `scripts/wifi.sh` đọc lại trạng thái thật sau khi làm và chỉ báo thành công khi kernel xác nhận.
+- `wifi.conf.example`: lệnh bật/tắt riêng (`WIFI_ON_CMD`/`WIFI_OFF_CMD`) cho firmware khác cách làm mặc định.
+- `oneall --wifi-status` in trạng thái dạng key=value.
+- OTA không ghi đè `wifi.conf`, `wifi.result`.
+- Sửa chữ tiếng Việt bị cắt đôi ký tự khi rút gọn chuỗi (vd. "ứng d▯.").
+- Test mới `tests/wifi_test.sh` (29 kiểm tra), thêm vào CI.
+
+## 1.2.1
+- Sửa lỗi build ARM64: link thiếu `-lSDL2` trong `build_arm64.sh`.
+- Makefile theo dõi phụ thuộc header (`-MMD -MP`).
+- Thêm `build_zig.sh` (build aarch64 bằng Zig, kiểm tra glibc/libstdc++).
+- OTA: bật kiểm tra chữ ký Ed25519 (`scripts/update_pubkey.hex`); từ chối version dạng `1..2`; guard `rm -rf`.
+- Thêm bộ test `tests/ota_test.sh` và `tests/sign_test.py`.
+- Công cụ ký dùng `cryptography` nếu có.
+- `launch.sh` giữ log lần trước vào `oneall.log.1`.
+- Bỏ đường dẫn font của dự án khác; sửa cảnh báo compiler.
+- CI: job test (shellcheck, test OTA/ký, build Zig).
+- Thêm LICENSE (MIT), `.gitignore`.
+
+## 1.2.0
+- Chọn nhiều app, quản lý app (yêu thích, nhóm, đổi tên), tab Công cụ, dashboard pin/Wi-Fi, OTA, chữ ký số (tùy chọn), RAM ảo.

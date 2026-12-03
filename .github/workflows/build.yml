@@ -41,25 +41,10 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Kiểm tra repo đã đẩy đủ file (tools/, tests/, scripts/...)
-        working-directory: ${{ env.APP }}
-        run: |
-          MISS=0
-          for f in tools/check_release.sh tests/ota_test.sh tests/notify_test.sh tests/icons_ota_test.sh \
-                   tests/i18n_test.py tests/image_test.py VERSION CHANGELOG.md src/main.cpp \
-                   Relax/TikTokLite/.relax_stamp; do
-            if [ ! -e "$f" ]; then echo "THIẾU trên repo: $APP/$f"; MISS=1; fi
-          done
-          if [ "$MISS" = 1 ]; then
-            echo "=> Repo GitHub chưa có đủ file. Hãy đẩy lại TOÀN BỘ thư mục OneAll (kể cả thư mục tools/, tests/ và file ẩn như .relax_stamp)."
-            echo "   Thư mục hiện có trong $APP:"; ls -la
-            exit 1
-          fi
-
       - name: Kiểm tra phiên bản đồng nhất + file cần có + cú pháp
         working-directory: ${{ env.APP }}
         run: |
-          TAG="";[ "${GITHUB_REF_TYPE}" = "tag" ] && TAG="${GITHUB_REF_NAME}"
+          TAG=""; [ "${GITHUB_REF_TYPE}" = "tag" ] && TAG="${GITHUB_REF_NAME}"
           if [ -n "$TAG" ]; then sh tools/check_release.sh --tag "$TAG"; else sh tools/check_release.sh; fi
 
       - name: Cài công cụ (SDL2 header, Zig, thư viện kiểm thử)
