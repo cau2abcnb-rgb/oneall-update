@@ -34,7 +34,7 @@ fi
 if [ -f "$APP_DIR/scripts/ota.sh" ] && ! grep -q '^OTA_URL=.' "$APP_DIR/ota.conf" 2>/dev/null; then
   sh "$APP_DIR/scripts/ota.sh" notify >/dev/null 2>&1 &
 fi
-# Relax: chép app trong Relax/ (vd TikTokLite) sang Apps/ và gán nhóm "Thư giãn" (chạy 1 lần, sau đó chỉ cập nhật khi bản trong gói mới hơn).
+# Relax (v1.4.2): TikTok chạy thẳng từ tab Thư giãn; script này chỉ dọn bản cũ của v1.4.1 một lần.
 [ -f "$APP_DIR/scripts/relax.sh" ] && sh "$APP_DIR/scripts/relax.sh" >> "$LOG" 2>&1
 uname -a >> "$LOG" 2>&1
 ls /dev/input >> "$LOG" 2>&1

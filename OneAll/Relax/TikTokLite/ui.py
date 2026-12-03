@@ -33,7 +33,7 @@ from pad import Pad
 from screens import Screen, Item, ListScreen, SearchScreen, ComposeScreen, AddrScreen, CommentsScreen, hints, badge
 
 TITLE = "TikTok By Cau2abc - Trimui Brick Pro"
-VERSION = "6.5"
+VERSION = "6.6"
 INTRO_SECS = 5.0
 PORT = int(os.environ.get("TIKTOK_PROXY_PORT", "8808"))
 M3U = os.environ.get("TIKTOK_M3U", "/tmp/tiktok.m3u")

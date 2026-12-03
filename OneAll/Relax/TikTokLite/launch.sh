@@ -127,7 +127,7 @@ trap cleanup EXIT INT TERM
 net_up() { awk 'NR>1 && $2=="00000000" {f=1} END{exit f?0:1}' /proc/net/route 2>/dev/null; }
 if ! net_up; then
     say "chua co duong ra mang -> thu bat WiFi qua One All"
-    for w in "$APPDIR/../OneAll/scripts/wifi.sh" /mnt/SDCARD/Apps/OneAll/scripts/wifi.sh; do
+    for w in "$APPDIR/../../scripts/wifi.sh" "$APPDIR/../OneAll/scripts/wifi.sh" /mnt/SDCARD/Apps/OneAll/scripts/wifi.sh; do
         if [ -f "$w" ]; then
             sh "$w" on >>"$LOG" 2>&1 &
             WP=$!; n=0

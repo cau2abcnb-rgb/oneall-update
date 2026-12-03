@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <filesystem>
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/wait.h>
@@ -15,8 +16,8 @@ SDL_Color C(Uint8 r,Uint8 g,Uint8 b,Uint8 a=255){return SDL_Color{r,g,b,a};}
 std::string shortName(const std::string&s,size_t n=34){if(s.size()<=n)return s;size_t c=n-3;while(c>0&&(static_cast<unsigned char>(s[c])&0xC0)==0x80)--c;return s.substr(0,c)+"...";}
 std::string lowerA(std::string s){for(auto&c:s)c=(char)std::tolower((unsigned char)c);return s;}
 std::string sdRoot(){const char*p=std::getenv("ONEALL_SD");return p&&*p?p:"/mnt/SDCARD";}
-const char* kGroups[]={"Game","Công cụ","Fix","Khác","Thư giãn"};
-const char* kFilters[]={"Tất cả","★ Yêu thích","Game","Công cụ","Fix","Khác","Thư giãn"};
+const char* kGroups[]={"Game","Công cụ","Fix","Khác"};
+const char* kFilters[]={"Tất cả","★ Yêu thích","Game","Công cụ","Fix","Khác"};
 struct ToolRow{const char*title;const char*help;const char*cmd;int kind;}; // kind: 0 chạy ngay, 1 hỏi xác nhận, 2 xem log
 const ToolRow kTools[]={
   {"Sửa Loading (xóa cache DB 0-byte)","Xóa file *cache*.db rỗng làm MainUI treo 'Loading'","fixloading",1},
@@ -48,6 +49,20 @@ std::vector<std::pair<std::string,std::string>> UI::toolRows() const {
 void UI::refreshAutostart(){
   std::string d=sdRoot()+"/System/starts";startsDirOk_=access(d.c_str(),F_OK)==0;autostartOn_=startsDirOk_&&access((d+"/02_oneall_swap.sh").c_str(),F_OK)==0;
 }
+// Tab Thư giãn: app dựng sẵn trong One All (thư mục Relax/<tên>/ có launch.sh), chạy thẳng từ đó, không chép sang Apps/.
+void UI::scanRelax(){
+  Uint32 now=SDL_GetTicks();if(relaxScanned_&&now-relaxScan_<2000)return;relaxScan_=now;relaxScanned_=true;
+  relaxItems_.clear();std::error_code ec;std::string root=appHome()+"/Relax";
+  for(const auto&e:std::filesystem::directory_iterator(root,ec)){
+    if(ec)break;std::error_code e2;if(!e.is_directory(e2))continue;std::string id=e.path().filename().string();if(id.empty()||id[0]=='.')continue;
+    if(!std::filesystem::is_regular_file(e.path()/"launch.sh",e2))continue;
+    AppEntry a;a.id=id;a.name=id=="TikTokLite"?"TikTok":id;a.origName=a.name;a.path=e.path().string();a.launchPath="launch.sh";
+    a.iconPath=std::filesystem::exists(e.path()/"icon.png",e2)?"icon.png":"";a.iconSelPath=a.iconPath;
+    relaxItems_.push_back(std::move(a));
+  }
+  std::sort(relaxItems_.begin(),relaxItems_.end(),[](const AppEntry&x,const AppEntry&y){if((x.id=="TikTokLite")!=(y.id=="TikTokLite"))return x.id=="TikTokLite";return x.name<y.name;});
+  if(cursor_>=(int)relaxItems_.size())cursor_=std::max(0,(int)relaxItems_.size()-1);
+}
 void UI::rebuildView(){
   std::string key=followId_.empty()&&cursor_>=0&&cursor_<(int)viewApps_.size()?viewApps_[cursor_].id:followId_;
   viewApps_.clear();std::string q=lowerA(search_);
@@ -57,6 +72,7 @@ void UI::rebuildView(){
     if(!q.empty()&&lowerA(a.name).find(q)==std::string::npos)continue;
     viewApps_.push_back(a);
   }
+  if(page_==5)scanRelax();
   if(page_==1||page_==2){
     for(size_t i=0;i<viewApps_.size();++i)if(viewApps_[i].id==key){if(!followId_.empty())cursor_=(int)i;break;}
     followId_.clear();
@@ -84,13 +100,13 @@ void UI::menuAction(int idx,AppManager&manager,const std::vector<AppEntry>&apps)
   switch(idx){
     case 0:if(!needApp())return;{bool v=!a->fav;manager.updateMeta(a->id,[&](Meta&m){m.fav=v;});followId_=a->id;setToast(v?"Đã ghim yêu thích":"Đã bỏ yêu thích");}break;
     case 1:if(!needApp())return;{bool v=!a->prot;manager.updateMeta(a->id,[&](Meta&m){m.prot=v;});setToast(v?"Đã bảo vệ: Ẩn tất cả sẽ bỏ qua app này":"Đã bỏ bảo vệ");}break;
-    case 2:if(!needApp())return;{std::string cur=a->group,nx;if(cur.empty())nx=kGroups[0];else{nx="";for(int i=0;i<5;i++)if(cur==kGroups[i]){nx=i+1<5?kGroups[i+1]:"";break;}}manager.updateMeta(a->id,[&](Meta&m){m.group=nx;});setToast(nx.empty()?"Đã bỏ nhóm":"Nhóm: "+nx);}break;
+    case 2:if(!needApp())return;{std::string cur=a->group,nx;if(cur.empty())nx=kGroups[0];else{nx="";for(int i=0;i<4;i++)if(cur==kGroups[i]){nx=i+1<4?kGroups[i+1]:"";break;}}manager.updateMeta(a->id,[&](Meta&m){m.group=nx;});setToast(nx.empty()?"Đã bỏ nhóm":"Nhóm: "+nx);}break;
     case 3:if(!needApp())return;renameId_=a->id;osk_.begin(a->name);oskPurpose_=2;oskOn_=true;menu_=false;return;
     case 4:if(!needApp())return;if(manager.moveApp(cachedApps_,a->id,-1)){followId_=a->id;setToast("Đã chuyển lên");}else setToast("Không chuyển được (đầu danh sách hoặc khác nhóm ★)");break;
     case 5:if(!needApp())return;if(manager.moveApp(cachedApps_,a->id,+1)){followId_=a->id;setToast("Đã chuyển xuống");}else setToast("Không chuyển được (cuối danh sách hoặc khác nhóm ★)");break;
     case 6:if(!needApp())return;{std::string msg;manager.toggleHidden(*a,msg);setToast(msg);}menu_=false;break;
     case 7:osk_.begin(search_);oskPurpose_=1;oskOn_=true;menu_=false;return;
-    case 8:groupFilter_=(groupFilter_+1)%7;cursor_=0;scroll_=0;setToast(std::string("Lọc: ")+kFilters[groupFilter_]);break;
+    case 8:groupFilter_=(groupFilter_+1)%6;cursor_=0;scroll_=0;setToast(std::string("Lọc: ")+kFilters[groupFilter_]);break;
     case 9:grid_=!grid_;saveSettings();cursor_=0;scroll_=0;setToast(grid_?"Dạng lưới":"Dạng danh sách");menu_=false;break;
   }
   lastScan_=0;

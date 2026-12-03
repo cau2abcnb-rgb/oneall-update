@@ -1,4 +1,4 @@
-TikTok By Cau2abc - Trimui Brick Pro   (v6.5)
+TikTok By Cau2abc - Trimui Brick Pro   (v6.6)
 =============================================
 CAI DAT: xoa ban cu, chep thu muc TikTokLite vao /mnt/SDCARD/Apps/ . Can WiFi.
 Tu dong tim python3 (Apps/tctmusic/pyruntime) va mpv (RomCloud, WPE...).
@@ -30,3 +30,5 @@ v6.3: viet binh luan - mo Binh luan (L1) roi nhan X (hoac Start): ban phim Telex
 v6.4: cuon nhanh hon - Cai dat > Video > "Chuyen nhanh sau": tu chuyen sang video ke tiep sau 4/6/10/15 giay (can bat "Tu chuyen video khi het"). Tai truoc 6 video (2 luong song song), nap them danh sach som hon nen khong phai cho khi cuon lien tuc.
 v6.5: nguon du phong khi bi chan 403 (Cai dat > Nguon video, hoac data/mirror.txt); ly do loi tieng Viet tren man hinh; luu 40/100/200 video xem lai;
   goi y tim kiem tu video da thich/lich su; nut "Tai lai bang cach khac" (Menu Y); Tiet kiem pin (Cai dat > Video & am thanh, tu bat khi pin <=30%).
+
+v6.6: chay thang tu tab Thu gian cua One All (Relax/TikTokLite), khong chep sang Apps/. data/ (thich, lich su, cai dat) duoc giu khi cap nhat; tim wifi.sh cua One All dung cho vi tri moi.

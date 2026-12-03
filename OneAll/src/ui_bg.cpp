@@ -56,7 +56,6 @@ std::string groupIconKey(const std::string& g) {
   if (g == "Game") return "game";
   if (g == "Công cụ") return "tool";
   if (g == "Fix") return "fix";
-  if (g == "Thư giãn") return "music";
   return "other";
 }
 }  // namespace

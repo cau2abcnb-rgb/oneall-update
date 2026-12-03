@@ -1,8 +1,22 @@
 # Changelog
 
+## v1.4.2
+Tab **Thư giãn** riêng, có sẵn **TikTok**. Số phiên bản **1.4.2** ở `VERSION`, `src/common.hpp` và `config.json`.
+
+- **Tab Thư giãn** nằm ngay sau **Công cụ** (Dashboard, Ứng dụng, Chẩn đoán, Cài đặt, Công cụ, Thư giãn). Mở tab là thấy thẻ **TikTok** (bên trái), bấm A để chạy. L1/R1 đi qua đủ 6 tab.
+- **TikTok chạy thẳng từ trong One All** (`Relax/TikTokLite`), đầy đủ chức năng như app TikTok Lite: cài đặt, tìm kiếm, bình luận, tải video, nguồn dự phòng, tải trước video để chuyển nhanh. Không còn chép sang `Apps/`.
+- **Bỏ nhóm "Thư giãn" cũ** của v1.4.1: nhóm không còn trong menu X (Nhóm, Lọc nhóm) và `meta.tsv` được dọn.
+- **Chuyển từ bản cũ**: lần chạy đầu `scripts/relax.sh` chép `data/` (đã thích, lịch sử, cài đặt) từ `Apps/TikTokLite` cũ sang `Relax/TikTokLite/data`, rồi xóa bản cũ do One All từng cài để không bị trùng. Chỉ xóa thư mục có file `.relax_stamp`.
+- **Cập nhật OTA giữ `data/`** của các app trong `Relax/` (trước đây thư mục Relax bị thay nguyên khối).
+- TikTokLite 6.6 (`relax-8`): tìm `wifi.sh` của One All đúng ở vị trí mới để tự bật WiFi khi mở.
+
 ## v1.4.1
-Bản 1.4.1 gồm ba phần: (1) bản vá TikTokLite, (2) sửa lỗi Tìm kiếm báo HTTP 403, (3) thư viện cho mpv. Số phiên bản vẫn là **1.4.1** ở `VERSION`, `src/common.hpp` và `config.json`.
+Bản 1.4.1 gồm bốn phần: (1) bản vá TikTokLite, (2) sửa lỗi Tìm kiếm báo HTTP 403, (3) thư viện cho mpv, (4) tab **Thư giãn** riêng. Số phiên bản vẫn là **1.4.1** ở `VERSION`, `src/common.hpp` và `config.json`.
 Lưu ý khi phát hành: file `oneall` nằm trong cây mã nguồn là bản cũ (1.2.8). Workflow `.github/workflows/build.yml` build lại bằng Zig và **từ chối đóng gói nếu binary không ghi đúng "One All - v1.4.1"**.
+
+### 4. Tab Thư giãn
+- Thanh tab có thêm **Thư giãn**, nằm ngay sau **Công cụ** (Dashboard, Ứng dụng, Chẩn đoán, Cài đặt, Công cụ, Thư giãn). TikTok và các app nhóm Thư giãn mở từ tab này bằng A.
+- Tab Ứng dụng không còn liệt kê app nhóm Thư giãn (muốn xem lại: X > Lọc nhóm > Thư giãn). L1/R1 đi qua đủ 6 tab. Các tab thu hẹp lại để vừa 6 mục.
 
 ### 1. Bản vá TikTokLite
 - **Nguồn dự phòng**: khi tikwm.com bị chặn (403), tự thử địa chỉ khác (`tikwm.com`) và địa chỉ bạn tự nhập ở Cài đặt > Nguồn video > "Địa chỉ nguồn dự phòng" (hoặc `data/mirror.txt`, mỗi dòng một địa chỉ). Nguồn nào trả lời được sẽ thành nguồn chính.

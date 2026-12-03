@@ -73,6 +73,11 @@ pid_t AppManager::launch(const AppEntry&a,std::string&msg)const{
   fs::path script=fs::weakly_canonical(dir/rel,ec);if(ec||!inside(dir,script)||!fs::is_regular_file(script)){msg="Không tìm thấy launch script trong thư mục ứng dụng";return -1;}
   pid_t p=fork();if(p<0){msg="Không tạo được tiến trình ứng dụng";return -1;}if(p==0){setsid();if(chdir(dir.c_str())!=0)_exit(126);execl("/bin/sh","sh",script.c_str(),(char*)nullptr);_exit(127);}msg="Đã khởi chạy "+a.name;return p;
 }
+pid_t AppManager::launchBuiltin(const AppEntry&a,std::string&msg)const{
+  std::error_code ec;fs::path root=fs::weakly_canonical(fs::path(appHome())/"Relax",ec),dir=fs::weakly_canonical(a.path,ec);if(ec||!inside(root,dir)||dir==root){msg="Đường dẫn ứng dụng không hợp lệ";return -1;}
+  fs::path script=fs::weakly_canonical(dir/"launch.sh",ec);if(ec||!inside(dir,script)||!fs::is_regular_file(script)){msg="Không tìm thấy launch.sh trong thư mục Relax";return -1;}
+  pid_t p=fork();if(p<0){msg="Không tạo được tiến trình ứng dụng";return -1;}if(p==0){setsid();if(chdir(dir.c_str())!=0)_exit(126);execl("/bin/sh","sh",script.c_str(),(char*)nullptr);_exit(127);}msg="Đã khởi chạy "+a.name;return p;
+}
 std::map<std::string,Meta> AppManager::loadMeta()const{
   std::map<std::string,Meta> m;std::ifstream f(appHome()+"/meta.tsv");std::string line;
   while(std::getline(f,line)){if(line.empty()||line[0]=='#')continue;std::vector<std::string> c;std::string cur;for(char ch:line){if(ch=='\t'){c.push_back(cur);cur.clear();}else cur.push_back(ch);}c.push_back(cur);if(c.size()<5||c[0].empty())continue;

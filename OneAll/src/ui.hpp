@@ -83,6 +83,7 @@ class UI {
   int detailKind_{0}; std::string viewerTitle_;
   pid_t toolPid_{-1}; std::string toolTitle_, pendingTool_, pendingToolTitle_, pendingToolHelp_;
   bool autostartOn_{false}, startsDirOk_{false};
+  std::vector<AppEntry> relaxItems_; Uint32 relaxScan_{0}; bool relaxScanned_{false}; void scanRelax();
   void rebuildView(); std::vector<std::string> menuItems(const std::vector<AppEntry>& apps) const;
   void menuAction(int idx, AppManager& manager, const std::vector<AppEntry>& apps);
   void startTool(const std::string& cmd, const std::string& title); void pollTool();

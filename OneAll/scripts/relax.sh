@@ -1,39 +1,28 @@
 #!/bin/sh
-# One All: cai app trong Relax/ sang Apps/ va gan nhom "Thu gian".
-# One All chi quet cac thu muc truc tiep trong Apps/, khong quet thu muc con ben trong chinh no.
+# One All v1.4.2: TikTok (Relax/TikTokLite) chạy thẳng từ tab "Thư giãn" của One All, KHÔNG chép sang Apps/ và không còn nhóm "Thư giãn".
+# Script này chỉ dọn bản cũ từ v1.3.x/v1.4.1, chạy 1 lần (đánh dấu bằng file .relax_migrated):
+#   1) chép data/ (đã thích, lịch sử, cài đặt) từ Apps/TikTokLite cũ sang Relax/TikTokLite/data nếu chưa có
+#   2) xóa bản TikTokLite cũ do One All tự cài trong Apps/ (nhận biết bằng file .relax_stamp) để không bị trùng
+#   3) gỡ nhóm "Thư giãn" khỏi meta.tsv
 APP_DIR="${ONEALL_HOME:-$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)}"
 APPS="${ONEALL_APPS_ROOT:-/mnt/SDCARD/Apps}"
-GROUP="Thư giãn"
-META="$APP_DIR/meta.tsv"
-[ -d "$APP_DIR/Relax" ] || exit 0
-for src in "$APP_DIR"/Relax/*/; do
-  [ -d "$src" ] || continue
-  src="${src%/}"; id="$(basename "$src")"; dest="$APPS/$id"
-  fresh=0
-  if [ ! -d "$dest" ]; then
-    mkdir -p "$dest" && cp -R "$src"/. "$dest"/ || { echo "relax: chep $id that bai"; continue; }
-    fresh=1; echo "relax: da cai $id"
-  elif [ "$(cat "$src/.relax_stamp" 2>/dev/null)" != "$(cat "$dest/.relax_stamp" 2>/dev/null)" ]; then
-    # ban moi hon: cap nhat code, GIU NGUYEN data/ (thich, lich su, cai dat) va config.json/.oneall_hidden dang co
-    for e in "$src"/* "$src"/.relax_stamp; do
-      b="$(basename "$e")"
-      case "$b" in data|config.json|config.json.oneall_hidden) continue ;; esac
-      rm -rf "$dest/$b"; cp -R "$e" "$dest/$b"
+MARK="$APP_DIR/.relax_migrated"
+[ -f "$MARK" ] && exit 0
+OLD="$APPS/TikTokLite"; NEW="$APP_DIR/Relax/TikTokLite"
+if [ -d "$NEW" ] && [ -d "$OLD" ] && [ -f "$OLD/.relax_stamp" ] && [ "$(CDPATH= cd -- "$OLD" && pwd)" != "$(CDPATH= cd -- "$NEW" && pwd)" ]; then
+  mkdir -p "$NEW/data"
+  if [ -d "$OLD/data" ]; then
+    for f in "$OLD/data"/* "$OLD/data"/.[!.]*; do
+      [ -e "$f" ] || continue; b=$(basename "$f")
+      [ -e "$NEW/data/$b" ] && [ "$b" != settings.json ] && continue
+      cp -a "$f" "$NEW/data/$b" 2>/dev/null
     done
-    [ -e "$dest/config.json" ] || [ -e "$dest/config.json.oneall_hidden" ] || \
-      for c in config.json config.json.oneall_hidden; do [ -e "$src/$c" ] && cp "$src/$c" "$dest/$c"; done
-    fresh=1; echo "relax: da cap nhat $id"
   fi
-  chmod +x "$dest"/launch.sh "$dest"/bin/* 2>/dev/null
-  # gan nhom: chi khi vua cai/cap nhat va app chua co nhom (khong de len nhom ban tu chon)
-  if [ "$fresh" = 1 ]; then
-    [ -f "$META" ] || printf '# One All: id\tyêu thích\tbảo vệ\tnhóm\tthứ tự\ttên hiển thị\n' > "$META"
-    tmp="$META.tmp"
-    awk -F'\t' -v OFS='\t' -v id="$id" -v g="$GROUP" '
-      /^#/ {print; next}
-      $1==id {found=1; for(i=NF+1;i<=6;i++)$i=""; if($4=="")$4=g; print; next}
-      {print}
-      END{ if(!found) print id,"0","0",g,"","" }' "$META" > "$tmp" && mv -f "$tmp" "$META"
-  fi
-done
+  rm -rf "$OLD" && echo "relax: da chuyen TikTok vao tab Thu gian, go ban cu o Apps/TikTokLite"
+fi
+META="$APP_DIR/meta.tsv"
+if [ -f "$META" ] && grep -q "$(printf '\t')Thư giãn$(printf '\t')" "$META" 2>/dev/null; then
+  awk -F'\t' -v OFS='\t' '/^#/ {print; next} $1=="TikTokLite" {next} $4=="Thư giãn" {$4=""} {print}' "$META" > "$META.tmp" && mv -f "$META.tmp" "$META"
+fi
+: > "$MARK" 2>/dev/null
 exit 0

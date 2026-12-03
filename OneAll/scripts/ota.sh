@@ -64,9 +64,17 @@ copy_items(){ # $1 nguồn, $2 đích ; chép từng mục theo kiểu "chép t�
         rm -rf "$OTA/icons_user"; mkdir -p "$OTA/icons_user"
         for u in "$DST/icons"/*; do [ -f "$u" ] && cp -a "$u" "$OTA/icons_user/"; done
       fi
+      if [ "$n" = Relax ] && [ -d "$DST/Relax" ]; then # v1.4.2: giữ data/ của từng app trong Relax/ (TikTok: đã thích, lịch sử, cài đặt)
+        rm -rf "$OTA/relax_user"; mkdir -p "$OTA/relax_user"
+        for u in "$DST/Relax"/*/data; do [ -d "$u" ] || continue; id=$(basename "$(dirname "$u")"); mkdir -p "$OTA/relax_user/$id"; cp -a "$u" "$OTA/relax_user/$id/"; done
+      fi
       rm -rf "${DST:?}/$n"
     fi
     mv -f "$DST/$n.oneall_new" "$DST/$n" || return 1
+    if [ "$n" = Relax ] && [ -d "$OTA/relax_user" ]; then # trả data/ người dùng về; file cùng tên được ưu tiên bản của người dùng
+      for u in "$OTA/relax_user"/*; do [ -d "$u/data" ] || continue; id=$(basename "$u"); [ -d "$DST/Relax/$id" ] || continue; mkdir -p "$DST/Relax/$id/data"; cp -a "$u/data/." "$DST/Relax/$id/data/"; done
+      rm -rf "$OTA/relax_user"
+    fi
     if [ "$n" = icons ] && [ -d "$OTA/icons_user" ]; then # trả file người dùng lại; không ghi đè file cùng tên trong bản mới
       for u in "$OTA/icons_user"/*; do [ -f "$u" ] || continue; b=$(basename "$u"); [ -e "$DST/icons/$b" ] || cp -a "$u" "$DST/icons/$b"; done
       rm -rf "$OTA/icons_user"

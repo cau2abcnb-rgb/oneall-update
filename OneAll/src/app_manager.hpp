@@ -11,6 +11,7 @@ class AppManager {
   std::pair<int,int> hideAll();
   std::pair<int,int> restoreAll();
   pid_t launch(const AppEntry& app, std::string& message) const;
+  pid_t launchBuiltin(const AppEntry& app, std::string& message) const; // app dựng sẵn trong One All (Relax/<tên>/launch.sh)
   std::vector<std::string> diagnose(const AppEntry& app) const;
   bool repairSafe(const AppEntry& app, std::string& message) const;
   // Siêu dữ liệu người dùng (meta.tsv): yêu thích, bảo vệ, nhóm, tên hiển thị, thứ tự
