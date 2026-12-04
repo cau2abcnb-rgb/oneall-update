@@ -1,0 +1,23 @@
+{
+  "tv": [
+    {"name": "Kênh Việt Nam", "url": "https://iptv-org.github.io/iptv/countries/vn.m3u"},
+    {"name": "Kênh tiếng Việt", "url": "https://iptv-org.github.io/iptv/languages/vie.m3u"},
+    {"name": "Tin tức", "url": "https://iptv-org.github.io/iptv/categories/news.m3u"},
+    {"name": "Thể thao", "url": "https://iptv-org.github.io/iptv/categories/sports.m3u"},
+    {"name": "Phim", "url": "https://iptv-org.github.io/iptv/categories/movies.m3u"},
+    {"name": "Phim bộ", "url": "https://iptv-org.github.io/iptv/categories/series.m3u"},
+    {"name": "Thiếu nhi", "url": "https://iptv-org.github.io/iptv/categories/kids.m3u"},
+    {"name": "Hoạt hình", "url": "https://iptv-org.github.io/iptv/categories/animation.m3u"},
+    {"name": "Âm nhạc", "url": "https://iptv-org.github.io/iptv/categories/music.m3u"},
+    {"name": "Tài liệu", "url": "https://iptv-org.github.io/iptv/categories/documentary.m3u"},
+    {"name": "Giải trí", "url": "https://iptv-org.github.io/iptv/categories/entertainment.m3u"}
+  ],
+  "phim": [
+    {"name": "Phim lẻ miễn phí", "archive": "collection:feature_films AND mediatype:movies"},
+    {"name": "Phim bộ và TV cổ điển", "archive": "collection:classic_tv AND mediatype:movies"},
+    {"name": "Hoạt hình", "archive": "collection:animationandcartoons AND mediatype:movies"},
+    {"name": "Khoa học viễn tưởng và kinh dị cổ điển", "archive": "collection:SciFi_Horror AND mediatype:movies"},
+    {"name": "Phim câm và phim ngắn", "archive": "collection:silent_films AND mediatype:movies"},
+    {"name": "Phim tài liệu", "archive": "subject:documentary AND mediatype:movies"}
+  ]
+}

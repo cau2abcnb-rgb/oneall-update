@@ -65,7 +65,7 @@ jobs:
       - name: Cài công cụ (SDL2 header, Zig, thư viện kiểm thử)
         run: |
           sudo apt-get update
-          sudo apt-get install -y libsdl2-dev zip unzip binutils file g++
+          sudo apt-get install -y libsdl2-dev zip unzip binutils file g++ ffmpeg
           pip install ziglang cryptography pillow numpy
 
       - name: Chạy bộ kiểm thử
@@ -77,6 +77,7 @@ jobs:
           sh tests/icons_ota_test.sh
           python3 tests/i18n_test.py
           python3 tests/image_test.py
+          python3 tests/giaitri_test.py
 
       - name: Build ARM64 bằng Zig
         working-directory: ${{ env.APP }}
@@ -94,7 +95,7 @@ jobs:
           rm -rf .zigbuild .git .github .ota ota.conf *.log *.result swap.cfg joymap.conf wifi.conf settings.conf meta.tsv oneall_update.zip* \
                  Relax/TikTokLite/cache Relax/TikTokLite/data/*.tmp
           find . \( -name __pycache__ -o -name '*.pyc' -o -name '*.key' \) -prune -exec rm -rf {} +
-          chmod +x oneall launch.sh scripts/*.sh tools/*.sh Relax/TikTokLite/launch.sh Relax/TikTokLite/bin/mpv Relax/TikTokLite/bin/python3
+          chmod +x oneall launch.sh scripts/*.sh tools/*.sh Relax/TikTokLite/launch.sh Relax/GiaiTri/launch.sh Relax/TikTokLite/bin/mpv Relax/TikTokLite/bin/python3
           cd /tmp/pkg && zip -qr -9 -y "$GITHUB_WORKSPACE/oneall_update.zip" OneAll
           cd "$GITHUB_WORKSPACE"
           SHA=$(sha256sum oneall_update.zip | cut -d' ' -f1)

@@ -56,11 +56,11 @@ void UI::scanRelax(){
   for(const auto&e:std::filesystem::directory_iterator(root,ec)){
     if(ec)break;std::error_code e2;if(!e.is_directory(e2))continue;std::string id=e.path().filename().string();if(id.empty()||id[0]=='.')continue;
     if(!std::filesystem::is_regular_file(e.path()/"launch.sh",e2))continue;
-    AppEntry a;a.id=id;a.name=id=="TikTokLite"?"TikTok":id;a.origName=a.name;a.path=e.path().string();a.launchPath="launch.sh";
+    AppEntry a;a.id=id;a.name=id=="TikTokLite"?"TikTok":id=="GiaiTri"?"Giải trí":id;a.origName=a.name;a.path=e.path().string();a.launchPath="launch.sh";
     a.iconPath=std::filesystem::exists(e.path()/"icon.png",e2)?"icon.png":"";a.iconSelPath=a.iconPath;
     relaxItems_.push_back(std::move(a));
   }
-  std::sort(relaxItems_.begin(),relaxItems_.end(),[](const AppEntry&x,const AppEntry&y){if((x.id=="TikTokLite")!=(y.id=="TikTokLite"))return x.id=="TikTokLite";return x.name<y.name;});
+  std::sort(relaxItems_.begin(),relaxItems_.end(),[](const AppEntry&x,const AppEntry&y){auto rk=[](const std::string&i){return i=="TikTokLite"?0:i=="GiaiTri"?1:2;};if(rk(x.id)!=rk(y.id))return rk(x.id)<rk(y.id);return x.name<y.name;});
   if(cursor_>=(int)relaxItems_.size())cursor_=std::max(0,(int)relaxItems_.size()-1);
 }
 void UI::rebuildView(){

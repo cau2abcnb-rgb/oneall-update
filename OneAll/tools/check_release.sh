@@ -28,14 +28,14 @@ if [ -z "$ZIP" ]; then
   for f in launch.sh config.json icon.png build_zig.sh build/sdl_symbols.txt src/main.cpp scripts/ota.sh scripts/relax.sh \
            Relax/TikTokLite/launch.sh Relax/TikTokLite/api.py Relax/TikTokLite/ui.py Relax/TikTokLite/.relax_stamp Relax/TikTokLite/VERSION \
            Relax/TikTokLite/bin/mpv Relax/TikTokLite/bin/python3 Relax/TikTokLite/pylib/pygame/__init__.py Relax/TikTokLite/pylib/PIL/__init__.py \
-           Relax/TikTokLite/fonts/Roboto-Regular.ttf; do
+           Relax/TikTokLite/fonts/Roboto-Regular.ttf Relax/GiaiTri/launch.sh Relax/GiaiTri/ui.py Relax/GiaiTri/relay.py Relax/GiaiTri/sources.json Relax/GiaiTri/mpv.conf; do
     [ -e "$ROOT/$f" ] && ok "$f" || bad "thiếu $f"; done
 
   echo "== Cú pháp"
-  for s in launch.sh install.sh uninstall.sh scripts/*.sh Relax/TikTokLite/launch.sh; do
+  for s in launch.sh install.sh uninstall.sh scripts/*.sh Relax/TikTokLite/launch.sh Relax/GiaiTri/launch.sh; do
     [ -f "$ROOT/$s" ] || continue; sh -n "$ROOT/$s" 2>/dev/null && ok "sh -n $s" || bad "cú pháp lỗi: $s"; done
   if command -v python3 >/dev/null 2>&1; then
-    for p in "$ROOT"/Relax/TikTokLite/*.py; do
+    for p in "$ROOT"/Relax/TikTokLite/*.py "$ROOT"/Relax/GiaiTri/*.py; do
       python3 -c "import ast,sys; ast.parse(open(sys.argv[1],encoding='utf-8').read())" "$p" 2>/dev/null && ok "python $(basename "$p")" || bad "python lỗi cú pháp: $p"; done
   fi
   echo "== Stamp TikTokLite"
@@ -48,7 +48,7 @@ else
   unzip -tq "$ZIP" >/dev/null 2>&1 && ok "unzip -t sạch" || bad "gói zip hỏng"
   T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; unzip -q "$ZIP" -d "$T" || { bad "không giải nén được"; exit 1; }
   P="$T/OneAll"; [ -d "$P" ] || { bad "thiếu thư mục gốc OneAll/ trong gói"; exit 1; }
-  for f in oneall launch.sh VERSION config.json scripts/ota.sh scripts/relax.sh Relax/TikTokLite/launch.sh Relax/TikTokLite/bin/mpv Relax/TikTokLite/bin/python3 Relax/TikTokLite/pylib/pygame/__init__.py; do
+  for f in oneall launch.sh VERSION config.json scripts/ota.sh scripts/relax.sh Relax/TikTokLite/launch.sh Relax/TikTokLite/bin/mpv Relax/TikTokLite/bin/python3 Relax/TikTokLite/pylib/pygame/__init__.py Relax/GiaiTri/launch.sh Relax/GiaiTri/ui.py; do
     [ -e "$P/$f" ] && ok "có $f" || bad "gói thiếu $f"; done
   [ "$(head -n1 "$P/VERSION" | tr -d ' \r\n')" = "$VER" ] && ok "VERSION trong gói = $VER" || bad "VERSION trong gói khác $VER"
   # binary: ELF, AArch64 (e_machine 0xb7), mang đúng số phiên bản (bắt lỗi quên build: binary cũ 1.2.8 vẫn nằm trong cây mã nguồn)

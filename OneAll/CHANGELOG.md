@@ -1,5 +1,25 @@
 # Changelog
 
+## v1.4.4
+Giải trí: **tìm kiếm phim và kênh**, kèm bài test chạy thật. Số phiên bản **1.4.4** ở `VERSION`, `src/common.hpp` và `config.json`.
+
+- **Tìm phim**: hàng "Tìm phim" đầu mục Phim. Bàn phím ảo trên tay cầm (A nhập, Y xóa, X dấu cách, START tìm, B hủy). Tìm trong danh sách của bạn trước, rồi kho phim Internet Archive (các mục phim lẻ, phim bộ, hoạt hình, viễn tưởng/kinh dị, phim câm, tài liệu). Không phân biệt hoa thường và dấu tiếng Việt. Có "Tải thêm".
+- **Tìm kênh**: hàng "Tìm kênh" đầu mục Kênh TV, tìm trong mọi danh sách kênh. Danh sách dài hơn 25 mục có thêm hàng "Tìm trong danh sách này".
+- **Bài test mới `tests/giaitri_test.py`** (đã chạy trong workflow): tạo video mp4 và HLS có tiếng bằng ffmpeg, cho đi qua `relay.py`, kiểm tra có hình, có tiếng (không im lặng), tua được (Range), HLS giải mã hết không lỗi; chạy giao diện thật với mpv giả và tay cầm giả: mở kênh, đổi kênh, kênh lỗi tự nhảy, âm lượng, tìm phim, phát phim Internet Archive, tua, dừng, tự sang tập kế, thoát.
+- Đã kiểm tra bản FFmpeg đi kèm (libavformat 58): có HLS, MPEG-TS, MP4, MKV, Ogg, AVI; H.264, HEVC, MPEG-4, VP8/VP9, Theora; AAC, MP3, Vorbis, AC-3, FLAC. Tiếng đi qua `--ao=alsa`, giống TikTok.
+- Chưa kiểm tra được trên máy thật và với nguồn thật (iptv-org, Internet Archive) vì môi trường build không có mạng tới các nguồn đó.
+
+## v1.4.3
+Thêm mục **Giải trí** (xem kênh TV và phim) trong tab Thư giãn, cạnh TikTok. Số phiên bản **1.4.3** ở `VERSION`, `src/common.hpp` và `config.json`.
+
+- **Giải trí** (`Relax/GiaiTri`): trình phát mpv chạy bằng tay cầm. Màn hình chính: Kênh TV, Phim, Thêm kênh và phim của bạn.
+- **Kênh TV**: danh sách kênh công khai của iptv-org (Việt Nam, tiếng Việt, tin tức, thể thao, phim, phim bộ, thiếu nhi, hoạt hình, âm nhạc, tài liệu, giải trí). Lên/Xuống hoặc L1/R1 đổi kênh, Trái/Phải chỉnh âm lượng. Kênh lỗi tự nhảy sang kênh kế (tối đa 3 lần).
+- **Phim**: phim miễn phí hợp pháp từ Internet Archive (phim lẻ, phim bộ và TV cổ điển, hoạt hình, khoa học viễn tưởng và kinh dị cổ điển, phim câm, tài liệu), có "Tải thêm". Trái/Phải tua 10 giây, L2/R2 tua 60 giây, A dừng/phát, L1/R1 mục trước/sau.
+- **Link của bạn**: chép file `.m3u`/`.m3u8` vào `/mnt/SDCARD/GiaiTri/tv` hoặc `/mnt/SDCARD/GiaiTri/phim`, hoặc ghi `Tên | link` vào `Relax/GiaiTri/data/tv_links.txt`, `phim_links.txt`. Danh sách có `group-title` được chia theo nhóm (Phim lẻ, Phim bộ...).
+- Cầu nối cục bộ `relay.py` cho mpv không có https, viết lại danh sách HLS (.m3u8). Danh sách tải về được lưu để xem lại khi mất mạng.
+- Dùng chung python3, mpv, pygame của TikTok. `data/` của Giải trí được giữ khi cập nhật OTA.
+- Chưa thử trên máy thật và chưa thử với nguồn thật (môi trường build không có mạng tới iptv-org / Internet Archive). Nếu lỗi, gửi `/mnt/SDCARD/giaitri_debug.log`.
+
 ## v1.4.2
 Tab **Thư giãn** riêng, có sẵn **TikTok**. Số phiên bản **1.4.2** ở `VERSION`, `src/common.hpp` và `config.json`.
 

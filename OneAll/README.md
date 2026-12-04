@@ -1,4 +1,4 @@
-# AThu - One All - v1.4.2
+# AThu - One All - v1.4.4
 
 ## Cài nhanh trên TrimUI Brick / Brick Pro (Stock OS)
 
@@ -7,7 +7,15 @@
 3. Nếu không lên hình hoặc nút không nhận: mở `ONE_ALL/oneall.log` (nó ghi lỗi SDL, font và tên tay cầm). Muốn chỉnh nút, đổi `joymap.conf.example` thành `joymap.conf` và sửa số nút.
 
 
-## Mới ở v1.4.2 (tab Thư giãn có TikTok)
+## Mới ở v1.4.4 (Giải trí có tìm kiếm)
+
+- **Tìm phim** và **Tìm kênh** bằng bàn phím ảo trên tay cầm (không phân biệt dấu); xem `CHANGELOG.md`.
+
+## Từ v1.4.3 (mục Giải trí: kênh TV và phim)
+
+- Tab Thư giãn có thêm **Giải trí**: xem kênh TV công khai và phim miễn phí, hoặc danh sách M3U của bạn (xem `CHANGELOG.md`).
+
+## Từ v1.4.2 (tab Thư giãn có TikTok)
 
 - **Tab Thư giãn** nằm cạnh tab Công cụ; mở lên là thấy thẻ **TikTok**, bấm A để chạy (đầy đủ chức năng TikTok Lite). Không còn nhóm Thư giãn cũ, TikTok không còn nằm trong tab Ứng dụng.
 - Cập nhật OTA giữ nguyên dữ liệu TikTok (đã thích, lịch sử, cài đặt).
@@ -17,7 +25,7 @@
 - Tìm kiếm khi tikwm.com chặn (403): thử **nguồn dự phòng**, báo lý do bằng tiếng Việt, rồi dùng video đã lưu; nút **Tải lại bằng cách khác** (Menu Y).
 - **Tiết kiệm pin** tự bật khi pin ≤ 30%, **gợi ý tìm kiếm** từ video đã thích, lưu 40/100/200 video để xem lại, tự nhờ One All bật WiFi khi mở.
 - Kèm pygame (giao diện nhanh hơn); không có thì dùng Pillow. Chi tiết: `CHANGELOG.md`.
-- Phát hành: đẩy tag `v1.4.2` lên GitHub, workflow tự build + tạo Release (xem `.github/workflows/build.yml`).
+- Phát hành: đẩy tag `v1.4.4` lên GitHub, workflow tự build + tạo Release (xem `.github/workflows/build.yml`).
 
 ## Yêu thích và ngôn ngữ (v1.4.0)
 
