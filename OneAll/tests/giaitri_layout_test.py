@@ -25,7 +25,7 @@ check("mac dinh = danh sach", not app.grid_on(ui.Menu("x")) and app.state.get("l
 # 2. Mo Cai dat, doi kieu hien thi
 app.settings_screen()
 m = app.stack[-1]
-check("man hinh Cai dat co 3 dong", len(m.rows) == 4 and m.title == "CÀI ĐẶT")
+check("man hinh Cai dat co 4 dong + Ngon ngu", len(m.rows) == 5 and m.title == "CÀI ĐẶT")
 m.rows[0].act()                     # Kieu hien thi -> luoi
 check("doi sang luoi", app.state.get("layout") == "grid")
 check("nhan dong doi sang 'Lưới'", m.rows[0].sub == "Lưới")

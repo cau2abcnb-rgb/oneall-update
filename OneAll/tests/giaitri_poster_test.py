@@ -28,8 +28,11 @@ def _safe(work):
 # ---- 1. cau truc menu
 home = app.home()
 labels = [r.label for r in home.rows]
-check("trang chu: Kenh TV, Phim le, Phim bo", labels[:3] == ["Kênh TV", "Phim lẻ", "Phim bộ"])
-check("trang chu khong con muc 'Phim' cu", "Phim" not in labels)
+check("trang chu: Kenh TV, YouTube, Phim Free (gop Phim le + Phim bo)", labels[:3] == ["Kênh TV", "YouTube", "Phim Free"] and "Phim lẻ" not in labels and "Phim bộ" not in labels)
+home.rows[2].act(); fb = app.stack[-1]
+check("Phim Free mo man hinh poster, tab Moi cap nhat", isinstance(fb, ui.Browser) and fb.tab == "new")
+check("Phim Free co du tab Phim le va Phim bo", {"le", "bo"} <= {t for t, _ in ui.Browser.TABS})
+app.pop()
 app.stack = [home]
 app.open_sources("tv"); tvm = app.stack[-1]
 tvl = [r.label for r in tvm.rows]
@@ -102,13 +105,26 @@ app.br_switch(br, "fav"); check("tab Yeu thich co 1 muc", len(br.items) == 1)
 br.focus = "grid"; app.on_pad("x", "down"); check("bo thich ngay trong tab Yeu thich", len(br.items) == 0 and len(app.favs) == 0)
 
 # ---- 7. tim kiem
-ui.archive_page = lambda q, sort="downloads desc", page=1, rows=48: ([{"title": "Nosferatu", "archive": "nosf", "year": "1922", "sub": "F. W. Murnau", "thumb": ""}], 1)
+ui.poster_fetch = real_fetch
+seen_q = []
+def fake_page(q, sort="downloads desc", page=1, rows=48):
+    seen_q.append((q, page))
+    return [{"title": "Hoạt hình 3D %d-%d" % (page, i), "archive": "n%d_%d" % (page, i), "year": "2010", "sub": "x", "thumb": ""} for i in range(48)], 120
+ui.archive_page = fake_page
+app.br_search(br, "phim hoạt hình 3d")
+q0 = seen_q[0][0]
+check("tim tren toan Internet Archive (khong gioi han bo suu tap)", "collection:" not in q0 and q0.startswith("mediatype:movies AND ("))
+check("tim: dich 'hoat hinh' sang animation/cartoon, giu 3d, bo tu 'phim'", "title:(animation OR cartoon OR animated)" in q0 and "title:(3d)" in q0 and "phim" not in q0)
+check("tim: tong so ket qua lay tu Internet Archive (120)", br.tab == "search" and br.total == 120 and br.chunk == 1)
+br.cur = 45; app.br_more(br)
+check("tim: co phan trang, tai them dot 2 (96 muc)", seen_q[-1][1] == 2 and len(br.items) == 96)
 app.br_search(br, "nosferatu")
-check("tim phim -> tab Tim kiem co ket qua", br.tab == "search" and len(br.items) == 1 and br.items[0]["tag"] == "Internet Archive")
+check("tim phim -> tab Tim kiem co ket qua", br.tab == "search" and len(br.items) >= 1 and br.items[0]["tag"] == "Internet Archive")
 app.br_switch(br, "le"); app.br_switch(br, "search")
-check("quay lai Tim kiem giu ket qua cu", len(br.items) == 1)
-app.br_ask(br); check("START/A mo ban phim", isinstance(app.stack[-1], ui.Keyboard)); app.pop()
+check("quay lai Tim kiem: tim lai tu khoa cu", br.query == "nosferatu" and len(br.items) >= 1)
+app.br_ask(br); check("START/A mo man hinh tim phim (co 'Go ten phim moi')", app.stack[-1].rows[0].label == "Gõ tên phim mới"); app.pop()
 
+ui.poster_fetch = fake_fetch
 # ---- 8. phat tu poster
 played = []
 app.play_list = lambda items, i, mode: played.append((items[i]["title"], mode))

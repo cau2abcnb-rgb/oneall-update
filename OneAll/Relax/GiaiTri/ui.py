@@ -5,6 +5,8 @@ mpv phat video, giao dien duoc ve bang Python (gfx.py cua chinh Giai tri) roi da
 Nguon: danh sach kenh cong khai (iptv-org), phim mien phi hop phap (Internet Archive) va danh sach M3U cua ban.
 """
 import os, sys, re, io, json, time, queue, select, hashlib, threading, unicodedata, urllib.request, urllib.parse, ssl, collections
+import html as _html            # v1.4.9: lam sach mo ta phim tu Internet Archive
+import textwrap
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # v1.4.6: Giai tri tu chua du thu (gfx, pad, mpvipc, font, pygame), KHONG dung chung voi TikTokLite
@@ -13,6 +15,11 @@ if HERE not in sys.path:
 import gfx                      # noqa: E402
 from pad import Pad             # noqa: E402
 from mpvipc import Mpv          # noqa: E402
+
+import lang                     # noqa: E402
+from lang import T, L           # noqa: E402
+import archsearch               # noqa: E402
+import ytlite                    # noqa: E402  (v1.4.8: YouTube)
 
 TITLE = "Giải trí"
 PORT = int(os.environ.get("GIAITRI_PORT", "8809"))
@@ -26,6 +33,10 @@ except AttributeError:
     CTX = None
 EXT_USER = "/mnt/SDCARD/GiaiTri"
 VIDEO_EXT = (".mp4", ".m4v", ".mkv", ".ogv", ".avi", ".webm", ".mov")
+
+
+def hist_path():
+    return os.path.join(DATA, "search_history.json")
 
 
 def log(msg):
@@ -251,6 +262,42 @@ def pick_archive_file(meta):
     return cands[0][2]
 
 
+def _joined(v):
+    if isinstance(v, list):
+        return " ".join(str(x) for x in v if x)
+    return str(v or "")
+
+
+def clean_text(s):
+    s = re.sub(r"<[^>]+>", " ", s or "")
+    s = _html.unescape(s)
+    return re.sub(r"\s+", " ", s).strip()[:700]
+
+
+def archive_info(ident):
+    """Thong tin phim tu /metadata/<id>: nam, tac gia, thoi luong, mo ta. Co luu dem cho khi mat mang."""
+    key = hashlib.sha1(ident.encode("utf-8")).hexdigest()[:16]
+    cp = os.path.join(CACHE, "info_" + key + ".json")
+    try:
+        meta = json.loads(http_get("https://archive.org/metadata/" + urllib.parse.quote(ident), timeout=20).decode("utf-8", "ignore"))
+        md = meta.get("metadata") or {}
+        out = {
+            "desc": clean_text(_joined(md.get("description"))),
+            "creator": _joined(md.get("creator"))[:80],
+            "year": _joined(md.get("year") or md.get("date"))[:4],
+            "runtime": _joined(md.get("runtime"))[:20],
+        }
+        os.makedirs(CACHE, exist_ok=True)
+        with open(cp, "w", encoding="utf-8") as f:
+            json.dump(out, f, ensure_ascii=False)
+        return out
+    except Exception:
+        if os.path.exists(cp):
+            with open(cp, encoding="utf-8") as f:
+                return json.load(f)
+        raise
+
+
 def archive_url(ident):
     meta = json.loads(http_get("https://archive.org/metadata/" + urllib.parse.quote(ident), timeout=25).decode("utf-8", "ignore"))
     name = pick_archive_file(meta)
@@ -308,16 +355,22 @@ ARCHIVE_SCOPE = ("(collection:feature_films OR collection:classic_tv OR collecti
                  "collection:SciFi_Horror OR collection:silent_films OR subject:documentary) AND mediatype:movies")
 
 
+GENERIC_WORDS = ("phim", "film", "films", "movie", "movies")
+
+
 def archive_query(q):
-    ws = words_of(q)
-    if not ws:
-        return None
-    return ARCHIVE_SCOPE + " AND title:(" + " AND ".join(ws) + ")"
+    """Truy van CHINH XAC tren Internet Archive: moi nhom tu phai khop (tieu de, chu de, mo ta)."""
+    return archsearch.build_query(q, "and")
+
+
+def archive_query_broad(q):
+    """Truy van GAN DUNG: khop mot nhom bat ky. Dung khi truy van chinh xac khong co ket qua."""
+    return archsearch.build_query(q, "or")
 
 
 def filter_items(items, q):
-    ws = words_of(q)
-    return [it for it in items if all(w in norm(it["title"]) for w in ws)] if ws else []
+    """Loc danh sach M3U cua ban theo cau tim (dung cung quy tac nhom tu, co dich tu khoa tieng Viet)."""
+    return [it for it in items if archsearch.title_match(it["title"], q)]
 
 
 def fmt_t(sec):
@@ -343,9 +396,15 @@ class Menu:
 
 class Keyboard:
     ROWS = ["1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm-."]
-    SPECIAL = ["Xóa", "Dấu cách", "Tìm"]
+    SPECIAL = ["Xóa", "Dấu cách", "Tìm", "Ngôn ngữ"]
 
-    def __init__(self, title, on_submit, hint="A Nhập    Y Xóa    X Dấu cách    START Tìm    B Hủy"):
+    @staticmethod
+    def labels():
+        """Nhan 4 phim chuc nang; phim cuoi ghi ten ngon ngu se chuyen sang."""
+        other = "en" if lang.LANG == "vi" else "vi"
+        return [T(x) for x in Keyboard.SPECIAL[:3]] + [lang.name_of(other)]
+
+    def __init__(self, title, on_submit, hint="A Nhập    Y Xóa    X Dấu cách    START Tìm    SELECT Ngôn ngữ    B Hủy"):
         self.title, self.on_submit, self.hint = title, on_submit, hint
         self.text = ""
         self.r, self.c = 1, 0
@@ -367,14 +426,15 @@ class Keyboard:
         if self.r == len(self.ROWS):
             if self.c == 0: self.text = self.text[:-1]
             elif self.c == 1: self.text = (self.text + " ")[:40]
-            else: return "submit"
+            elif self.c == 2: return "submit"
+            else: return "lang"
         else:
             self.text = (self.text + self.ROWS[self.r][self.c])[:40]
         return None
 
 
 class Browser:
-    """v1.5: man hinh poster kieu TCT PHIM HD: thanh tab, luoi 4x2 poster, trang x/y."""
+    """v1.5: man hinh poster kieu PHIM FREE: thanh tab, luoi 4x2 poster, trang x/y."""
     TABS = [("fav", "Yêu thích"), ("new", "Mới cập nhật"), ("le", "Phim lẻ"), ("bo", "Phim bộ"),
             ("hh", "Hoạt hình"), ("search", "Tìm kiếm")]
     COLS, ROWS = 4, 2
@@ -390,7 +450,7 @@ class Browser:
         self.failed_more = False
         self.req, self.load_at = 0, 0
         self.query, self.srcs = "", []
-        self.sres = None               # ket qua tim kiem gan nhat (query, items)
+        self.offset = 0                # so muc cua ban (dung dau danh sach tim kiem) khong tinh vao tong Internet Archive
 
     @property
     def tab_i(self):
@@ -436,6 +496,7 @@ class App:
         try:
             with open(os.path.join(DATA, "state.json"), encoding="utf-8") as f:
                 self.state.update(json.load(f))
+                lang.set_lang(self.state.get("lang", "vi"))
         except Exception:
             pass
         # phat
@@ -554,7 +615,7 @@ class App:
         ok = sum(1 for r in rows if r.status is True)
         bad = sum(1 for r in rows if r.status is False)
         wait = len(rows) - ok - bad
-        return "Hoạt động %d  ·  Lỗi %d  ·  Đang kiểm tra %d" % (ok, bad, wait)
+        return T("Hoạt động %d  ·  Lỗi %d  ·  Đang kiểm tra %d") % (ok, bad, wait)
 
     def save_state(self):
         try:
@@ -588,8 +649,8 @@ class App:
     def home(self):
         rows = [
             Row("Kênh TV", "Kênh Việt Nam, tin tức, thể thao, kênh phim...", lambda: self.open_sources("tv")),
-            Row("Phim lẻ", "Poster, nhiều nguồn miễn phí", lambda: self.open_browser("le")),
-            Row("Phim bộ", "Poster, nhiều nguồn miễn phí", lambda: self.open_browser("bo")),
+            Row("YouTube", "Tìm video và xem trên YouTube", self.open_youtube),
+            Row("Phim Free", "Phim lẻ, phim bộ, hoạt hình: poster, nguồn miễn phí", lambda: self.open_browser("new")),
             Row("Thêm kênh và phim của bạn", "Cách thêm link M3U hoặc file danh sách", self.help_screen),
             Row("Cài đặt", "Kiểu hiển thị danh sách hoặc lưới", self.settings_screen),
             Row("Thoát", "", self.quit),
@@ -612,6 +673,7 @@ class App:
             Row("Kiểu hiển thị", "Lưới" if lay == "grid" else "Danh sách", lambda: self._toggle_layout(m)),
             Row("Số cột lưới", str(self.grid_cols()), lambda: self._cycle_cols(m)),
             Row("Tự kiểm tra kênh", "Bật" if self.probe_on() else "Tắt", lambda: self._toggle_probe(m)),
+            Row("Ngôn ngữ", lambda: lang.name_of(lang.LANG), self.toggle_lang),
             Row("Quay lại", "", self.pop),
         ]
 
@@ -623,12 +685,12 @@ class App:
     def _toggle_layout(self, m):
         self.state["layout"] = "list" if self.state.get("layout", "list") == "grid" else "grid"
         self.save_state(); m.rows = self._layout_rows(m); self.screen_dirty = True
-        self.toast("Đã đổi sang " + ("lưới" if self.state["layout"] == "grid" else "danh sách"))
+        self.toast(T("Đã đổi sang ") + T("lưới" if self.state["layout"] == "grid" else "danh sách"))
 
     def _toggle_probe(self, m):
         self.state["probe"] = not self.probe_on()
         self.save_state(); m.rows = self._layout_rows(m); self.screen_dirty = True
-        self.toast("Tự kiểm tra kênh: " + ("bật" if self.probe_on() else "tắt"))
+        self.toast(T("Tự kiểm tra kênh: ") + T("bật" if self.probe_on() else "tắt"))
         if self.probe_on():
             self.start_probes([{"url": r.url} for r in self.sources_rows_all() if getattr(r, "url", None)])
 
@@ -639,12 +701,12 @@ class App:
         c = self.grid_cols()
         self.state["cols"] = 2 if c >= 4 else c + 1
         self.save_state(); m.rows = self._layout_rows(m); self.screen_dirty = True
-        self.toast("Lưới %d cột" % self.state["cols"])
+        self.toast(T("Lưới %d cột") % self.state["cols"])
 
     def open_sources(self, kind):
         rows = []
         if kind == "phim":
-            rows.append(Row("Tìm phim", "Gõ tên phim", lambda: self.open_kb("TÌM PHIM", self.search_phim), kind="search"))
+            rows.append(Row("Tìm phim", "Gõ tên phim", lambda: self.search_entry("TÌM PHIM", self.search_phim), kind="search"))
         else:
             rows.append(Row("Tìm kênh", "Gõ tên kênh", lambda: self.open_kb("TÌM KÊNH", self.search_tv), kind="search"))
             rows.append(Row("Kênh phim", "Phim lẻ, phim bộ, hoạt hình, kênh phim 24/7", lambda: self.open_sources("phim")))
@@ -659,10 +721,17 @@ class App:
     def open_kb(self, title, on_submit):
         self.push(Keyboard(title, on_submit))
 
+    def toggle_lang(self):
+        code = "en" if lang.LANG == "vi" else "vi"
+        lang.set_lang(code)
+        self.state["lang"] = code
+        self.save_state(); self.screen_dirty = True
+        self.toast(T("Đã chuyển sang %s") % lang.name_of(code))
+
     def kb_submit(self, kb):
         q = kb.text.strip()
         if not words_of(q):
-            self.toast("Gõ ít nhất một chữ hoặc số"); return
+            self.toast(T("Gõ ít nhất một chữ hoặc số")); return
         self.pop()
         kb.on_submit(q)
 
@@ -672,27 +741,56 @@ class App:
         self.push(m)
         return m
 
+    def search_entry(self, title, on_submit):
+        """Man hinh bat dau tim phim: go tu khoa moi, hoac chon lai mot cau trong lich su."""
+        m = Menu(title, [], hint="A Chọn    B Quay lại", empty="Không có mục nào.")
+
+        def go(q):
+            self.remove_from_stack(m)
+            on_submit(q)
+        m.rows = [Row("Gõ tên phim mới", "Nhập từ khóa", lambda: self.open_kb(title, go), kind="search")]
+        for q in archsearch.hist_load(hist_path()):
+            m.rows.append(Row(q, "Tìm lại", (lambda q=q: go(q)), kind="search"))
+        if len(m.rows) > 1:
+            m.rows.append(Row("Xóa lịch sử tìm kiếm", "", lambda: self.clear_history(m)))
+        self.push(m)
+
+    def clear_history(self, m):
+        archsearch.hist_clear(hist_path())
+        m.rows = m.rows[:1]; m.cur = 0
+        self.screen_dirty = True
+        self.toast("Đã xóa lịch sử tìm kiếm", 1.5)
+
+    def remove_from_stack(self, m):
+        if m in self.stack:
+            self.stack.remove(m); self.screen_dirty = True
+
     def search_phim(self, q):
-        m = self.result_menu("TÌM PHIM: " + q)
+        archsearch.hist_add(hist_path(), q)
+        m = self.result_menu(L("TÌM PHIM: %s", q))
         self.token += 1
         tok = self.token
         aq = archive_query(q)
         srcs = [s for s in self.sources["phim"] if not s.get("archive")]
 
         def work():
-            mine, note = [], ""
+            mine = []
             for s in srcs:
                 try:
                     its, _ = load_m3u_source(s)
                     mine += [dict(it, sub="của bạn") for it in filter_items(its, q)]
                 except Exception as e:
                     log("tim trong %s loi: %r" % (s.get("name"), e))
-            arch, err = [], None
+            arch, err, used, broad = [], None, aq, False
             try:
                 arch = archive_search(aq, 1)
+                if not arch and archsearch.broad_differs(q):
+                    used = archive_query_broad(q)
+                    arch = archive_search(used, 1)
+                    broad = bool(arch)
             except Exception as e:
                 err = e; log("tim archive loi: %r" % (e,))
-            return mine, arch, err
+            return mine, arch, err, used, broad
 
         def done(res):
             if tok != self.token or m not in self.stack:
@@ -701,17 +799,19 @@ class App:
             if isinstance(res, Exception):
                 m.empty = "Không tìm được. Kiểm tra WiFi rồi thử lại."
             else:
-                mine, arch, err = res
+                mine, arch, err, used, broad = res
                 if err and not mine:
                     m.empty = "Không kết nối được kho phim. Kiểm tra WiFi."
                 elif err:
                     m.note = "Kho phim không phản hồi"
-                self.fill_list(m, mine + arch, "phim", {"archive": aq, "n": len(arch)})
+                elif broad:
+                    m.note = "Kết quả gần đúng"
+                self.fill_list(m, mine + arch, "phim", {"archive": used, "n": len(arch)})
             self.screen_dirty = True
         self.bg(work, done)
 
     def search_tv(self, q):
-        m = self.result_menu("TÌM KÊNH: " + q)
+        m = self.result_menu(L("TÌM KÊNH: %s", q))
         self.token += 1
         tok = self.token
         srcs = [s for s in self.sources["tv"] if not s.get("archive")]
@@ -741,6 +841,42 @@ class App:
                 self.fill_list(m, out, "tv", {})
             self.screen_dirty = True
         self.bg(work, done)
+
+    # ---- v1.4.8: YouTube (tim kiem + thinh hanh, phat bang mpv qua relay)
+    def open_youtube(self):
+        rows = [
+            Row("Tìm video YouTube", "Gõ tên video, kênh hoặc chủ đề",
+                lambda: self.open_kb("TÌM YOUTUBE", self.search_yt), kind="search"),
+            Row("Thịnh hành", "Video đang được xem nhiều ở Việt Nam", self.feed_yt),
+        ]
+        self.push(Menu("YOUTUBE", rows, hint="A Mở    B Quay lại"))
+
+    def yt_load(self, title, fn):
+        m = self.result_menu(title)
+        self.token += 1
+        tok = self.token
+
+        def done(res):
+            if tok != self.token or m not in self.stack:
+                return
+            m.loading = False
+            if isinstance(res, ytlite.YTError):
+                m.empty = str(res)
+            elif isinstance(res, Exception):
+                log("youtube loi: %r" % (res,))
+                m.empty = "Không tải được YouTube. Kiểm tra WiFi rồi thử lại."
+            elif not res:
+                m.empty = "Không có video nào."
+            else:
+                self.fill_list(m, res, "yt", {"yt": 1})
+            self.screen_dirty = True
+        self.bg(fn, done)
+
+    def search_yt(self, q):
+        self.yt_load(L("TÌM YOUTUBE: %s", q), lambda: ytlite.search(q))
+
+    def feed_yt(self):
+        self.yt_load("THỊNH HÀNH", lambda: ytlite.trending())
 
     def open_source(self, kind, src):
         m = Menu(src["name"].upper(), [], hint="A Phát    B Quay lại", empty="Không có mục nào.")
@@ -776,10 +912,10 @@ class App:
             if it.get("group") and it["group"] not in groups:
                 groups.append(it["group"])
         if len(groups) > 1 and not src.get("archive"):
-            m.rows = [Row("Tất cả", "%d mục" % len(items), (lambda: self.show_items(m.title, items, kind, src)))]
+            m.rows = [Row("Tất cả", L("%d mục", len(items)), (lambda: self.show_items(m.title, items, kind, src)))]
             for g in groups:
                 sub = [x for x in items if x.get("group") == g]
-                m.rows.append(Row(g, "%d mục" % len(sub), (lambda g=g, sub=sub: self.show_items(g.upper(), sub, kind, src))))
+                m.rows.append(Row(g, L("%d mục", len(sub)), (lambda g=g, sub=sub: self.show_items(g.upper(), sub, kind, src))))
             m.hint = "A Mở    B Quay lại"
             return
         self.fill_list(m, items, kind, src)
@@ -791,7 +927,7 @@ class App:
 
     def fill_list(self, m, items, kind, src):
         m.grid = True
-        mode = "tv" if kind == "tv" else "vod"
+        mode = "tv" if kind == "tv" else ("yt" if kind == "yt" else "vod")
         m.rows = []
         for i, it in enumerate(items):
             r = Row(it["title"], it.get("sub", ""), (lambda i=i: self.play_list(items, i, mode)))
@@ -800,7 +936,7 @@ class App:
                 r.status = self.probe_fresh(it["url"])
                 def act(r=r, i=i):
                     if r.status is False:
-                        self.toast("Kênh này đang lỗi, vẫn thử phát")
+                        self.toast(T("Kênh này đang lỗi, vẫn thử phát"))
                     self.play_list(items, i, mode)
                 r.act = act
             m.rows.append(r)
@@ -810,25 +946,25 @@ class App:
             def ask():
                 def go(q):
                     sub = filter_items(items, q)
-                    fm = Menu(m.title + " · " + q, [], hint="A Phát    B Quay lại", empty="Không thấy kết quả.")
+                    fm = Menu(T(m.title) + " · " + q, [], hint="A Phát    B Quay lại", empty="Không thấy kết quả.")
                     fm.filtered = True
                     self.fill_list(fm, sub, kind, src)
                     self.push(fm)
                 self.open_kb("TÌM TRONG DANH SÁCH", go)
-            m.rows.insert(0, Row("Tìm trong danh sách này", "%d mục" % len(items), ask, kind="search"))
+            m.rows.insert(0, Row("Tìm trong danh sách này", L("%d mục", len(items)), ask, kind="search"))
             m.cur = 1
         if src.get("archive") and src.get("n", len(items)) >= 60:
             m.page = getattr(m, "page", 1)
 
             def more():
                 m.page += 1
-                self.toast("Đang tải thêm...")
+                self.toast(T("Đang tải thêm..."))
 
                 def work(): return archive_search(src["archive"], m.page)
 
                 def done(res):
                     if isinstance(res, Exception) or not res:
-                        self.toast("Hết danh sách"); return
+                        self.toast(T("Hết danh sách")); return
                     items.extend(res)
                     base = len(items) - len(res)
                     m.rows = m.rows[:-1] + [Row(it["title"], it.get("sub", ""), (lambda i=base + j: self.play_list(items, i, "vod")))
@@ -865,11 +1001,11 @@ class App:
         k = self.fav_key(it)
         if self.is_fav(it):
             self.favs = [f for f in self.favs if self.fav_key(f) != k]
-            self.toast("Đã bỏ khỏi Yêu thích", 1.5)
+            self.toast(T("Đã bỏ khỏi Yêu thích"), 1.5)
         else:
             keep = ("title", "archive", "url", "year", "sub", "thumb", "tag", "group")
             self.favs.insert(0, {a: it[a] for a in keep if it.get(a)})
-            self.toast("Đã thêm vào Yêu thích", 1.5)
+            self.toast(T("Đã thêm vào Yêu thích"), 1.5)
         try:
             os.makedirs(DATA, exist_ok=True)
             with open(os.path.join(DATA, "favs.json"), "w", encoding="utf-8") as f:
@@ -899,8 +1035,8 @@ class App:
             br.items = list(self.favs); br.total = len(br.items)
         elif tab == "search":
             br.srcs = []
-            if br.sres:
-                br.items = br.sres[1]; br.total = len(br.items)
+            if br.query:
+                self.br_search(br, br.query)
         else:
             br.srcs = self.poster_sources(tab)
             if not br.srcs:
@@ -915,7 +1051,7 @@ class App:
 
     def br_load(self, br):
         """Tai dot tiep theo cua nguon dang chon (dot dau neu chua co gi)."""
-        if br.tab in ("fav", "search") or not br.srcs:
+        if br.tab == "fav" or not br.srcs:
             return
         src = br.srcs[br.sidx % len(br.srcs)]
         br.loading = True
@@ -939,7 +1075,7 @@ class App:
                 items, total = res
                 if src.get("archive"):
                     br.items += items
-                    br.total = max(len(br.items), total) if items else len(br.items)
+                    br.total = max(len(br.items), total + br.offset) if items else len(br.items)
                 else:
                     br.items = list(items); br.total = len(items)
                 br.chunk = chunk
@@ -953,35 +1089,39 @@ class App:
 
     def br_more(self, br):
         """Con muc de tai va con tro da gan cuoi danh sach -> tai tiep."""
-        if (br.tab in ("fav", "search") or br.loading or br.failed_more or br.load_at
+        if (br.tab == "fav" or br.loading or br.failed_more or br.load_at
                 or not br.srcs or len(br.items) >= br.total):
             return
         if br.cur >= len(br.items) - Browser.PER - 1:
             self.br_load(br)
 
     def br_source(self, br, d):
-        if br.tab in ("fav", "search") or len(br.srcs) < 2:
-            self.toast("Mục này chỉ có một nguồn", 1.2)
+        if br.tab == "fav" or len(br.srcs) < 2:
+            self.toast(T("Mục này chỉ có một nguồn"), 1.2)
             return
         br.sidx = (br.sidx + d) % len(br.srcs)
         self.br_reset(br)
         br.loading = True
         br.load_at = time.time() + 0.3
-        self.toast("Nguồn: " + br.srcs[br.sidx]["name"], 2)
+        self.toast(T("Nguồn: %s") % br.srcs[br.sidx]["name"], 2)
         self.screen_dirty = True
 
     def br_ask(self, br):
-        self.open_kb("TÌM PHIM", lambda q: self.br_search(br, q))
+        self.search_entry("TÌM PHIM", lambda q: self.br_search(br, q))
 
     def br_search(self, br, q):
+        """Tim tren toan bo Internet Archive (co phan trang, tai them khi cuon) + danh sach M3U cua ban."""
         if br not in self.stack:
             return
-        br.tab, br.focus, br.sidx, br.srcs, br.query = "search", "grid", 0, [], q
+        archsearch.hist_add(hist_path(), q)
+        aq = archive_query(q)
+        br.tab, br.focus, br.sidx, br.query = "search", "grid", 0, q
+        br.srcs = [{"name": T('Tìm "%s" trên Internet Archive') % q, "archive": aq, "sort": "downloads desc", "tag": "Internet Archive"}]
         self.br_reset(br)
         br.loading = True
         req = br.req
-        aq = archive_query(q)
         mine_src = [s for s in self.sources.get("phim", []) if s.get("user")]
+        src = br.srcs[0]
 
         def work():
             mine = []
@@ -992,13 +1132,22 @@ class App:
                              for it in filter_items(its, q)]
                 except Exception as e:
                     log("tim trong %s loi: %r" % (s.get("name"), e))
-            arch, err = [], None
+            arch, total, err, broad = [], 0, None, False
             try:
-                arch, _ = archive_page(aq, "downloads desc", 1, 96)
-                arch = [dict(it, tag="Internet Archive") for it in arch]
+                arch, total = poster_fetch(src, 1)
+                if not arch and archsearch.broad_differs(q):
+                    src["archive"] = archive_query_broad(q)
+                    arch, total = poster_fetch(src, 1)
+                    broad = bool(arch)
             except Exception as e:
                 err = e; log("tim archive loi: %r" % (e,))
-            return mine, arch, err
+            yt = []
+            if not mine and not arch:          # v1.4.9: Phim Free khong co -> thu YouTube
+                try:
+                    yt = ytlite.search(q, 20)
+                except Exception as e:
+                    log("tim youtube loi: %r" % (e,))
+            return mine, arch, total, err, broad, yt
 
         def done(res):
             if req != br.req or br not in self.stack:
@@ -1007,15 +1156,57 @@ class App:
             if isinstance(res, Exception):
                 br.err = "Không tìm được. Kiểm tra WiFi rồi thử lại."
             else:
-                mine, arch, err = res
-                br.items = mine + arch; br.total = len(br.items)
-                br.sres = (q, br.items)
+                mine, arch, total, err, broad, yt = res
+                br.items = mine + arch
+                br.offset = len(mine)
+                br.total = len(mine) + total if arch else len(br.items)
+                br.chunk = 1 if arch else 0
                 if not br.items:
-                    br.err = "Không thấy phim nào cho \"%s\"." % q if not err else "Không kết nối được kho phim. Kiểm tra WiFi."
+                    br.err = (T('Không thấy phim nào cho "%s".') % q) if not err else "Không kết nối được kho phim. Kiểm tra WiFi."
                 elif err:
                     br.note = "Kho phim không phản hồi"
+                elif broad:
+                    br.note = "Kết quả gần đúng"
+                if yt and not mine and not arch:
+                    br.items, br.total, br.chunk, br.offset = yt, len(yt), 0, 0
+                    br.note, br.err = "Không có trên Phim Free · xem trên YouTube", ""
+                self.br_more(br)
             self.screen_dirty = True
         self.bg(work, done)
+
+    # ---- v1.4.9: thong tin phim Phim Free (mo tu ket qua tim kiem)
+    def open_info(self, it):
+        m = Menu(it["title"], [], hint="A Chọn    B Quay lại")
+        m.rows = [Row("Phát ngay", "Internet Archive", lambda: self.play_list([it], 0, "vod"))]
+        if it.get("year"):
+            m.rows.append(Row(L("Năm: %s", it["year"]), "", kind="text"))
+        self.push(m)
+        ident = it.get("archive")
+        if not ident:
+            return
+
+        def done(res):
+            if m not in self.stack:
+                return
+            self.fill_info(m, it, {} if isinstance(res, Exception) else res)
+            self.screen_dirty = True
+        self.bg(lambda: archive_info(ident), done)
+
+    def fill_info(self, m, it, info):
+        keep = m.rows[:1]
+        extra = []
+        year = info.get("year") or it.get("year") or ""
+        if year:
+            extra.append(Row(L("Năm: %s", year), "", kind="text"))
+        if info.get("creator"):
+            extra.append(Row(L("Tác giả: %s", info["creator"]), "", kind="text"))
+        if info.get("runtime"):
+            extra.append(Row(L("Thời lượng: %s", info["runtime"]), "", kind="text"))
+        if info.get("desc"):
+            extra.append(Row(L("Nội dung"), "", kind="text"))
+            for ln in textwrap.wrap(info["desc"], 64)[:6]:
+                extra.append(Row(ln, "", kind="text"))
+        m.rows = keep + extra
 
     def br_tab_move(self, br, d):
         i = (br.tab_i + d) % len(Browser.TABS)
@@ -1039,6 +1230,8 @@ class App:
             if br.failed_more and br.items:
                 br.failed_more, br.note = False, ""
                 self.br_load(br)
+            elif br.tab == "search" and br.query:
+                self.br_search(br, br.query)
             elif br.tab not in ("fav", "search"):
                 src_keep = br.sidx
                 self.br_reset(br); br.sidx = src_keep; br.loading = True; self.br_load(br)
@@ -1076,10 +1269,19 @@ class App:
         elif name in ("l2", "r2"):
             br.cur = max(0, min(max(0, n - 1), br.cur + (P if name == "r2" else -P)))
         elif name == "x":
+            if 0 <= br.cur < n and br.items[br.cur].get("yt"):
+                self.toast(T("YouTube chưa hỗ trợ Yêu thích"), 1.5)
+                return
             self.toggle_fav(br)
         elif name == "a":
             if 0 <= br.cur < n:
-                self.play_list(br.items, br.cur, "vod")
+                it = br.items[br.cur]
+                if it.get("yt"):
+                    self.play_list(br.items, br.cur, "yt")
+                elif br.tab == "search" and it.get("archive"):
+                    self.open_info(it)
+                else:
+                    self.play_list(br.items, br.cur, "vod")
             return
         else:
             return
@@ -1160,20 +1362,20 @@ class App:
         # --- dau trang: logo, o tim, nguon
         hh = self.px(54)
         cv.rect(0, 0, W, hh, PC["panel"])
-        bw = cv.text(side, self.px(12), "GIẢI TRÍ", self.fs(26), PC["fg"], bold=True)
-        cv.text(side + bw + self.px(8), self.px(12), "PHIM HD", self.fs(26), PC["cyan"], bold=True)
+        bw = cv.text(side, self.px(12), "PHIM", self.fs(26), PC["fg"], bold=True)
+        cv.text(side + bw + self.px(8), self.px(12), "FREE", self.fs(26), PC["cyan"], bold=True)
         sx, sw = self.px(300), self.px(400)
         cv.rect(sx, self.px(11), sw, self.px(32), PC["pill"], self.px(16))
         cv.icon("search", sx + self.px(12), self.px(17), self.px(20), PC["sub"])
-        cv.text(sx + self.px(42), self.px(16), br.query if br.tab == "search" and br.query else "Tìm tên phim...", self.fs(16), PC["fg"] if br.query and br.tab == "search" else PC["sub"])
+        cv.text(sx + self.px(42), self.px(16), br.query if br.tab == "search" and br.query else T("Tìm tên phim..."), self.fs(16), PC["fg"] if br.query and br.tab == "search" else PC["sub"])
         cv.rect(sx + sw - self.px(66), self.px(16), self.px(56), self.px(22), PC["cyan"], self.px(11))
         cv.text(sx + sw - self.px(38), self.px(19), "START", self.fs(12), PC["cyan_txt"], bold=True, anchor="c")
         if br.tab == "search":
-            srcname = "Kho phim + danh sách của bạn"
+            srcname = T("Toàn bộ Internet Archive + danh sách của bạn")
         elif br.tab == "fav":
-            srcname = "Danh sách của bạn"
+            srcname = T("Danh sách của bạn")
         elif br.srcs:
-            srcname = "%d/%d  %s" % (br.sidx % len(br.srcs) + 1, len(br.srcs), br.srcs[br.sidx % len(br.srcs)]["name"])
+            srcname = "%d/%d  %s" % (br.sidx % len(br.srcs) + 1, len(br.srcs), T(br.srcs[br.sidx % len(br.srcs)]["name"]))
         else:
             srcname = ""
         if srcname:
@@ -1185,9 +1387,11 @@ class App:
         x = side
         for tid, label in Browser.TABS:
             if tid == "fav":
-                label = "Yêu thích (%d)" % len(self.favs)
+                label = T("Yêu thích (%d)") % len(self.favs)
             elif tid == "search" and br.query and br.tab == "search":
-                label = "Tìm: " + br.query
+                label = T("Tìm: %s") % br.query
+            else:
+                label = T(label)
             label = cv.fit(label, self.fs(18), self.px(200), bold=True)
             tw = int(cv.measure(label, self.fs(18), True)[0]) + self.px(30)
             on = tid == br.tab
@@ -1205,7 +1409,7 @@ class App:
                 cx = side + (k % C) * (cw + gap)
                 cy = top + (k // C) * (ch + gap)
                 cv.rect(cx, cy, cw, ch, PC["panel"], self.px(10))
-            msg = "Đang tải phim..." if br.loading else (br.err or self.br_empty_msg(br))
+            msg = T("Đang tải phim...") if br.loading else (T(br.err) or self.br_empty_msg(br))
             cv.rect(W // 2 - self.px(330), H // 2 - self.px(34), self.px(660), self.px(68), (0, 0, 0, 255), self.px(14))
             cv.text(W // 2, H // 2 - self.px(14), cv.fit(msg, self.fs(22), self.px(630)), self.fs(22), PC["fg"], anchor="c")
         for i in range(first, min(len(br.items), first + P)):
@@ -1219,20 +1423,20 @@ class App:
         # --- chan trang
         fh = self.px(40)
         cv.rect(0, H - fh, W, fh, PC["panel"])
-        hint = "A Chọn | B Thoát | X Thích | START Tìm | L1/R1 Nguồn | L2/R2 Trang | Y Tải lại"
+        hint = T("A Chọn | B Thoát | X Thích | START Tìm | L1/R1 Nguồn | L2/R2 Trang | Y Tải lại")
         cv.text(side, H - fh + self.px(11), cv.fit(hint, self.fs(15), W - side * 2 - self.px(260)), self.fs(15), PC["sub"])
         if br.items:
             pages = max(1, -(-max(br.total, len(br.items)) // P))
-            more = "  ·  " + br.note if br.note else ("  ·  Đang tải thêm..." if br.loading else "")
-            cv.text(W - side, H - fh + self.px(11), "Trang %d/%d · %d/%d%s" % (page + 1, pages, br.cur + 1, max(br.total, len(br.items)), more),
+            more = "  ·  " + T(br.note) if br.note else (T("  ·  Đang tải thêm...") if br.loading else "")
+            cv.text(W - side, H - fh + self.px(11), T("Trang %d/%d · %d/%d%s") % (page + 1, pages, br.cur + 1, max(br.total, len(br.items)), more),
                     self.fs(15), PC["cyan"], anchor="r")
 
     def br_empty_msg(self, br):
         if br.tab == "fav":
-            return "Chưa có phim yêu thích. Bấm X ở một phim để thêm."
+            return T("Chưa có phim yêu thích. Bấm X ở một phim để thêm.")
         if br.tab == "search":
-            return "Bấm A hoặc START để gõ tên phim cần tìm."
-        return "Không có phim nào."
+            return T("Bấm A hoặc START để gõ tên phim cần tìm.")
+        return T("Không có phim nào.")
 
     def draw_poster(self, cv, br, it, x, y, w, h, sel):
         if sel:
@@ -1264,9 +1468,13 @@ class App:
             tw = int(cv.measure(yr, self.fs(13), True)[0]) + self.px(14)
             cv.rect(x + self.px(6), y + self.px(6), tw, self.px(22), (8, 10, 16, 255), self.px(6))
             cv.text(x + self.px(6) + tw // 2, y + self.px(9), yr, self.fs(13), PC["fg"], bold=True, anchor="c")
-        bt = int(cv.measure("FREE", self.fs(12), True)[0]) + self.px(14)
-        cv.rect(x + w - bt - self.px(6), y + self.px(6), bt, self.px(22), PC["cyan"], self.px(6))
-        cv.text(x + w - self.px(6) - bt // 2, y + self.px(9), "FREE", self.fs(12), PC["cyan_txt"], bold=True, anchor="c")
+        if it.get("yt"):                       # v1.4.9: ket qua YouTube
+            badge, bgc, fgc = "YOUTUBE", (220, 30, 30, 255), (255, 255, 255, 255)
+        else:
+            badge, bgc, fgc = "FREE", PC["cyan"], PC["cyan_txt"]
+        bt = int(cv.measure(badge, self.fs(12), True)[0]) + self.px(14)
+        cv.rect(x + w - bt - self.px(6), y + self.px(6), bt, self.px(22), bgc, self.px(6))
+        cv.text(x + w - self.px(6) - bt // 2, y + self.px(9), badge, self.fs(12), fgc, bold=True, anchor="c")
         if self.is_fav(it):
             cv.icon("heart", x + w - self.px(30), y + self.px(34), self.px(24), PC["heart"])
 
@@ -1309,18 +1517,32 @@ class App:
         self.screen_dirty = False
         self.ov_off(1)
         self.show_hud(6)
-        self.toast("Đang mở: " + it["title"][:40], 4)
+        self.toast(T("Đang mở: %s") % it["title"][:40], 4)
 
         def start(url):
             if tok != self.token:
                 return
             if not url:
-                self.on_error("Không tìm thấy file video"); return
+                self.on_error(T("Không tìm thấy file video")); return
             u = self.relay_url(url) if url.startswith("http") else url
             log("play %s -> %s" % (it["title"][:40], url[:100]))
             self.mpv.cmd("loadfile", u, "replace")
             self.mpv.set("pause", False)
-        if it.get("archive") and not it.get("url"):
+        if it.get("yt") and not it.get("url"):
+            def work(): return ytlite.stream_url(it["yt"])
+
+            def yt_done(res):
+                if tok != self.token:
+                    return
+                if isinstance(res, Exception):
+                    log("youtube phat loi: %r" % (res,))
+                    msg = str(res) if isinstance(res, ytlite.YTError) else "Không lấy được video YouTube."
+                    self.toast(T(msg), 4)
+                    self.stop_play()
+                else:
+                    start(res)
+            self.bg(work, yt_done)
+        elif it.get("archive") and not it.get("url"):
             def work(): return archive_url(it["archive"])
             self.bg(work, lambda res: start(None if isinstance(res, Exception) else res))
         else:
@@ -1347,11 +1569,11 @@ class App:
             return
         self.err_streak += 1
         if self.mode == "tv" and self.err_streak <= 3 and len(self.plist) > 1:
-            self.toast("Kênh lỗi, thử kênh kế tiếp...", 2)
+            self.toast(T("Kênh lỗi, thử kênh kế tiếp..."), 2)
             self.pidx = (self.pidx + 1) % len(self.plist)
             self.play_current()
         else:
-            self.toast("Không phát được. Thử mục khác.", 3)
+            self.toast(T("Không phát được. Thử mục khác."), 3)
             self.stop_play()
 
     def volume(self, d):
@@ -1359,7 +1581,7 @@ class App:
         self.state["volume"] = v
         self.mpv.set("volume", v)
         self.save_state()
-        self.toast("Âm lượng %d" % v, 1.2)
+        self.toast(T("Âm lượng %d") % v, 1.2)
 
     def seek(self, d):
         if self.mode == "vod":
@@ -1428,12 +1650,17 @@ class App:
         elif name == "left": kb.move(0, -1)
         elif name == "right": kb.move(0, 1)
         elif name == "a" and not rep:
-            if kb.press() == "submit":
+            act = kb.press()
+            if act == "submit":
                 self.kb_submit(kb); return
+            if act == "lang":
+                self.toggle_lang()
         elif name == "y": kb.text = kb.text[:-1]
         elif name == "x" and not rep: kb.text = (kb.text + " ")[:40]
         elif name == "start" and not rep:
             self.kb_submit(kb); return
+        elif name == "select" and not rep:
+            self.toggle_lang(); return
         elif name in ("b", "menu") and not rep:
             self.pop(); return
         else:
@@ -1498,9 +1725,9 @@ class App:
         pad = self.px(40)
         cv.clear(COL["bg"])
         cv.rect(0, 0, W, self.px(84), COL["panel"])
-        cv.text(pad, self.px(24), m.title, self.fs(32), COL["sel"], bold=True)
+        cv.text(pad, self.px(24), T(m.title), self.fs(32), COL["sel"], bold=True)
         if m.note:
-            cv.text(W - pad, self.px(34), m.note, self.fs(17), COL["sub"], anchor="r")
+            cv.text(W - pad, self.px(34), T(m.note), self.fs(17), COL["sub"], anchor="r")
         top, bottom = self.px(100), H - self.px(64)
         cols = self.grid_cols()
         gap, ch = self.px(14), self.px(118)
@@ -1510,9 +1737,9 @@ class App:
         if m.cur < m.top: m.top = (m.cur // cols) * cols
         if m.cur >= m.top + vis: m.top = ((m.cur // cols) - rows_vis + 1) * cols
         if m.loading:
-            cv.text(W // 2, H // 2 - self.px(14), "Đang tải danh sách...", self.fs(26), COL["sub"], anchor="c")
+            cv.text(W // 2, H // 2 - self.px(14), T("Đang tải danh sách..."), self.fs(26), COL["sub"], anchor="c")
         elif not m.rows:
-            cv.text(W // 2, H // 2 - self.px(14), m.empty or "Trống", self.fs(24), COL["sub"], anchor="c")
+            cv.text(W // 2, H // 2 - self.px(14), T(m.empty or "Trống"), self.fs(24), COL["sub"], anchor="c")
         for i in range(m.top, min(len(m.rows), m.top + vis)):
             r = m.rows[i]; k = i - m.top
             cx = pad + (k % cols) * (cw + gap)
@@ -1525,11 +1752,11 @@ class App:
             if has_dot:
                 cv.circle(cx + cw - self.px(16), cy + self.px(16), self.px(7), self.row_dot(r))
             tw = cw - self.px(24) - (self.px(24) if has_dot else 0)
-            cv.text(cx + self.px(12), cy + self.px(14), cv.fit(r.label, self.fs(20), tw), self.fs(20), fgc, bold=sel)
+            cv.text(cx + self.px(12), cy + self.px(14), cv.fit(T(r.label), self.fs(20), tw), self.fs(20), fgc, bold=sel)
             if r.sub:
-                cv.text(cx + self.px(12), cy + self.px(50), cv.fit(r.sub, self.fs(15), cw - self.px(24)), self.fs(15), sbc)
+                cv.text(cx + self.px(12), cy + self.px(50), cv.fit(T(r.sub), self.fs(15), cw - self.px(24)), self.fs(15), sbc)
         cv.rect(0, H - self.px(52), W, self.px(52), COL["panel"])
-        cv.text(pad, H - self.px(38), m.hint, self.fs(18), COL["sub"])
+        cv.text(pad, H - self.px(38), T(m.hint), self.fs(18), COL["sub"])
         if m.rows and not m.loading:
             cv.text(W - pad, H - self.px(38), "%d/%d" % (m.cur + 1, len(m.rows)), self.fs(18), COL["sub"], anchor="r")
 
@@ -1542,22 +1769,22 @@ class App:
         pad = self.px(40)
         cv.clear(COL["bg"])
         cv.rect(0, 0, W, self.px(84), COL["panel"])
-        cv.text(pad, self.px(24), m.title, self.fs(32), COL["sel"], bold=True)
+        cv.text(pad, self.px(24), T(m.title), self.fs(32), COL["sel"], bold=True)
         if m.note:
-            cv.text(W - pad, self.px(34), m.note, self.fs(17), COL["sub"], anchor="r")
+            cv.text(W - pad, self.px(34), T(m.note), self.fs(17), COL["sub"], anchor="r")
         top, rh = self.px(100), self.px(66)
         vis = max(1, (H - top - self.px(64)) // rh)
         if m.cur < m.top: m.top = m.cur
         if m.cur >= m.top + vis: m.top = m.cur - vis + 1
         if m.loading:
-            cv.text(W // 2, H // 2 - self.px(14), "Đang tải danh sách...", self.fs(26), COL["sub"], anchor="c")
+            cv.text(W // 2, H // 2 - self.px(14), T("Đang tải danh sách..."), self.fs(26), COL["sub"], anchor="c")
         elif not m.rows:
-            cv.text(W // 2, H // 2 - self.px(14), m.empty or "Trống", self.fs(24), COL["sub"], anchor="c")
+            cv.text(W // 2, H // 2 - self.px(14), T(m.empty or "Trống"), self.fs(24), COL["sub"], anchor="c")
         for i in range(m.top, min(len(m.rows), m.top + vis)):
             r = m.rows[i]
             y = top + (i - m.top) * rh
             if r.kind == "text":
-                cv.text(pad, y + self.px(18), r.label, self.fs(20), COL["fg"]); continue
+                cv.text(pad, y + self.px(18), T(r.label), self.fs(20), COL["fg"]); continue
             sel = i == m.cur
             cv.rect(pad - self.px(10), y, W - 2 * pad + self.px(20), rh - self.px(8), COL["sel"] if sel else COL["panel"], self.px(12))
             fgc = COL["seltxt"] if sel else COL["fg"]
@@ -1568,15 +1795,15 @@ class App:
             if has_dot:
                 col = self.row_dot(r)
                 cv.circle(pad + self.px(14), y + (rh - self.px(8)) // 2, self.px(7), col)
-            cv.text(lx, y + self.px(14), cv.fit(r.label, self.fs(24), maxw), self.fs(24), fgc, bold=sel)
+            cv.text(lx, y + self.px(14), cv.fit(T(r.label), self.fs(24), maxw), self.fs(24), fgc, bold=sel)
             if r.sub:
-                cv.text(W - pad - self.px(6), y + self.px(19), cv.fit(r.sub, self.fs(17), self.px(300)), self.fs(17), sbc, anchor="r")
+                cv.text(W - pad - self.px(6), y + self.px(19), cv.fit(T(r.sub), self.fs(17), self.px(300)), self.fs(17), sbc, anchor="r")
         if len(m.rows) > vis:
             bh = max(self.px(24), int((H - top - self.px(64)) * vis / len(m.rows)))
             by = top + int((H - top - self.px(64) - bh) * m.top / max(1, len(m.rows) - vis))
             cv.rect(W - self.px(14), by, self.px(6), bh, COL["line"], self.px(3))
         cv.rect(0, H - self.px(52), W, self.px(52), COL["panel"])
-        cv.text(pad, H - self.px(38), m.hint, self.fs(18), COL["sub"])
+        cv.text(pad, H - self.px(38), T(m.hint), self.fs(18), COL["sub"])
         if m.rows and not m.loading:
             cv.text(W - pad, H - self.px(38), "%d/%d" % (m.cur + 1, len(m.rows)), self.fs(18), COL["sub"], anchor="r")
 
@@ -1585,11 +1812,11 @@ class App:
         pad = self.px(40)
         cv.clear(COL["bg"])
         cv.rect(0, 0, W, self.px(84), COL["panel"])
-        cv.text(pad, self.px(24), kb.title, self.fs(32), COL["sel"], bold=True)
+        cv.text(pad, self.px(24), T(kb.title), self.fs(32), COL["sel"], bold=True)
         fy = self.px(110)
         cv.rect(pad, fy, W - 2 * pad, self.px(64), COL["panel"], self.px(12))
         shown = kb.text + ("|" if int(time.time() * 2) % 2 == 0 else " ")
-        cv.text(pad + self.px(18), fy + self.px(14), cv.fit(shown if kb.text else "Gõ tên cần tìm...", self.fs(30), W - 2 * pad - self.px(40)),
+        cv.text(pad + self.px(18), fy + self.px(14), cv.fit(shown if kb.text else T("Gõ tên cần tìm..."), self.fs(30), W - 2 * pad - self.px(40)),
                 self.fs(30), COL["fg"] if kb.text else COL["sub"])
         cell, gap = self.px(72), self.px(8)
         top = fy + self.px(92)
@@ -1601,17 +1828,18 @@ class App:
                 cv.rect(x, y, cell, cell, COL["sel"] if sel else COL["panel"], self.px(12))
                 cv.text(x + cell // 2, y + self.px(18), ch.upper(), self.fs(30), COL["seltxt"] if sel else COL["fg"], bold=sel, anchor="c")
         r = len(Keyboard.ROWS)
-        widths = [self.px(170), self.px(300), self.px(170)]
-        total = sum(widths) + gap * 2
+        widths = [self.px(150), self.px(260), self.px(150), self.px(210)]
+        total = sum(widths) + gap * (len(widths) - 1)
         x = (W - total) // 2
         y = top + r * (cell + gap)
-        for c, label in enumerate(Keyboard.SPECIAL):
+        for c, label in enumerate(Keyboard.labels()):
             sel = (r, c) == (kb.r, kb.c)
             cv.rect(x, y, widths[c], cell, COL["sel"] if sel else COL["panel"], self.px(12))
-            cv.text(x + widths[c] // 2, y + self.px(21), label, self.fs(24), COL["seltxt"] if sel else COL["fg"], bold=sel, anchor="c")
+            cv.text(x + widths[c] // 2, y + self.px(21), cv.fit(label, self.fs(24), widths[c] - self.px(16)), self.fs(24),
+                    COL["seltxt"] if sel else COL["fg"], bold=sel, anchor="c")
             x += widths[c] + gap
         cv.rect(0, H - self.px(52), W, self.px(52), COL["panel"])
-        cv.text(pad, H - self.px(38), kb.hint, self.fs(18), COL["sub"])
+        cv.text(pad, H - self.px(38), T(kb.hint), self.fs(18), COL["sub"])
 
     def render_screen(self):
         if not self.stack:
@@ -1635,9 +1863,9 @@ class App:
         cv.rect(0, 0, W, self.px(70), COL["dim"])
         label = ("%d/%d  " % (self.pidx + 1, len(self.plist)) if self.mode == "tv" else "") + self.cur["title"]
         cv.text(self.px(28), self.px(16), cv.fit(label, self.fs(28), W - self.px(260)), self.fs(28), COL["fg"], bold=True)
-        tag = "TRỰC TIẾP" if self.mode == "tv" else ""
+        tag = T("TRỰC TIẾP") if self.mode == "tv" else ""
         if self.buffering:
-            tag = "Đang đệm..."
+            tag = T("Đang đệm...")
         if tag:
             cv.text(W - self.px(28), self.px(22), tag, self.fs(20), COL["sel"], anchor="r")
         self.ov(2, 0, 0, cv)
@@ -1655,9 +1883,9 @@ class App:
             if self.dur > 0:
                 cv.rect(x0, y, int((x1 - x0) * min(1.0, self.pos / self.dur)), self.px(6), COL["sel"], self.px(3))
             cv.text(x0, y + self.px(14), fmt_t(self.pos) + (" / " + fmt_t(self.dur) if self.dur else ""), self.fs(19), COL["fg"])
-            hint = "◀▶ Tua 10s   ▲▼ Âm lượng   A Dừng/Phát   L1 R1 Tập trước sau   B Danh sách".replace("◀▶", "<>").replace("▲▼", "^v")
+            hint = T("◀▶ Tua 10s   ▲▼ Âm lượng   A Dừng/Phát   L1 R1 Tập trước sau   B Danh sách").replace("◀▶", "<>").replace("▲▼", "^v")
         else:
-            hint = "Lên/Xuống Đổi kênh    Trái/Phải Âm lượng    L1 R1 Đổi kênh    B Danh sách"
+            hint = T("Lên/Xuống Đổi kênh    Trái/Phải Âm lượng    L1 R1 Đổi kênh    B Danh sách")
         cv.text(W - self.px(28), self.px(40), cv.fit(hint, self.fs(17), W - self.px(300)), self.fs(17), COL["sub"], anchor="r")
         self.ov(4, 0, H_BAR(self), cv)
 

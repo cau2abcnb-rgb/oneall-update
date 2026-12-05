@@ -1,12 +1,35 @@
 # Changelog
 
+## v1.4.9
+Phim Free tìm được YouTube và có màn hình thông tin phim. Số phiên bản **1.4.9** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`.
+
+- **Tìm phim trong Phim Free**: nếu có phim trên Phim Free thì chỉ hiện các phim đó. Bấm A trên một phim để mở **Thông tin phim** (năm phát hành, tác giả, thời lượng, nội dung lấy từ Internet Archive) với dòng đầu **Phát ngay**. Thay đổi: trước đây bấm A là phát luôn.
+- **Không có trên Phim Free**: app tự tìm trên YouTube với cùng từ khóa, hiện tối đa 20 video có ảnh bìa, huy hiệu đỏ **YOUTUBE** thay cho **FREE**. Bấm A để phát. Video YouTube chưa thêm vào Yêu thích được.
+- Mã mới/sửa: `Relax/GiaiTri/ui.py` (`open_info`, `fill_info`, `br_search`), `archive_info` lấy mô tả phim, `ytlite.py` thêm ảnh bìa YouTube.
+- Test mới: `tests/giaitri_phimfree_yt_test.py` (27 kiểm tra).
+
+## v1.4.8
+Giải trí có ngôn ngữ giao diện. Số phiên bản **1.4.8** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`.
+
+- **YouTube trong Giải trí** (mục mới ngay dưới Kênh TV): **Tìm video YouTube** (gõ bằng bàn phím ảo trên tay cầm) và **Thịnh hành**. Bấm A để phát ở 720p (hoặc thấp hơn nếu video không có 720p), dùng cùng trình phát mpv và các phím tua/tạm dừng của Giải trí. Video YouTube không tự chuyển sang video kế tiếp. Mã mới: `Relax/GiaiTri/ytlite.py` (tìm kiếm qua innertube, không cần yt-dlp; lấy luồng phát cần yt-dlp). Test: `tests/giaitri_youtube_test.py`.
+  - **yt-dlp-glibc (~40 MB) KHÔNG nằm trong gói OTA.** Để phát được video, đặt file này vào `One All/runtime/giaitri/bin/yt-dlp-glibc` (hoặc giữ app YouTube đang cài tại `Apps/YouTube/bin/yt-dlp-glibc`). Chưa có file thì tìm kiếm vẫn chạy, chỉ báo thiếu yt-dlp khi bấm phát.
+- **Ngôn ngữ Tiếng Việt / English**: mục **Cài đặt → Ngôn ngữ** (A để đổi). Trên bàn phím ảo có thêm phím cuối ghi tên ngôn ngữ sẽ chuyển sang (chọn bằng D-pad rồi A, hoặc bấm SELECT) để đổi ngay khi đang gõ tìm kiếm. Lựa chọn lưu trong `data/state.json`, mặc định Tiếng Việt.
+- Dịch toàn bộ giao diện Giải trí: menu, tiêu đề, gợi ý phím, thông báo, Phim Free, màn phát, màn Thêm kênh và phim. Tên phim và tên kênh lấy từ nguồn nên giữ nguyên.
+- Mã mới: `Relax/GiaiTri/lang.py` (chuỗi gốc tiếng Việt, bảng dịch tiếng Anh, hàm `T()`). File này phải có trong gói phát hành.
+- Test mới: `tests/giaitri_lang_test.py`.
+- **Tìm phim trên Internet Archive chuẩn hơn**: tìm trong tiêu đề, chủ đề và mô tả (như archive.org/search). Từ khóa tiếng Việt được đổi sang tiếng Anh mà kho dùng: hoạt hình → animation/cartoon, kinh dị → horror, hài → comedy, tình cảm → romance, viễn tưởng → science fiction, chiến tranh → war, tài liệu → documentary, phim câm → silent, phim bộ → series... Các nhóm từ được khớp chính xác trước; nếu không có phim nào thì tự động tìm gần đúng và báo "Kết quả gần đúng".
+- Cụm chung chung như "phim" hay "phim lẻ" một mình thì duyệt toàn bộ phim của Internet Archive, không còn tìm theo chữ "le".
+- **Lịch sử tìm kiếm**: lưu tối đa 20 cầu gần nhất (không trùng, không phân biệt dấu) trong `data/search_history.json`. Mở Tìm phim sẽ thấy màn hình: gõ mới, chọn lại một cầu đã tìm, hoặc xóa lịch sử. Áp dụng cho cả Phim Free và Kênh phim.
+- Mã mới: `Relax/GiaiTri/archsearch.py` (dựng truy vấn, dịch từ khóa, lịch sử). Test: `tests/giaitri_search_test.py`.
+
 ## v1.4.7
 Cập nhật Giải trí (giao diện poster). Số phiên bản **1.4.7** ở `VERSION`, `src/common.hpp` và `config.json`.
 
 - **Kênh TV → Kênh phim**: các mục phim cũ (kênh phim 24/7, phim lẻ, phim bộ, hoạt hình, tài liệu... của Internet Archive) chuyển vào Kênh TV, trong mục mới **Kênh phim**. Hai mục "Phim" và "Phim bộ" của iptv-org cũng chuyển vào đó.
-- **Phim lẻ** và **Phim bộ** ở màn hình chính làm lại thành lưới poster 4×2 kiểu TCT PHIM HD: thanh tab (Yêu thích, Mới cập nhật, Phim lẻ, Phim bộ, Hoạt hình, Tìm kiếm), huy hiệu năm và FREE, tên phim + nguồn trên poster, "Trang x/y". Ảnh tải ngầm, lưu `data/cache/thumbs`.
+- **Phim Free** (gộp Phim lẻ và Phim bộ) ở màn hình chính, làm lại thành lưới poster 4×2 kiểu PHIM FREE: thanh tab (Yêu thích, Mới cập nhật, Phim lẻ, Phim bộ, Hoạt hình, Tìm kiếm), huy hiệu năm và FREE, tên phim + nguồn trên poster, "Trang x/y". Ảnh tải ngầm, lưu `data/cache/thumbs`.
 - Phím: A phát, B thoát, X thích (lưu `data/favs.json`), START tìm, L1/R1 đổi nguồn, L2/R2 sang trang, Y tải lại.
 - Thêm nguồn miễn phí: Internet Archive (phim lẻ nổi bật/kinh điển/viễn tưởng-kinh dị/phim câm/phim Việt/tài liệu, phim bộ theo thể loại, hoạt hình), Prelinger, Blender Foundation, Free-TV (kênh). Danh sách M3U của bạn có `tvg-logo` cũng hiện poster.
+- **Tìm kiếm trên toàn bộ phim của Internet Archive** (như archive.org/search): khớp tên hoặc chủ đề, cả có dấu lẫn không dấu, bỏ từ chung chung như "phim"; có phân trang và tải thêm khi cuộn; kết quả từ danh sách M3U của bạn nằm đầu. Áp dụng cho cả tab Tìm kiếm của Phim Free và mục Tìm phim trong Kênh phim.
 - Cấu hình nguồn poster nằm ở mục `poster` trong `sources.json`. Test mới: `tests/giaitri_poster_test.py`.
 
 ## v1.4.6

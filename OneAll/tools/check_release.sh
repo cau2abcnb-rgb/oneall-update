@@ -28,7 +28,7 @@ if [ -z "$ZIP" ]; then
   for f in launch.sh config.json icon.png build_zig.sh build/sdl_symbols.txt src/main.cpp scripts/ota.sh scripts/relax.sh \
            Relax/TikTokLite/launch.sh Relax/TikTokLite/api.py Relax/TikTokLite/ui.py Relax/TikTokLite/.relax_stamp Relax/TikTokLite/VERSION \
            Relax/TikTokLite/bin/mpv Relax/TikTokLite/pylib/pygame/__init__.py Relax/TikTokLite/pylib/PIL/__init__.py \
-           Relax/TikTokLite/fonts/Roboto-Regular.ttf Relax/GiaiTri/launch.sh Relax/GiaiTri/ui.py Relax/GiaiTri/relay.py Relax/GiaiTri/sources.json Relax/GiaiTri/mpv.conf; do
+           Relax/TikTokLite/fonts/Roboto-Regular.ttf Relax/GiaiTri/launch.sh Relax/GiaiTri/ui.py Relax/GiaiTri/lang.py Relax/GiaiTri/archsearch.py Relax/GiaiTri/relay.py Relax/GiaiTri/sources.json Relax/GiaiTri/mpv.conf; do
     [ -e "$ROOT/$f" ] && ok "$f" || bad "thiếu $f"; done
 
   echo "== Cú pháp"

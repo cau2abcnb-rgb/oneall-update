@@ -105,7 +105,7 @@ check("norm bo dau", ui.norm("Phim Hãy ĐẸP") == "phim hay dep")
 check("words_of", ui.words_of("  Dracula!! (1931) ") == ["dracula", "1931"])
 check("filter_items khop khong dau, nhieu tu", [x["title"] for x in ui.filter_items([{"title": "Dracula (1931)"}, {"title": "Nosferatu"}, {"title": "Phim Hãy Đẹp"}], "hay dep")] == ["Phim Hãy Đẹp"])
 q = ui.archive_query("Dracula 1931")
-check("archive_query co title:(dracula AND 1931) va pham vi", "title:(dracula AND 1931)" in q and "mediatype:movies" in q)
+check("archive_query: moi nhom tu la mot dieu kien AND (dracula AND 1931), co pham vi mediatype", "title:(dracula)" in q and "title:(1931)" in q and " AND " in q and "mediatype:movies" in q, q)
 check("archive_query rong -> None", ui.archive_query("!!") is None)
 meta = {"files": [{"name": "x.ogv", "format": "Ogg Video", "size": "40000000"}, {"name": "x_meta.xml", "source": "metadata"},
                   {"name": "x.mp4", "format": "h.264", "size": "90000000", "source": "derivative"},
@@ -311,6 +311,8 @@ else:
     # ---- Phim: tim kiem
     press("a"); press("down"); press("a")      # Kenh TV > Kenh phim
     check("vao Kenh phim: co hang 'Tim phim'", wait(lambda: label() and label()[0] == "Tìm phim"), label())
+    press("a")
+    check("Tim phim mo man hinh bat dau: co 'Go ten phim moi'", wait(lambda: top().rows and top().rows[0].label == "Gõ tên phim mới"), label())
     press("a")
     check("mo ban phim ao", wait(lambda: isinstance(top(), ui.Keyboard)))
     kb = top()
