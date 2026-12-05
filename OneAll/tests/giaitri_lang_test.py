@@ -30,7 +30,7 @@ def fresh():
 app = fresh()
 check("mac dinh tieng Viet", lang.LANG == "vi" and lang.T("Cài đặt") == "Cài đặt")
 home = app.home()
-check("man hinh chinh co 6 muc (co YouTube)", len(home.rows) == 6)
+check("man hinh chinh co 5 muc", len(home.rows) == 5)
 
 # 2. Doi sang English tu Cai dat
 app.settings_screen(); sm = app.stack[-1]
@@ -51,7 +51,7 @@ check("thong bao khi doi sang English", app.toast_txt == "Switched to English", 
 # 3. Trang chu tieng Anh
 hm = app.home()
 hl = [lang.T(r.label) for r in hm.rows]
-check("trang chu tieng Anh", hl == ["TV channels", "YouTube", "Free movies", "Add your own channels and movies", "Settings", "Exit"], hl)
+check("trang chu tieng Anh", hl == ["TV channels", "Free movies", "Add your own channels and movies", "Settings", "Exit"], hl)
 check("tieu de trang chu", lang.T(hm.title) == "ENTERTAINMENT")
 
 # 4. Ban phim ao: phim cuoi doi ngon ngu

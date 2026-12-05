@@ -1,9 +1,4 @@
-# AThu - One All - v1.4.9
-
-## Mới ở v1.4.9 (Giải trí: Phim Free tìm được YouTube)
-
-- **Tìm phim trong Phim Free**: có phim trên Phim Free thì hiện phim đó; bấm A mở **Thông tin phim** (năm, tác giả, thời lượng, nội dung) rồi chọn **Phát ngay**.
-- **Không có trên Phim Free**: tự tìm trên YouTube, hiện kết quả có huy hiệu đỏ YOUTUBE, bấm A để phát. Cần `yt-dlp-glibc` trong `runtime/giaitri/bin` (xem CHANGELOG).
+# AThu - One All - v1.5.0
 
 ## Cài nhanh trên TrimUI Brick / Brick Pro (Stock OS)
 
@@ -12,9 +7,13 @@
 3. Nếu không lên hình hoặc nút không nhận: mở `ONE_ALL/oneall.log` (nó ghi lỗi SDL, font và tên tay cầm). Muốn chỉnh nút, đổi `joymap.conf.example` thành `joymap.conf` và sửa số nút.
 
 
+## Mới ở v1.5.0 (Giải trí: YouTube dạng poster, tìm bằng API chính thức)
+
+- Tab **YouTube** trong Giải trí: tìm video bằng YouTube Data API v3, hiện poster như Phim Free. Chọn một video để xem thông tin và link `youtu.be` mở trên điện thoại. **Máy không phát video YouTube.**
+- Khóa API đặt tại `/mnt/SDCARD/GiaiTri/youtube_key.txt` (một dòng). Không đưa khóa vào mã nguồn.
+
 ## Mới ở v1.4.8 (Giải trí: chọn ngôn ngữ Tiếng Việt / English)
 
-- **YouTube trong Giải trí**: mục YouTube ở màn hình Giải trí, có tìm video và Thịnh hành. Phát video cần file `yt-dlp-glibc` đặt trong `runtime/giaitri/bin` (xem `CHANGELOG.md`).
 - **Tìm phim Internet Archive chuẩn hơn**: tìm trong tiêu đề, chủ đề và mô tả; từ khóa tiếng Việt (hoạt hình, kinh dị, tình cảm...) được dịch sang từ khóa của kho; không có kết quả chính xác thì tự tìm gần đúng. **Lịch sử tìm kiếm** (20 cầu gần nhất, chọn để tìm lại hoặc xóa).
 - **Cài đặt → Ngôn ngữ** trong Giải trí: Tiếng Việt hoặc English. Có thể đổi ngay trên bàn phím ảo bằng phím cuối (hoặc SELECT). Toàn bộ menu, gợi ý phím và thông báo đều đổi theo.
 
@@ -41,7 +40,7 @@
 - Tìm kiếm khi tikwm.com chặn (403): thử **nguồn dự phòng**, báo lý do bằng tiếng Việt, rồi dùng video đã lưu; nút **Tải lại bằng cách khác** (Menu Y).
 - **Tiết kiệm pin** tự bật khi pin ≤ 30%, **gợi ý tìm kiếm** từ video đã thích, lưu 40/100/200 video để xem lại, tự nhờ One All bật WiFi khi mở.
 - Kèm pygame (giao diện nhanh hơn); không có thì dùng Pillow. Chi tiết: `CHANGELOG.md`.
-- Phát hành: đẩy tag `v1.4.8` lên GitHub, workflow tự build + tạo Release (xem `.github/workflows/build.yml`).
+- Phát hành: đẩy tag `v1.5.0` lên GitHub, workflow tự build + tạo Release (xem `.github/workflows/build.yml`).
 
 ## Yêu thích và ngôn ngữ (v1.4.0)
 

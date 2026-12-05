@@ -5,8 +5,6 @@ mpv phat video, giao dien duoc ve bang Python (gfx.py cua chinh Giai tri) roi da
 Nguon: danh sach kenh cong khai (iptv-org), phim mien phi hop phap (Internet Archive) va danh sach M3U cua ban.
 """
 import os, sys, re, io, json, time, queue, select, hashlib, threading, unicodedata, urllib.request, urllib.parse, ssl, collections
-import html as _html            # v1.4.9: lam sach mo ta phim tu Internet Archive
-import textwrap
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # v1.4.6: Giai tri tu chua du thu (gfx, pad, mpvipc, font, pygame), KHONG dung chung voi TikTokLite
@@ -19,7 +17,7 @@ from mpvipc import Mpv          # noqa: E402
 import lang                     # noqa: E402
 from lang import T, L           # noqa: E402
 import archsearch               # noqa: E402
-import ytlite                    # noqa: E402  (v1.4.8: YouTube)
+import ytapi                    # noqa: E402
 
 TITLE = "Giải trí"
 PORT = int(os.environ.get("GIAITRI_PORT", "8809"))
@@ -37,6 +35,10 @@ VIDEO_EXT = (".mp4", ".m4v", ".mkv", ".ogv", ".avi", ".webm", ".mov")
 
 def hist_path():
     return os.path.join(DATA, "search_history.json")
+
+
+def yt_hist_path():
+    return os.path.join(DATA, "youtube_history.json")
 
 
 def log(msg):
@@ -262,42 +264,6 @@ def pick_archive_file(meta):
     return cands[0][2]
 
 
-def _joined(v):
-    if isinstance(v, list):
-        return " ".join(str(x) for x in v if x)
-    return str(v or "")
-
-
-def clean_text(s):
-    s = re.sub(r"<[^>]+>", " ", s or "")
-    s = _html.unescape(s)
-    return re.sub(r"\s+", " ", s).strip()[:700]
-
-
-def archive_info(ident):
-    """Thong tin phim tu /metadata/<id>: nam, tac gia, thoi luong, mo ta. Co luu dem cho khi mat mang."""
-    key = hashlib.sha1(ident.encode("utf-8")).hexdigest()[:16]
-    cp = os.path.join(CACHE, "info_" + key + ".json")
-    try:
-        meta = json.loads(http_get("https://archive.org/metadata/" + urllib.parse.quote(ident), timeout=20).decode("utf-8", "ignore"))
-        md = meta.get("metadata") or {}
-        out = {
-            "desc": clean_text(_joined(md.get("description"))),
-            "creator": _joined(md.get("creator"))[:80],
-            "year": _joined(md.get("year") or md.get("date"))[:4],
-            "runtime": _joined(md.get("runtime"))[:20],
-        }
-        os.makedirs(CACHE, exist_ok=True)
-        with open(cp, "w", encoding="utf-8") as f:
-            json.dump(out, f, ensure_ascii=False)
-        return out
-    except Exception:
-        if os.path.exists(cp):
-            with open(cp, encoding="utf-8") as f:
-                return json.load(f)
-        raise
-
-
 def archive_url(ident):
     meta = json.loads(http_get("https://archive.org/metadata/" + urllib.parse.quote(ident), timeout=25).decode("utf-8", "ignore"))
     name = pick_archive_file(meta)
@@ -436,7 +402,7 @@ class Keyboard:
 class Browser:
     """v1.5: man hinh poster kieu PHIM FREE: thanh tab, luoi 4x2 poster, trang x/y."""
     TABS = [("fav", "Yêu thích"), ("new", "Mới cập nhật"), ("le", "Phim lẻ"), ("bo", "Phim bộ"),
-            ("hh", "Hoạt hình"), ("search", "Tìm kiếm")]
+            ("hh", "Hoạt hình"), ("yt", "YouTube"), ("search", "Tìm kiếm")]
     COLS, ROWS = 4, 2
     PER = COLS * ROWS
 
@@ -649,7 +615,6 @@ class App:
     def home(self):
         rows = [
             Row("Kênh TV", "Kênh Việt Nam, tin tức, thể thao, kênh phim...", lambda: self.open_sources("tv")),
-            Row("YouTube", "Tìm video và xem trên YouTube", self.open_youtube),
             Row("Phim Free", "Phim lẻ, phim bộ, hoạt hình: poster, nguồn miễn phí", lambda: self.open_browser("new")),
             Row("Thêm kênh và phim của bạn", "Cách thêm link M3U hoặc file danh sách", self.help_screen),
             Row("Cài đặt", "Kiểu hiển thị danh sách hoặc lưới", self.settings_screen),
@@ -741,7 +706,7 @@ class App:
         self.push(m)
         return m
 
-    def search_entry(self, title, on_submit):
+    def search_entry(self, title, on_submit, hist=None):
         """Man hinh bat dau tim phim: go tu khoa moi, hoac chon lai mot cau trong lich su."""
         m = Menu(title, [], hint="A Chọn    B Quay lại", empty="Không có mục nào.")
 
@@ -749,14 +714,14 @@ class App:
             self.remove_from_stack(m)
             on_submit(q)
         m.rows = [Row("Gõ tên phim mới", "Nhập từ khóa", lambda: self.open_kb(title, go), kind="search")]
-        for q in archsearch.hist_load(hist_path()):
+        for q in archsearch.hist_load(hist or hist_path()):
             m.rows.append(Row(q, "Tìm lại", (lambda q=q: go(q)), kind="search"))
         if len(m.rows) > 1:
-            m.rows.append(Row("Xóa lịch sử tìm kiếm", "", lambda: self.clear_history(m)))
+            m.rows.append(Row("Xóa lịch sử tìm kiếm", "", lambda: self.clear_history(m, hist)))
         self.push(m)
 
-    def clear_history(self, m):
-        archsearch.hist_clear(hist_path())
+    def clear_history(self, m, hist=None):
+        archsearch.hist_clear(hist or hist_path())
         m.rows = m.rows[:1]; m.cur = 0
         self.screen_dirty = True
         self.toast("Đã xóa lịch sử tìm kiếm", 1.5)
@@ -842,42 +807,6 @@ class App:
             self.screen_dirty = True
         self.bg(work, done)
 
-    # ---- v1.4.8: YouTube (tim kiem + thinh hanh, phat bang mpv qua relay)
-    def open_youtube(self):
-        rows = [
-            Row("Tìm video YouTube", "Gõ tên video, kênh hoặc chủ đề",
-                lambda: self.open_kb("TÌM YOUTUBE", self.search_yt), kind="search"),
-            Row("Thịnh hành", "Video đang được xem nhiều ở Việt Nam", self.feed_yt),
-        ]
-        self.push(Menu("YOUTUBE", rows, hint="A Mở    B Quay lại"))
-
-    def yt_load(self, title, fn):
-        m = self.result_menu(title)
-        self.token += 1
-        tok = self.token
-
-        def done(res):
-            if tok != self.token or m not in self.stack:
-                return
-            m.loading = False
-            if isinstance(res, ytlite.YTError):
-                m.empty = str(res)
-            elif isinstance(res, Exception):
-                log("youtube loi: %r" % (res,))
-                m.empty = "Không tải được YouTube. Kiểm tra WiFi rồi thử lại."
-            elif not res:
-                m.empty = "Không có video nào."
-            else:
-                self.fill_list(m, res, "yt", {"yt": 1})
-            self.screen_dirty = True
-        self.bg(fn, done)
-
-    def search_yt(self, q):
-        self.yt_load(L("TÌM YOUTUBE: %s", q), lambda: ytlite.search(q))
-
-    def feed_yt(self):
-        self.yt_load("THỊNH HÀNH", lambda: ytlite.trending())
-
     def open_source(self, kind, src):
         m = Menu(src["name"].upper(), [], hint="A Phát    B Quay lại", empty="Không có mục nào.")
         m.loading = True
@@ -927,7 +856,7 @@ class App:
 
     def fill_list(self, m, items, kind, src):
         m.grid = True
-        mode = "tv" if kind == "tv" else ("yt" if kind == "yt" else "vod")
+        mode = "tv" if kind == "tv" else "vod"
         m.rows = []
         for i, it in enumerate(items):
             r = Row(it["title"], it.get("sub", ""), (lambda i=i: self.play_list(items, i, mode)))
@@ -1033,6 +962,10 @@ class App:
         if tab == "fav":
             br.srcs = []
             br.items = list(self.favs); br.total = len(br.items)
+        elif tab == "yt":
+            br.srcs = []
+            if br.query:
+                self.br_yt_search(br, br.query)
         elif tab == "search":
             br.srcs = []
             if br.query:
@@ -1107,7 +1040,55 @@ class App:
         self.screen_dirty = True
 
     def br_ask(self, br):
-        self.search_entry("TÌM PHIM", lambda q: self.br_search(br, q))
+        if br.tab == "yt":
+            self.search_entry("TÌM VIDEO YOUTUBE", lambda q: self.br_yt_search(br, q), hist=yt_hist_path())
+        else:
+            self.search_entry("TÌM PHIM", lambda q: self.br_search(br, q))
+
+    def br_yt_search(self, br, q):
+        """Tim video YouTube bang YouTube Data API chinh thuc. Chi hien poster; xem bang dien thoai."""
+        if br not in self.stack:
+            return
+        archsearch.hist_add(yt_hist_path(), q)
+        br.tab, br.focus, br.sidx, br.query = "yt", "grid", 0, q
+        br.srcs = [{"name": "YouTube", "yt": True, "tag": "YouTube"}]
+        self.br_reset(br)
+        key, kstate = ytapi.read_key_status(extra_paths=(os.path.join(DATA, "youtube_key.txt"),))
+        if not key:
+            br.err = ("File khóa YouTube sai định dạng: cần đúng một dòng là khóa API." if kstate == "invalid"
+                      else "Chưa có khóa YouTube API. Đặt khóa vào /mnt/SDCARD/GiaiTri/youtube_key.txt")
+            self.screen_dirty = True
+            return
+        br.loading = True
+        req = br.req
+
+        def work():
+            return ytapi.search(key, q)
+
+        def done(res):
+            if req != br.req or br not in self.stack:
+                return
+            br.loading = False
+            if isinstance(res, ytapi.YTError):
+                br.err = str(res)
+            elif isinstance(res, Exception):
+                br.err = "Không tìm được. Kiểm tra WiFi rồi thử lại."
+                log("youtube tim loi: %s" % type(res).__name__)
+            else:
+                br.items = res; br.total = len(res); br.chunk = 1
+                br.note = L("Tối đa %d video mỗi lần tìm", ytapi.MAX_RESULTS)
+            self.screen_dirty = True
+        self.bg(work, done)
+
+    def yt_detail(self, it):
+        """Man chi tiet video YouTube: khong phat, chi cho link de mo tren dien thoai."""
+        rows = [Row(it["title"], "", None, kind="text"),
+                Row(L("Kênh: %s", it.get("channel", "")), "", None, kind="text"),
+                Row(L("Ngày đăng: %s", it.get("published", "")), "", None, kind="text"),
+                Row("Mở link này trên điện thoại:", "", None, kind="text"),
+                Row(it["url"], "", None, kind="text"),
+                Row("Video chỉ phát trên YouTube (điện thoại / trình duyệt). Máy này không phát YouTube.", "", None, kind="text")]
+        self.push(Menu("YOUTUBE", rows, hint="B Quay lại"))
 
     def br_search(self, br, q):
         """Tim tren toan bo Internet Archive (co phan trang, tai them khi cuon) + danh sach M3U cua ban."""
@@ -1141,13 +1122,7 @@ class App:
                     broad = bool(arch)
             except Exception as e:
                 err = e; log("tim archive loi: %r" % (e,))
-            yt = []
-            if not mine and not arch:          # v1.4.9: Phim Free khong co -> thu YouTube
-                try:
-                    yt = ytlite.search(q, 20)
-                except Exception as e:
-                    log("tim youtube loi: %r" % (e,))
-            return mine, arch, total, err, broad, yt
+            return mine, arch, total, err, broad
 
         def done(res):
             if req != br.req or br not in self.stack:
@@ -1156,7 +1131,7 @@ class App:
             if isinstance(res, Exception):
                 br.err = "Không tìm được. Kiểm tra WiFi rồi thử lại."
             else:
-                mine, arch, total, err, broad, yt = res
+                mine, arch, total, err, broad = res
                 br.items = mine + arch
                 br.offset = len(mine)
                 br.total = len(mine) + total if arch else len(br.items)
@@ -1167,46 +1142,9 @@ class App:
                     br.note = "Kho phim không phản hồi"
                 elif broad:
                     br.note = "Kết quả gần đúng"
-                if yt and not mine and not arch:
-                    br.items, br.total, br.chunk, br.offset = yt, len(yt), 0, 0
-                    br.note, br.err = "Không có trên Phim Free · xem trên YouTube", ""
                 self.br_more(br)
             self.screen_dirty = True
         self.bg(work, done)
-
-    # ---- v1.4.9: thong tin phim Phim Free (mo tu ket qua tim kiem)
-    def open_info(self, it):
-        m = Menu(it["title"], [], hint="A Chọn    B Quay lại")
-        m.rows = [Row("Phát ngay", "Internet Archive", lambda: self.play_list([it], 0, "vod"))]
-        if it.get("year"):
-            m.rows.append(Row(L("Năm: %s", it["year"]), "", kind="text"))
-        self.push(m)
-        ident = it.get("archive")
-        if not ident:
-            return
-
-        def done(res):
-            if m not in self.stack:
-                return
-            self.fill_info(m, it, {} if isinstance(res, Exception) else res)
-            self.screen_dirty = True
-        self.bg(lambda: archive_info(ident), done)
-
-    def fill_info(self, m, it, info):
-        keep = m.rows[:1]
-        extra = []
-        year = info.get("year") or it.get("year") or ""
-        if year:
-            extra.append(Row(L("Năm: %s", year), "", kind="text"))
-        if info.get("creator"):
-            extra.append(Row(L("Tác giả: %s", info["creator"]), "", kind="text"))
-        if info.get("runtime"):
-            extra.append(Row(L("Thời lượng: %s", info["runtime"]), "", kind="text"))
-        if info.get("desc"):
-            extra.append(Row(L("Nội dung"), "", kind="text"))
-            for ln in textwrap.wrap(info["desc"], 64)[:6]:
-                extra.append(Row(ln, "", kind="text"))
-        m.rows = keep + extra
 
     def br_tab_move(self, br, d):
         i = (br.tab_i + d) % len(Browser.TABS)
@@ -1230,8 +1168,8 @@ class App:
             if br.failed_more and br.items:
                 br.failed_more, br.note = False, ""
                 self.br_load(br)
-            elif br.tab == "search" and br.query:
-                self.br_search(br, br.query)
+            elif br.tab in ("search", "yt") and br.query:
+                self.br_yt_search(br, br.query) if br.tab == "yt" else self.br_search(br, br.query)
             elif br.tab not in ("fav", "search"):
                 src_keep = br.sidx
                 self.br_reset(br); br.sidx = src_keep; br.loading = True; self.br_load(br)
@@ -1245,7 +1183,7 @@ class App:
             elif name == "down":
                 br.focus = "grid"
             elif name == "a":
-                if br.tab == "search":
+                if br.tab in ("search", "yt"):
                     self.br_ask(br)
                 else:
                     br.focus = "grid"
@@ -1269,17 +1207,12 @@ class App:
         elif name in ("l2", "r2"):
             br.cur = max(0, min(max(0, n - 1), br.cur + (P if name == "r2" else -P)))
         elif name == "x":
-            if 0 <= br.cur < n and br.items[br.cur].get("yt"):
-                self.toast(T("YouTube chưa hỗ trợ Yêu thích"), 1.5)
-                return
             self.toggle_fav(br)
         elif name == "a":
             if 0 <= br.cur < n:
                 it = br.items[br.cur]
                 if it.get("yt"):
-                    self.play_list(br.items, br.cur, "yt")
-                elif br.tab == "search" and it.get("archive"):
-                    self.open_info(it)
+                    self.yt_detail(it)      # YouTube: chi xem thong tin, mo bang dien thoai
                 else:
                     self.play_list(br.items, br.cur, "vod")
             return
@@ -1362,12 +1295,13 @@ class App:
         # --- dau trang: logo, o tim, nguon
         hh = self.px(54)
         cv.rect(0, 0, W, hh, PC["panel"])
-        bw = cv.text(side, self.px(12), "PHIM", self.fs(26), PC["fg"], bold=True)
-        cv.text(side + bw + self.px(8), self.px(12), "FREE", self.fs(26), PC["cyan"], bold=True)
+        h1, h2 = ("YOU", "TUBE") if br.tab == "yt" else ("PHIM", "FREE")
+        bw = cv.text(side, self.px(12), h1, self.fs(26), PC["fg"], bold=True)
+        cv.text(side + bw + self.px(8), self.px(12), h2, self.fs(26), PC["cyan"], bold=True)
         sx, sw = self.px(300), self.px(400)
         cv.rect(sx, self.px(11), sw, self.px(32), PC["pill"], self.px(16))
         cv.icon("search", sx + self.px(12), self.px(17), self.px(20), PC["sub"])
-        cv.text(sx + self.px(42), self.px(16), br.query if br.tab == "search" and br.query else T("Tìm tên phim..."), self.fs(16), PC["fg"] if br.query and br.tab == "search" else PC["sub"])
+        cv.text(sx + self.px(42), self.px(16), br.query if br.tab in ("search", "yt") and br.query else T("Tìm video YouTube..." if br.tab == "yt" else "Tìm tên phim..."), self.fs(16), PC["fg"] if br.query and br.tab == "search" else PC["sub"])
         cv.rect(sx + sw - self.px(66), self.px(16), self.px(56), self.px(22), PC["cyan"], self.px(11))
         cv.text(sx + sw - self.px(38), self.px(19), "START", self.fs(12), PC["cyan_txt"], bold=True, anchor="c")
         if br.tab == "search":
@@ -1434,6 +1368,8 @@ class App:
     def br_empty_msg(self, br):
         if br.tab == "fav":
             return T("Chưa có phim yêu thích. Bấm X ở một phim để thêm.")
+        if br.tab == "yt":
+            return T("Bấm A hoặc START để tìm video YouTube.")
         if br.tab == "search":
             return T("Bấm A hoặc START để gõ tên phim cần tìm.")
         return T("Không có phim nào.")
@@ -1468,13 +1404,10 @@ class App:
             tw = int(cv.measure(yr, self.fs(13), True)[0]) + self.px(14)
             cv.rect(x + self.px(6), y + self.px(6), tw, self.px(22), (8, 10, 16, 255), self.px(6))
             cv.text(x + self.px(6) + tw // 2, y + self.px(9), yr, self.fs(13), PC["fg"], bold=True, anchor="c")
-        if it.get("yt"):                       # v1.4.9: ket qua YouTube
-            badge, bgc, fgc = "YOUTUBE", (220, 30, 30, 255), (255, 255, 255, 255)
-        else:
-            badge, bgc, fgc = "FREE", PC["cyan"], PC["cyan_txt"]
+        badge = "YT" if it.get("yt") else "FREE"
         bt = int(cv.measure(badge, self.fs(12), True)[0]) + self.px(14)
-        cv.rect(x + w - bt - self.px(6), y + self.px(6), bt, self.px(22), bgc, self.px(6))
-        cv.text(x + w - self.px(6) - bt // 2, y + self.px(9), badge, self.fs(12), fgc, bold=True, anchor="c")
+        cv.rect(x + w - bt - self.px(6), y + self.px(6), bt, self.px(22), PC["cyan"], self.px(6))
+        cv.text(x + w - self.px(6) - bt // 2, y + self.px(9), badge, self.fs(12), PC["cyan_txt"], bold=True, anchor="c")
         if self.is_fav(it):
             cv.icon("heart", x + w - self.px(30), y + self.px(34), self.px(24), PC["heart"])
 
@@ -1528,21 +1461,7 @@ class App:
             log("play %s -> %s" % (it["title"][:40], url[:100]))
             self.mpv.cmd("loadfile", u, "replace")
             self.mpv.set("pause", False)
-        if it.get("yt") and not it.get("url"):
-            def work(): return ytlite.stream_url(it["yt"])
-
-            def yt_done(res):
-                if tok != self.token:
-                    return
-                if isinstance(res, Exception):
-                    log("youtube phat loi: %r" % (res,))
-                    msg = str(res) if isinstance(res, ytlite.YTError) else "Không lấy được video YouTube."
-                    self.toast(T(msg), 4)
-                    self.stop_play()
-                else:
-                    start(res)
-            self.bg(work, yt_done)
-        elif it.get("archive") and not it.get("url"):
+        if it.get("archive") and not it.get("url"):
             def work(): return archive_url(it["archive"])
             self.bg(work, lambda res: start(None if isinstance(res, Exception) else res))
         else:

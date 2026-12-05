@@ -1,4 +1,4 @@
-Giai tri - xem kenh TV va phim (One All v1.4.9)
+Giai tri - xem kenh TV va phim (One All v1.5.0)
 Tim phim: go ten (hoac tu khoa: hoat hinh, kinh di, hai, tinh cam...). Lich su tim kiem luu 20 cau gan nhat: chon de tim lai, hoac xoa.
 Ngon ngu: Cai dat > Ngon ngu (Tieng Viet / English), hoac bam SELECT / chon phim ngon ngu tren ban phim ao.
 Mo: One All > tab Thu gian > Giai tri.  Can WiFi.
@@ -9,8 +9,6 @@ PHIM FREE (o man hinh chinh, gop Phim le + Phim bo): luoi poster 4x2 kieu PHIM F
   D-pad di chuyen (len o hang dau -> thanh tab, Trai/Phai doi tab), A phat, X them/bo Yeu thich, START tim, L1/R1 doi NGUON, L2/R2 sang trang, Y tai lai.
   Nguon mien phi: Internet Archive (nhieu bo suu tap), Prelinger, Blender open movies + danh sach M3U cua ban (co tvg-logo thi hien poster).
   Khi phat: Trai/Phai tua 10s, L2/R2 tua 60s, A dung/phat, L1/R1 muc truoc/sau (phim bo tu sang tap ke).
-
-YOUTUBE (v1.4.8): o man hinh chinh, muc YouTube: "Tim video YouTube" (go bang ban phim ao) hoac "Thinh hanh". A phat, B thoat, Trai/Phai tua 10s, L2/R2 tua 60s, A dung/phat. Video khong tu sang video ke. Can file yt-dlp-glibc trong runtime/giaitri/bin (hoac Apps/YouTube/bin); tim kiem khong can file nay.
 
 TIM KIEM: hang "Tim phim" / "Tim kenh" o dau moi muc. Ban phim ao: A nhap, Y xoa, X dau cach, START tim, B huy.
 

@@ -28,8 +28,8 @@ def _safe(work):
 # ---- 1. cau truc menu
 home = app.home()
 labels = [r.label for r in home.rows]
-check("trang chu: Kenh TV, YouTube, Phim Free (gop Phim le + Phim bo)", labels[:3] == ["Kênh TV", "YouTube", "Phim Free"] and "Phim lẻ" not in labels and "Phim bộ" not in labels)
-home.rows[2].act(); fb = app.stack[-1]
+check("trang chu: Kenh TV, Phim Free (gop Phim le + Phim bo)", labels[:2] == ["Kênh TV", "Phim Free"] and "Phim lẻ" not in labels and "Phim bộ" not in labels)
+home.rows[1].act(); fb = app.stack[-1]
 check("Phim Free mo man hinh poster, tab Moi cap nhat", isinstance(fb, ui.Browser) and fb.tab == "new")
 check("Phim Free co du tab Phim le va Phim bo", {"le", "bo"} <= {t for t, _ in ui.Browser.TABS})
 app.pop()

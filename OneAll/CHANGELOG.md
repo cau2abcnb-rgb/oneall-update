@@ -1,18 +1,17 @@
 # Changelog
 
-## v1.4.9
-Phim Free tìm được YouTube và có màn hình thông tin phim. Số phiên bản **1.4.9** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`.
+## v1.5.0
+Số phiên bản **1.5.0** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`.
 
-- **Tìm phim trong Phim Free**: nếu có phim trên Phim Free thì chỉ hiện các phim đó. Bấm A trên một phim để mở **Thông tin phim** (năm phát hành, tác giả, thời lượng, nội dung lấy từ Internet Archive) với dòng đầu **Phát ngay**. Thay đổi: trước đây bấm A là phát luôn.
-- **Không có trên Phim Free**: app tự tìm trên YouTube với cùng từ khóa, hiện tối đa 20 video có ảnh bìa, huy hiệu đỏ **YOUTUBE** thay cho **FREE**. Bấm A để phát. Video YouTube chưa thêm vào Yêu thích được.
-- Mã mới/sửa: `Relax/GiaiTri/ui.py` (`open_info`, `fill_info`, `br_search`), `archive_info` lấy mô tả phim, `ytlite.py` thêm ảnh bìa YouTube.
-- Test mới: `tests/giaitri_phimfree_yt_test.py` (27 kiểm tra).
+- **Tab YouTube (chính thức)**: tìm video bằng YouTube Data API v3, kết quả hiện dạng poster giống Phim Free (ảnh bìa, tên, kênh, năm, nhãn YT). Tối đa 24 video mỗi lần tìm. Lịch sử tìm YouTube lưu riêng (`data/youtube_history.json`).
+- Chọn một video: mở màn chi tiết (tên, kênh, ngày đăng, link `youtu.be/...`) để mở trên điện thoại. **Không phát video YouTube trên máy**; không dùng yt-dlp, không lấy luồng video.
+- Khóa API đọc từ `/mnt/SDCARD/GiaiTri/youtube_key.txt` (hoặc `data/youtube_key.txt`). Khóa không bao giờ ghi ra log. Thiếu khóa, sai khóa, hết hạn mức đều có thông báo rõ ràng.
+- Mã mới: `Relax/GiaiTri/ytapi.py`. Test: `tests/giaitri_yt_test.py`.
+- **Lưu ý khi cài**: bản chạy trên máy trước đó có module YouTube dùng yt-dlp (`youtube phat loi`, `runtime/giaitri/bin/yt-dlp-glibc`). Bản 1.5.0 thay thế hoàn toàn; xóa `yt-dlp-glibc` khỏi `runtime/giaitri/bin` nếu còn.
 
 ## v1.4.8
 Giải trí có ngôn ngữ giao diện. Số phiên bản **1.4.8** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`.
 
-- **YouTube trong Giải trí** (mục mới ngay dưới Kênh TV): **Tìm video YouTube** (gõ bằng bàn phím ảo trên tay cầm) và **Thịnh hành**. Bấm A để phát ở 720p (hoặc thấp hơn nếu video không có 720p), dùng cùng trình phát mpv và các phím tua/tạm dừng của Giải trí. Video YouTube không tự chuyển sang video kế tiếp. Mã mới: `Relax/GiaiTri/ytlite.py` (tìm kiếm qua innertube, không cần yt-dlp; lấy luồng phát cần yt-dlp). Test: `tests/giaitri_youtube_test.py`.
-  - **yt-dlp-glibc (~40 MB) KHÔNG nằm trong gói OTA.** Để phát được video, đặt file này vào `One All/runtime/giaitri/bin/yt-dlp-glibc` (hoặc giữ app YouTube đang cài tại `Apps/YouTube/bin/yt-dlp-glibc`). Chưa có file thì tìm kiếm vẫn chạy, chỉ báo thiếu yt-dlp khi bấm phát.
 - **Ngôn ngữ Tiếng Việt / English**: mục **Cài đặt → Ngôn ngữ** (A để đổi). Trên bàn phím ảo có thêm phím cuối ghi tên ngôn ngữ sẽ chuyển sang (chọn bằng D-pad rồi A, hoặc bấm SELECT) để đổi ngay khi đang gõ tìm kiếm. Lựa chọn lưu trong `data/state.json`, mặc định Tiếng Việt.
 - Dịch toàn bộ giao diện Giải trí: menu, tiêu đề, gợi ý phím, thông báo, Phim Free, màn phát, màn Thêm kênh và phim. Tên phim và tên kênh lấy từ nguồn nên giữ nguyên.
 - Mã mới: `Relax/GiaiTri/lang.py` (chuỗi gốc tiếng Việt, bảng dịch tiếng Anh, hàm `T()`). File này phải có trong gói phát hành.
