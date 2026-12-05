@@ -1,5 +1,27 @@
 # Changelog
 
+## v1.5.2
+Số phiên bản **1.5.2** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`.
+
+- **Xem YouTube ngay trên máy**: tab YouTube của Phim Free (Giải trí), tìm xong bấm **A** là phát bằng mpv. L1/R1 sang video trước/sau trong danh sách kết quả; Trái/Phải tua 10s, L2/R2 tua 60s, A tạm dừng, B thoát (như phim thường).
+- **Tìm không cần khóa API**: mã mới `Relax/GiaiTri/ytplay.py` (Innertube `/search`). Có `youtube_key.txt` thì vẫn dùng API chính thức trước; hết hạn mức hoặc khóa sai thì tự chuyển sang tìm không khóa.
+- **Lấy link phát**: `ytplay.resolve()` gọi Innertube `/player` lần lượt client ANDROID_VR, ANDROID, IOS; chọn định dạng trộn hình + tiếng có sẵn URL (ưu tiên itag 18, 360p; nếu không có thì độ phân giải cao nhất ≤ 720p). Không dùng yt-dlp / ffmpeg / QuickJS của app YouTube riêng, nên gói OTA vẫn nhỏ.
+- `relay.py` nhận thêm tham số `ua` để gửi đúng User-Agent của client đã lấy link (chống chèn xuống dòng, giới hạn 200 ký tự).
+- Báo lỗi đúng lý do: giới hạn độ tuổi, riêng tư, cần đăng nhập, bị chặn khu vực, đã xóa, chưa phát trực tiếp, mất mạng. Lỗi thì dừng phát, không nhảy sang video khác.
+- Log chỉ ghi mã video và client/chất lượng, **không ghi URL luồng hay token**.
+- Bỏ màn hình chi tiết "mở link trên điện thoại" của v1.5.0/1.5.1.
+- Test: `tests/giaitri_ytplay_test.py` (39 test), `tests/giaitri_yt_test.py` cập nhật (đã bỏ kiểm tra "không phát").
+- **Lưu ý**: lấy link qua Innertube phụ thuộc YouTube; nếu YouTube đổi giao thức có thể hỏng và cần cập nhật `CLIENTS` trong `ytplay.py`. Đây là phần chưa thử trên mạng thật (xem ghi chú phát hành).
+
+## v1.5.1
+Số phiên bản **1.5.1** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`.
+
+- **YouTube kết nối được trên máy thiếu chứng chỉ gốc**: HTTPS có xác minh chứng chỉ, dùng `assets/cacert.pem` đi kèm (cùng cách `ota.sh` xử lý). Không tắt xác minh vì khóa API đi trong URL.
+- Lỗi mạng được báo đúng là lỗi kết nối (trước đây có thể bị hiểu là mất WiFi); log ghi loại lỗi kỹ thuật, không ghi khóa.
+- Đọc khóa từ file có BOM (Notepad cũ), UTF-16, xuống dòng CRLF. File sai định dạng báo riêng, không nhầm là thiếu file.
+- Thông báo màn hình rút ngắn: "Thiếu youtube_key.txt trong thư mục GiaiTri". Tab YouTube có dòng hướng dẫn phím riêng.
+- Test: `tests/giaitri_yt_test.py` (39 test).
+
 ## v1.5.0
 Số phiên bản **1.5.0** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`.
 

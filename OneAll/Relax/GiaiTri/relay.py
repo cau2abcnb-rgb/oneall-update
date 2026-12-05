@@ -64,8 +64,14 @@ def rewrite_m3u8(text, base, port):
     return "\n".join(out) + "\n"
 
 
-def open_upstream(url, rng=None):
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "*/*", "Accept-Encoding": "identity"})
+def clean_ua(ua):
+    """User-Agent tuy chon tu ui.py (YouTube can UA cua client Android da lay link). Bo xuong dong, gioi han do dai."""
+    ua = re.sub(r"[\r\n\x00-\x1f]", "", str(ua or "")).strip()[:200]
+    return ua or UA
+
+
+def open_upstream(url, rng=None, ua=None):
+    req = urllib.request.Request(url, headers={"User-Agent": clean_ua(ua), "Accept": "*/*", "Accept-Encoding": "identity"})
     if rng:
         req.add_header("Range", rng)
     return urllib.request.urlopen(req, timeout=TIMEOUT, context=CTX)
@@ -80,11 +86,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def _go(self, head_only):
         q = urllib.parse.urlsplit(self.path)
-        target = urllib.parse.parse_qs(q.query).get("u", [""])[0]
+        qs = urllib.parse.parse_qs(q.query)
+        target = qs.get("u", [""])[0]
+        ua = qs.get("ua", [""])[0]
         if not target.lower().startswith(("http://", "https://")):
             self.send_error(400, "bad url"); return
         try:
-            up = open_upstream(target, self.headers.get("Range"))
+            up = open_upstream(target, self.headers.get("Range"), ua)
         except urllib.error.HTTPError as e:
             log("HTTP %s %s" % (e.code, target[:120]))
             self.send_error(e.code if e.code in (403, 404, 416) else 502, "upstream error"); return

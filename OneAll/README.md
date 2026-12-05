@@ -1,4 +1,4 @@
-# AThu - One All - v1.5.0
+# AThu - One All - v1.5.2
 
 ## Cài nhanh trên TrimUI Brick / Brick Pro (Stock OS)
 
@@ -6,6 +6,19 @@
 2. Khởi động lại/ vào lại menu **Apps** của MainUI, chọn **AThu - One All**.
 3. Nếu không lên hình hoặc nút không nhận: mở `ONE_ALL/oneall.log` (nó ghi lỗi SDL, font và tên tay cầm). Muốn chỉnh nút, đổi `joymap.conf.example` thành `joymap.conf` và sửa số nút.
 
+
+## Mới ở v1.5.2 (Giải trí: xem YouTube ngay trên máy)
+
+- Giải trí → Phim Free → tab **YouTube**: gõ tìm rồi bấm **A** trên poster là **phát luôn** bằng mpv. L1/R1 chuyển video trước/sau trong kết quả, Trái/Phải tua 10s, A tạm dừng, B thoát.
+- **Không cần khóa API** để tìm: có `youtube_key.txt` thì dùng API chính thức trước, hết hạn mức / khóa sai thì tự chuyển sang tìm không khóa.
+- Lấy link phát bằng Python thuần (Innertube, client Android), ưu tiên 360p có cả hình lẫn tiếng. Không cần yt-dlp 35 MB nên gói OTA vẫn dưới 40 MB.
+- Video giới hạn tuổi, riêng tư, bị chặn khu vực, đã xóa: báo đúng lý do, không treo.
+
+## Mới ở v1.5.1 (sửa YouTube: kết nối HTTPS có xác minh, đọc khóa Windows)
+
+- Tìm YouTube dùng HTTPS có kiểm tra chứng chỉ, nạp `assets/cacert.pem` đi kèm. Trước đó máy thiếu chứng chỉ gốc nên báo nhầm là mất mạng.
+- Đọc được file khóa `youtube_key.txt` có BOM, UTF-16 và xuống dòng kiểu Windows.
+- Thông báo lỗi rút gọn để không bị cắt trên màn hình; log ghi chi tiết lỗi kỹ thuật (không có khóa).
 
 ## Mới ở v1.5.0 (Giải trí: YouTube dạng poster, tìm bằng API chính thức)
 
@@ -40,7 +53,7 @@
 - Tìm kiếm khi tikwm.com chặn (403): thử **nguồn dự phòng**, báo lý do bằng tiếng Việt, rồi dùng video đã lưu; nút **Tải lại bằng cách khác** (Menu Y).
 - **Tiết kiệm pin** tự bật khi pin ≤ 30%, **gợi ý tìm kiếm** từ video đã thích, lưu 40/100/200 video để xem lại, tự nhờ One All bật WiFi khi mở.
 - Kèm pygame (giao diện nhanh hơn); không có thì dùng Pillow. Chi tiết: `CHANGELOG.md`.
-- Phát hành: đẩy tag `v1.5.0` lên GitHub, workflow tự build + tạo Release (xem `.github/workflows/build.yml`).
+- Phát hành: đẩy tag `v1.5.2` lên GitHub, workflow tự build + tạo Release (xem `.github/workflows/build.yml`).
 
 ## Yêu thích và ngôn ngữ (v1.4.0)
 

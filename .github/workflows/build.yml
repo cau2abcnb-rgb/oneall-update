@@ -79,6 +79,8 @@ jobs:
           python3 tests/image_test.py
           python3 tests/giaitri_test.py
           GIAITRI_BACKEND=pil python3 tests/giaitri_poster_test.py
+          GIAITRI_BACKEND=pil python3 tests/giaitri_yt_test.py
+          GIAITRI_BACKEND=pil python3 tests/giaitri_ytplay_test.py
 
       - name: Build ARM64 bằng Zig
         working-directory: ${{ env.APP }}

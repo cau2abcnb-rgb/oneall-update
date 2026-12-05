@@ -18,6 +18,7 @@ import lang                     # noqa: E402
 from lang import T, L           # noqa: E402
 import archsearch               # noqa: E402
 import ytapi                    # noqa: E402
+import ytplay                   # noqa: E402
 
 TITLE = "Giải trí"
 PORT = int(os.environ.get("GIAITRI_PORT", "8809"))
@@ -1046,7 +1047,7 @@ class App:
             self.search_entry("TÌM PHIM", lambda q: self.br_search(br, q))
 
     def br_yt_search(self, br, q):
-        """Tim video YouTube bang YouTube Data API chinh thuc. Chi hien poster; xem bang dien thoai."""
+        """Tim video YouTube (khong can khoa; co youtube_key.txt thi dung API chinh thuc truoc). A tren poster = phat tren may."""
         if br not in self.stack:
             return
         archsearch.hist_add(yt_hist_path(), q)
@@ -1054,23 +1055,25 @@ class App:
         br.srcs = [{"name": "YouTube", "yt": True, "tag": "YouTube"}]
         self.br_reset(br)
         key, kstate = ytapi.read_key_status(extra_paths=(os.path.join(DATA, "youtube_key.txt"),))
-        if not key:
-            br.err = ("File khóa YouTube sai định dạng: cần đúng một dòng là khóa API." if kstate == "invalid"
-                      else "Chưa có khóa YouTube API. Đặt khóa vào /mnt/SDCARD/GiaiTri/youtube_key.txt")
-            self.screen_dirty = True
-            return
+        log("youtube: trang thai khoa=%s (khong bat buoc)" % kstate)   # khong ghi noi dung khoa
         br.loading = True
         req = br.req
 
         def work():
-            return ytapi.search(key, q)
+            if key:
+                try:
+                    return ytapi.search(key, q)
+                except ytapi.YTError as e:
+                    log("youtube API loi: %s [%s] -> tim khong khoa" % (e, e.detail))
+            return ytplay.search(q)
 
         def done(res):
             if req != br.req or br not in self.stack:
                 return
             br.loading = False
-            if isinstance(res, ytapi.YTError):
+            if isinstance(res, (ytapi.YTError, ytplay.PlayError)):
                 br.err = str(res)
+                log("youtube tim loi: %s [%s]" % (res, res.detail))   # chi tiet ky thuat, khong co khoa
             elif isinstance(res, Exception):
                 br.err = "Không tìm được. Kiểm tra WiFi rồi thử lại."
                 log("youtube tim loi: %s" % type(res).__name__)
@@ -1079,16 +1082,6 @@ class App:
                 br.note = L("Tối đa %d video mỗi lần tìm", ytapi.MAX_RESULTS)
             self.screen_dirty = True
         self.bg(work, done)
-
-    def yt_detail(self, it):
-        """Man chi tiet video YouTube: khong phat, chi cho link de mo tren dien thoai."""
-        rows = [Row(it["title"], "", None, kind="text"),
-                Row(L("Kênh: %s", it.get("channel", "")), "", None, kind="text"),
-                Row(L("Ngày đăng: %s", it.get("published", "")), "", None, kind="text"),
-                Row("Mở link này trên điện thoại:", "", None, kind="text"),
-                Row(it["url"], "", None, kind="text"),
-                Row("Video chỉ phát trên YouTube (điện thoại / trình duyệt). Máy này không phát YouTube.", "", None, kind="text")]
-        self.push(Menu("YOUTUBE", rows, hint="B Quay lại"))
 
     def br_search(self, br, q):
         """Tim tren toan bo Internet Archive (co phan trang, tai them khi cuon) + danh sach M3U cua ban."""
@@ -1210,11 +1203,7 @@ class App:
             self.toggle_fav(br)
         elif name == "a":
             if 0 <= br.cur < n:
-                it = br.items[br.cur]
-                if it.get("yt"):
-                    self.yt_detail(it)      # YouTube: chi xem thong tin, mo bang dien thoai
-                else:
-                    self.play_list(br.items, br.cur, "vod")
+                self.play_list(br.items, br.cur, "vod")     # YouTube cung phat: play_current tu lay link luc bam
             return
         else:
             return
@@ -1358,6 +1347,8 @@ class App:
         fh = self.px(40)
         cv.rect(0, H - fh, W, fh, PC["panel"])
         hint = T("A Chọn | B Thoát | X Thích | START Tìm | L1/R1 Nguồn | L2/R2 Trang | Y Tải lại")
+        if br.tab == "yt":
+            hint = T("A Xem | B Thoát | START Tìm | L2/R2 Trang | Y Tải lại")
         cv.text(side, H - fh + self.px(11), cv.fit(hint, self.fs(15), W - side * 2 - self.px(260)), self.fs(15), PC["sub"])
         if br.items:
             pages = max(1, -(-max(br.total, len(br.items)) // P))
@@ -1432,9 +1423,19 @@ class App:
         self.err_streak = 0
         self.play_current()
 
-    def relay_url(self, url):
+    def relay_url(self, url, ua=None):
         ext = ".m3u8" if ".m3u8" in url.lower() else (os.path.splitext(urllib.parse.urlsplit(url).path)[1] or ".mp4")
+        if ua:
+            ext = ".mp4"      # googlevideo: duoi trong URL thuong la /videoplayback, ep .mp4 cho mpv
+            return "http://127.0.0.1:%d/r/x%s?u=%s&ua=%s" % (PORT, ext, urllib.parse.quote(url, safe=""), urllib.parse.quote(ua, safe=""))
         return "http://127.0.0.1:%d/r/x%s?u=%s" % (PORT, ext, urllib.parse.quote(url, safe=""))
+
+    def yt_fail(self, msg):
+        """Loi phat YouTube: bao ly do cu the, dung phat (khong thu video ke tiep)."""
+        if not self.playing:
+            return
+        self.toast(T(msg), 4)
+        self.stop_play()
 
     def play_current(self):
         if not (0 <= self.pidx < len(self.plist)):
@@ -1452,16 +1453,31 @@ class App:
         self.show_hud(6)
         self.toast(T("Đang mở: %s") % it["title"][:40], 4)
 
-        def start(url):
+        def start(url, ua=None):
             if tok != self.token:
                 return
             if not url:
                 self.on_error(T("Không tìm thấy file video")); return
-            u = self.relay_url(url) if url.startswith("http") else url
-            log("play %s -> %s" % (it["title"][:40], url[:100]))
+            u = self.relay_url(url, ua) if url.startswith("http") else url
+            log("play %s -> %s" % (it["title"][:40], "YouTube " + it.get("vid", "") if ua else url[:100]))   # khong ghi URL luong YouTube
             self.mpv.cmd("loadfile", u, "replace")
             self.mpv.set("pause", False)
-        if it.get("archive") and not it.get("url"):
+        if it.get("yt") and it.get("vid"):
+            def work(): return ytplay.resolve(it["vid"])
+
+            def got(res):
+                if tok != self.token:
+                    return
+                if isinstance(res, ytplay.PlayError):
+                    log("youtube phat loi: %s [%s]" % (res, res.detail))
+                    self.yt_fail(str(res)); return
+                if isinstance(res, Exception):
+                    log("youtube phat loi: %s" % type(res).__name__)
+                    self.yt_fail("Không phát được video YouTube. Kiểm tra WiFi."); return
+                log("youtube %s: %s %s" % (it["vid"], res.get("client", ""), res.get("quality", "")))
+                start(res["url"], res["ua"])
+            self.bg(work, got)
+        elif it.get("archive") and not it.get("url"):
             def work(): return archive_url(it["archive"])
             self.bg(work, lambda res: start(None if isinstance(res, Exception) else res))
         else:

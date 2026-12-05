@@ -1,4 +1,4 @@
-Giai tri - xem kenh TV va phim (One All v1.5.0)
+Giai tri - xem kenh TV va phim (One All v1.5.2)
 Tim phim: go ten (hoac tu khoa: hoat hinh, kinh di, hai, tinh cam...). Lich su tim kiem luu 20 cau gan nhat: chon de tim lai, hoac xoa.
 Ngon ngu: Cai dat > Ngon ngu (Tieng Viet / English), hoac bam SELECT / chon phim ngon ngu tren ban phim ao.
 Mo: One All > tab Thu gian > Giai tri.  Can WiFi.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Kiem thu YouTube trong Giai tri: tim bang YouTube Data API (gia lap), hien poster,
-A chi mo man chi tiet (KHONG phat), khoa khong ghi ra log, va ma khong co yt-dlp.
+"""Kiem thu YouTube trong Giai tri (v1.5.2): tim bang YouTube Data API (gia lap), hien poster,
+A tren poster = PHAT tren may (play_list), khoa khong ghi ra log, khong dung yt-dlp.
 Chay: python3 tests/giaitri_yt_test.py"""
 import io, json, os, sys, tempfile, urllib.error, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -62,6 +62,18 @@ def fake_urlopen_quota(req, timeout=None, context=None):
     raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", {}, io.BytesIO(json.dumps({"error": {"errors": [{"reason": "quotaExceeded"}]}}).encode()))
 
 real_urlopen = urllib.request.urlopen
+import ssl as _ssl
+ctx = ytapi.make_ssl_context()
+check("HTTPS cho YouTube CO kiem tra chung chi (khong tat xac minh)", ctx.verify_mode == _ssl.CERT_REQUIRED and ctx.check_hostname is True)
+check("co chung chi goc di kem (assets/cacert.pem) de may thieu CA van ket noi", len(ctx.get_ca_certs()) > 0, len(ctx.get_ca_certs()))
+seen = {}
+def fake_urlopen_ctx(req, timeout=None, context=None):
+    seen["ctx"] = context
+    return fake_urlopen_ok(req, timeout=timeout, context=context)
+urllib.request.urlopen = fake_urlopen_ctx
+ytapi.search(FAKE_KEY, "x")
+check("search dung ngu canh SSL co xac minh", seen.get("ctx") is not None and seen["ctx"].verify_mode == _ssl.CERT_REQUIRED)
+urllib.request.urlopen = fake_urlopen_ok
 urllib.request.urlopen = fake_urlopen_ok
 res = ytapi.search(FAKE_KEY, "  tom   jerry ")
 check("search: goi dung API chinh thuc + khoa + tu khoa da gon", "googleapis.com/youtube/v3/search" in fake_urlopen_ok.url and "key=" + FAKE_KEY in fake_urlopen_ok.url and "q=tom+jerry" in fake_urlopen_ok.url, fake_urlopen_ok.url)
@@ -72,6 +84,15 @@ try:
 except ytapi.YTError as e:
     quota_msg = str(e)
 check("search: het han muc -> YTError co thong bao", quota_msg and "hạn mức" in quota_msg, quota_msg)
+def fake_urlopen_ssl(req, timeout=None, context=None):
+    raise urllib.error.URLError(_ssl.SSLError(1, "[SSL: CERTIFICATE_VERIFY_FAILED] cert failed"))
+urllib.request.urlopen = fake_urlopen_ssl
+try:
+    ytapi.search(FAKE_KEY, "x"); ssl_err = None
+except ytapi.YTError as e:
+    ssl_err = e
+check("loi SSL: thong bao mang + chi tiet ky thuat", ssl_err is not None and "WiFi" in str(ssl_err) and "CERTIFICATE_VERIFY_FAILED" in ssl_err.detail, getattr(ssl_err, "detail", None))
+check("chi tiet loi ky thuat khong chua khoa API", FAKE_KEY not in ssl_err.detail)
 urllib.request.urlopen = real_urlopen
 
 # ---------- 2. giao dien: tab YouTube, poster, A mo chi tiet (khong phat)
@@ -98,8 +119,17 @@ os.environ.pop("X", None)
 real_status = ytapi.read_key_status
 ytapi.read_key_status = lambda extra_paths=(): (None, "missing")
 br = ui.Browser("yt"); app.push(br)
+import ytplay
+_ks = ytplay.search
+ytplay.search = lambda q, timeout=10, post=None: [{"title": "Rong " + q, "yt": True, "archive": None, "vid": "aaaaaaaaaaa", "url": "https://youtu.be/aaaaaaaaaaa", "sub": "K", "channel": "K", "year": "", "published": "", "thumb": "", "tag": "YouTube"}]
 app.br_yt_search(br, "dragon")
-check("khong co khoa: bao ro cach dat khoa (khong crash)", "Chưa có khóa" in br.err, br.err)
+check("khong co khoa: van tim duoc (tim khong khoa, khong bao thieu khoa)", len(br.items) == 1 and not br.err, (br.items, br.err))
+ytplay.search = _ks
+def _boom(q, timeout=10, post=None): raise ytplay.PlayError("Không kết nối được YouTube. Kiểm tra WiFi.", "URLError")
+ytplay.search = _boom
+app.br_yt_search(br, "dragon")
+check("khong co khoa + mat mang: bao loi mang (khong crash)", "WiFi" in br.err, br.err)
+ytplay.search = _ks
 
 # co khoa, tim thanh cong
 ytapi.read_key_status = lambda extra_paths=(): (FAKE_KEY, "ok")
@@ -110,38 +140,38 @@ check("co khoa: ghi lich su YouTube (file rieng)", os.path.exists(ui.yt_hist_pat
 check("co khoa: ghi chu so luong toi da", lang.T(br.note).startswith("Tối đa"), lang.T(br.note))
 check("khong dung nguon Internet Archive cho YouTube", br.srcs and br.srcs[0].get("yt") is True)
 
-# A tren video: chi mo chi tiet, KHONG phat
+# A tren video: PHAT (play_list voi danh sach ket qua, che do vod)
 br.cur = 0
+played.clear()
 app.br_key(br, "a", False)
-top = app.stack[-1]
-check("A tren video YouTube: mo man chi tiet", isinstance(top, ui.Menu) and lang.T(top.title) == "YOUTUBE", getattr(top, "title", None))
-check("A tren video YouTube: KHONG goi trinh phat", played == [], played)
-texts = [r.label for r in top.rows]
-check("man chi tiet co link youtu.be", any("youtu.be/dQw4w9WgXcQ" in str(t) for t in texts), texts)
-check("man chi tiet co ten kenh", any("Kênh A" in lang.T(t) for t in texts))
+check("A tren video YouTube: goi trinh phat", len(played) == 1 and played[0][1] == 0 and played[0][2] == "vod", played)
+check("A tren video YouTube: truyen dung muc (vid)", played and played[0][0][0].get("vid") == "dQw4w9WgXcQ")
 
-# loi han muc hien trong poster
-def quota_search(key, q, timeout=12): raise ytapi.YTError("Hết hạn mức YouTube trong ngày. Thử lại sau.")
+# co khoa nhung API loi (het han muc) -> roi ve tim khong khoa
+def quota_search(key, q, timeout=12): raise ytapi.YTError("Hết hạn mức YouTube trong ngày. Thử lại sau.", "HTTP 403")
 ytapi.search = quota_search
+ytplay.search = lambda q, timeout=10, post=None: [{"title": "Du phong", "yt": True, "archive": None, "vid": "bbbbbbbbbbb", "url": "u", "sub": "", "channel": "", "year": "", "published": "", "thumb": "", "tag": "YouTube"}]
 app.stack = app.stack[:1]; br2 = ui.Browser("yt"); app.push(br2)
 app.br_yt_search(br2, "x")
-check("het han muc: hien thong bao tren man poster", "hạn mức" in br2.err, br2.err)
-
+check("het han muc API: tu dong tim khong khoa, van co ket qua", len(br2.items) == 1 and not br2.err, (br2.items, br2.err))
+ytplay.search = _ks
 # khoa khong duoc ghi ra log
-ytapi.search = lambda key, q, timeout=12: (_ for _ in ()).throw(ytapi.YTError("Khóa YouTube API không hợp lệ. Kiểm tra youtube_key.txt."))
+ytapi.search = lambda key, q, timeout=12: (_ for _ in ()).throw(ytapi.YTError("Khóa YouTube API không hợp lệ. Kiểm tra youtube_key.txt.", "HTTP 400"))
+ytplay.search = _boom
 app.stack = app.stack[:1]; br3 = ui.Browser("yt"); app.push(br3)
 ytapi.read_key_status = lambda extra_paths=(): (FAKE_KEY, "ok")
 app.br_yt_search(br3, "x")
 log_txt = open(ui.LOGF, encoding="utf-8").read() if os.path.exists(ui.LOGF) else ""
 check("khoa API khong bao gio xuat hien trong log", FAKE_KEY not in log_txt)
 ytapi.read_key_status = real_status
+ytplay.search = _ks
 
-# ---------- 3. ma nguon: khong co duong phat YouTube bang yt-dlp / luong video
-banned = ["yt-dlp", "youtube-dl", "ytdl", "googlevideo", "yt_dlp", "-g\"", "loadfile"]
-for f in ("ui.py", "ytapi.py"):
+# ---------- 3. ma nguon: khong dung yt-dlp / youtube-dl / ytdl (chi Innertube thuan Python)
+banned = ["yt-dlp", "youtube-dl", "ytdl", "yt_dlp"]
+for f in ("ui.py", "ytapi.py", "ytplay.py", "relay.py"):
     src = open(os.path.join(GT, f), encoding="utf-8").read().lower()
-    hits = [b for b in banned if b in src and not (f == "ui.py" and b == "loadfile")]
-    check("%s: khong co yt-dlp / luong video YouTube" % f, not hits, hits)
+    hits = [b for b in banned if b in src]
+    check("%s: khong dung yt-dlp" % f, not hits, hits)
 
 print("\n--- giaitri_yt_test: %d dat, %d loi" % (ok, bad))
 sys.exit(1 if bad else 0)

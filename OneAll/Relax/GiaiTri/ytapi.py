@@ -9,6 +9,7 @@ import html
 import json
 import os
 import re
+import ssl
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -22,7 +23,26 @@ KEY_PATHS = ("/mnt/SDCARD/GiaiTri/youtube_key.txt",)   # them duong dan data/ cu
 
 
 class YTError(Exception):
-    """Loi co thong bao tieng Viet, hien truc tiep cho nguoi dung."""
+    """Loi co thong bao tieng Viet, hien truc tiep cho nguoi dung.
+    detail: loai loi ky thuat de ghi log (KHONG chua khoa API)."""
+
+    def __init__(self, msg, detail=""):
+        super().__init__(msg)
+        self.detail = detail
+
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CA_CANDIDATES = (os.path.join(HERE, "..", "..", "assets", "cacert.pem"),   # OneAll/assets (tren may)
+                 os.path.join(HERE, "..", "assets", "cacert.pem"))
+
+
+def make_ssl_context():
+    """HTTPS CO kiem tra chung chi (khoa API di qua day, khong duoc tat kiem tra).
+    May TrimUI thieu chung chi goc nen dung assets/cacert.pem di kem, nhu ota.sh."""
+    for ca in CA_CANDIDATES:
+        if os.path.isfile(ca):
+            return ssl.create_default_context(cafile=ca)
+    return ssl.create_default_context()
 
 
 def _decode_key_file(raw):
@@ -34,6 +54,11 @@ def _decode_key_file(raw):
     text = text.replace("\ufeff", "").strip()
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     return lines[0] if lines else ""
+
+
+def key_paths(extra_paths=()):
+    """Cac duong dan se duoc kiem tra (de ghi log khi chan doan)."""
+    return list(extra_paths) + list(KEY_PATHS)
 
 
 def read_key_status(extra_paths=()):
@@ -123,17 +148,23 @@ def search(key, q, timeout=TIMEOUT):
     req = urllib.request.Request(url, headers={"Accept": "application/json",
                                                "User-Agent": "OneAll-GiaiTri/1.5"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        ctx = make_ssl_context()
+    except Exception as e:
+        raise YTError("Không mở được kết nối bảo mật (thiếu chứng chỉ).", "ssl-context: %s" % type(e).__name__)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
             body = r.read(2 * 1024 * 1024).decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
         body = e.read(65536).decode("utf-8", "replace") if e.fp else ""
-        raise YTError(error_message(e.code, body))
-    except Exception:
-        raise YTError("Không kết nối được YouTube. Kiểm tra WiFi.")
+        raise YTError(error_message(e.code, body), "HTTP %s" % e.code)
+    except Exception as e:
+        reason = getattr(e, "reason", e)
+        raise YTError("Không kết nối được YouTube. Kiểm tra WiFi.",
+                      "%s: %s" % (type(e).__name__, str(reason)[:160]))
     try:
         data = json.loads(body)
     except Exception:
-        raise YTError("YouTube trả dữ liệu không đọc được.")
+        raise YTError("YouTube trả dữ liệu không đọc được.", "json")
     items = parse_search(data)
     if not items:
         raise YTError("Không thấy video nào.")
