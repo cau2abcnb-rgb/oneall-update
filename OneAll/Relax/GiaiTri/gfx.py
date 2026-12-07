@@ -329,6 +329,12 @@ class PygameCanvas(Canvas):
     def image(self, img, x, y):
         self.s.blit(img, (int(x), int(y)))
 
+    def tint(self, img, color):
+        """Nhan mau (giu nguyen do trong suot) - dung cho hieu ung tach mau kieu TikTok."""
+        c = img.copy()
+        c.fill((int(color[0]), int(color[1]), int(color[2]), 255), None, self.pg.BLEND_RGBA_MULT)
+        return c
+
     def shade(self, x, y, w, h, alpha, color=(0, 0, 0)):
         if w < 1 or h < 1:
             return
@@ -447,10 +453,21 @@ class PilCanvas(Canvas):
         from PIL import Image, ImageOps
         im = Image.open(io.BytesIO(data))
         im.load()
-        return ImageOps.fit(im.convert("RGB"), (w, h), Image.LANCZOS).convert("RGBA")
+        # giu kenh alpha (icon PNG co nen trong suot); poster JPEG thi alpha = 255 nen khong doi
+        return ImageOps.fit(im.convert("RGBA"), (w, h), Image.LANCZOS)
+
+    def tint(self, img, color):
+        from PIL import ImageChops
+        layer = self.Image.new("RGBA", img.size, (int(color[0]), int(color[1]), int(color[2]), 255))
+        out = ImageChops.multiply(img, layer)
+        out.putalpha(img.getchannel("A"))
+        return out
 
     def image(self, img, x, y):
-        self.im.paste(img, (int(x), int(y)))
+        x, y = int(x), int(y)
+        if x < 0 or y < 0 or x + img.width > self.w or y + img.height > self.h:
+            return
+        self.im.alpha_composite(img, dest=(x, y))
 
     def shade(self, x, y, w, h, alpha, color=(0, 0, 0)):
         if w < 1 or h < 1:

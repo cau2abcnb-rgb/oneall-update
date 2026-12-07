@@ -35,6 +35,10 @@ from screens import Screen, Item, ListScreen, SearchScreen, ComposeScreen, AddrS
 TITLE = "TikTok By Cau2abc - Trimui Brick Pro"
 VERSION = "6.6"
 INTRO_SECS = 5.0
+# Logo mở đầu = icon của Giải trí (thay logo TikTok). Không có thì dùng icon của chính app.
+_GT_ICON = os.path.join(HERE, "..", "GiaiTri", "icon.png")
+LOGO_PATH = _GT_ICON if os.path.exists(_GT_ICON) else os.path.join(HERE, "icon.png")
+INTRO_SUB = "By Cau2abc - Trimui Brick Pro"
 PORT = int(os.environ.get("TIKTOK_PROXY_PORT", "8808"))
 M3U = os.environ.get("TIKTOK_M3U", "/tmp/tiktok.m3u")
 SAVER_FILE = os.environ.get("TIKTOK_SAVER", "/tmp/tiktok_saver")
@@ -212,11 +216,10 @@ class App:
         threading.Thread(target=run, daemon=True).start()
 
     def toast(self, txt, secs=2.2):
-        self.toast_txt, self.toast_until = txt, time.time() + secs
-        if self.cv_ok:
-            self.render_toast()
-        else:
-            self.mpv.cmd("show-text", txt, int(secs * 1000))
+        # Thong bao dung OSD cua mpv (khong ve chu nho len overlay: tranh loi o trang/xam tren mot so may)
+        self.toast_txt, self.toast_until = None, 0
+        self.ov_off(OV_TOAST)
+        self.mpv.cmd("show-text", txt, int(secs * 1000))
 
     # ------------------------------------------------ overlays
     def ov(self, oid, x, y, cv):
@@ -1241,6 +1244,9 @@ class App:
         self.ov(OV_PROG, int(vx), self.H - h if True else 0, cv)
 
     def render_toast(self):
+        # Toast da chuyen sang OSD cua mpv (xem toast()); ham nay chi go overlay cu neu con sot
+        self.ov_off(OV_TOAST)
+        return
         if not self.cv_ok:
             return
         txt = self.toast_txt
@@ -1297,6 +1303,8 @@ class App:
         self.ov(OV_INTRO_BG, 0, 0, cv)
 
     def intro_frame(self, t):
+        # Logo TikTok gốc: nốt nhạc tách màu + chữ "TikTok" tách màu + thanh sóng + thanh tiến trình.
+        # Phụ đề nằm ở OSD của mpv (không vẽ chữ nhỏ trên overlay).
         W, H, th, px, fs = self.W, self.H, self.th, self.px, self.fs
         ch = px(460)
         cv = self.new_cv(W, ch)
@@ -1308,7 +1316,6 @@ class App:
         def col(c, a=255):
             return (int(c[0] * f), int(c[1] * f), int(c[2] * f), 255)
         cx = W // 2
-        # note logo with tiktok-style colour split
         jit = max(0.0, 1.0 - t / 1.4)
         off = px(3) + int(px(14) * jit)
         isz = px(120)
@@ -1318,7 +1325,6 @@ class App:
         cv.icon("note", cx - isz // 2 - off + sx, iy - off, isz, col(th.acc2))
         cv.icon("note", cx - isz // 2 + off + sx, iy + off, isz, col(th.acc))
         cv.icon("note", cx - isz // 2 + sx, iy, isz, col((255, 255, 255)))
-        # title
         ty = iy + isz + px(10)
         size = fs(96)
         w1 = cv.measure("TikTok", size, True)[0]
@@ -1326,15 +1332,10 @@ class App:
         cv.text(tx - off + sx, ty - off, "TikTok", size, col(th.acc2), bold=True)
         cv.text(tx + off + sx, ty + off, "TikTok", size, col(th.acc), bold=True)
         cv.text(tx + sx, ty, "TikTok", size, col((255, 255, 255)), bold=True)
-        # subtitle typewriter
-        sub = "By Cau2abc - Trimui Brick Pro"
-        n = int(max(0.0, min(1.0, (t - 1.0) / 1.8)) * len(sub))
-        sy = ty + size + px(26)
-        full = cv.measure(sub, fs(30), True)[0]
-        cv.text(cx - full // 2, sy, sub[:n], fs(30), col((255, 255, 255)), bold=True)
-        if n < len(sub) and int(t * 4) % 2 == 0:
-            cv.rect(cx - full // 2 + cv.measure(sub[:n], fs(30), True)[0] + px(3), sy + px(2), px(3), fs(30), col(th.acc))
-        # equaliser bars
+        # phu de (ve tren canvas, khong dam, de tranh loi o trang/xam)
+        sub_y = ty + size + px(18)
+        cv.text(cx, sub_y, INTRO_SUB, fs(34), col((255, 255, 255)), anchor="c")
+        # thanh sóng
         bars = 28
         bw = px(10); gap = px(8)
         bx0 = cx - (bars * (bw + gap)) // 2
@@ -1342,13 +1343,11 @@ class App:
         for i in range(bars):
             hh = px(8) + int((math.sin(t * 6 + i * 0.7) * 0.5 + 0.5) * px(46) * (0.4 + 0.6 * min(1.0, t / 1.5)))
             cv.rect(bx0 + i * (bw + gap), by - hh, bw, hh, col(th.acc if i % 2 == 0 else th.acc2), radius=px(3))
-        # progress bar + status
+        # thanh tiến trình
         pw = px(420)
         py = ch - px(40)
         cv.rect(cx - pw // 2, py, pw, px(8), (int(60 * f), int(60 * f), int(72 * f), 255), radius=px(4))
         cv.rect(cx - pw // 2, py, int(pw * min(1.0, t / INTRO_SECS)), px(8), col(th.acc), radius=px(4))
-        dots = "." * (int(t * 3) % 4)
-        cv.text(cx, py + px(14), "Đang khởi động" + dots, fs(16), col((170, 170, 185)), anchor="c")
         self.ov(OV_INTRO, 0, (H - ch) // 2, cv)
 
     # ------------------------------------------------ boot
@@ -1366,20 +1365,32 @@ class App:
         log("start: screen %dx%d backend=%s" % (self.W, self.H, gfx.BACKEND_NAME))
         # first feed starts loading right away, in the background, while the intro plays
         feed = self.feed_topics()
+        # Co video luu gan day (con tuoi): hien ngay, tai feed moi o nen roi bo sung
+        cached = api.cached_fresh(self.cfg.get("region", "vietnam")) if feed.kind == "trend" else []
+        cached = [v for v in cached if v.get("id")]
+        if cached:
+            feed.items = cached
+            feed.ids = {v["id"] for v in cached}
         self.boot_feed = feed
+        if cached:
+            self.intro_ready = True          # co video ngay: khong cho mang
+            self.feed = feed
+            self.write_m3u()
         self.mode = "intro"
         self.intro_t0 = time.time()
         feed.loading = True
+        t_boot = time.time()
 
         def done(new):
             feed.loading = False
+            log("boot: lô video đầu sau %.2fs (%d video, %s)" % (time.time() - t_boot, len(new or []), "có" if new else "trống"))
             if new:
                 feed.items += new; self.intro_ready = True
                 self.feed = feed
                 self.write_m3u()           # proxy starts caching video #1.. during the intro
             else:
                 self.intro_fail = True
-        self.bg(lambda: fetch_more(feed, self.cfg, self.lib), done)
+        self.bg(lambda: (api.wait_net(45), fetch_more(feed, self.cfg, self.lib))[1], done)
         if self.cv_ok and self.cfg["intro"]:
             self.intro_bg()
         elif not self.cv_ok:

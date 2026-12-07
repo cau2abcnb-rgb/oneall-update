@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.6.2
+Số phiên bản **1.6.2** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`.
+
+- **TikTok Lite – logo mở đầu**: giữ logo TikTok gốc; phụ đề "By Cau2abc - Trimui Brick Pro" vẽ trên canvas (không đậm, cỡ 34).
+- **Giải trí – intro**: icon Giải trí tách màu, tiêu đề tách màu, thanh tiến trình, phụ đề; đã bỏ thanh sóng; không còn dòng OSD.
+- **TikTok Lite – không chặn chờ Wi-Fi**: launch.sh bật Wi-Fi ở nền, intro hiện ngay; `api.wait_net()` chờ mạng trước khi tải feed. Video vẫn cần mạng.
+- **Sửa backend PIL** (Giải trí): giữ kênh alpha khi tải và dán ảnh.
+- **TikTok Lite – thông báo (toast)** dùng OSD của mpv thay vì chữ vẽ trên overlay: tránh lỗi ô trắng/xám.
+- **TikTok Lite – hiện ngay video đã lưu**: nếu có cache feed "Dành cho bạn" còn tươi (≤ 2 giờ, vì URL video có hạn), hiện ngay khi mở; feed mới tải ở nền và bổ sung.
+- Test: Giải trí 52, Fix FW 83, i18n đạt. Chưa kiểm chứng trên máy thật cho phần intro, chờ mạng, toast và cache.
+
 ## v1.6.1
 Số phiên bản **1.6.1** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`.
 
@@ -12,6 +23,13 @@ Số phiên bản **1.6.1** ở `VERSION`, `src/common.hpp`, `config.json`, `Rel
 - **Thiết bị không phải glibc** (TinaLinux/OpenWrt, không có `getconf`): đổi cảnh báo glibc thành thông tin.
 - **Giải trí → Phim Free → tìm YouTube**: bỏ giới hạn 24 video. Cuộn xuống là tải trang kế tiếp (YouTube Data API `pageToken` khi có khóa, hoặc Innertube `continuation` khi không có khóa), lọc video trùng, dừng khi YouTube hết kết quả. Lưu ý: YouTube Data API tự giới hạn khoảng 500 kết quả mỗi lượt tìm; mỗi trang tốn hạn mức khóa.
 - Test: `tests/fw_test.sh` 83 test; `giaitri_yt_test` 42, `giaitri_ytplay_test` 51.
+- **TikTok Lite**: ghi thời gian lô video đầu vào log (`boot: lô video đầu sau …s`).
+- **TikTok Lite – logo mở đầu**: giữ logo TikTok gốc (nốt nhạc + chữ TikTok tách màu, thanh sóng, thanh tiến trình); bỏ chữ nhỏ trên overlay (từng hiện thành ô trắng/xám); phụ đề "By Cau2abc - Trimui Brick Pro" vẽ trên canvas (không đậm, cỡ 34).
+- **Giải trí – intro mở đầu giống TikTok**: logo icon Giải trí tách màu (hồng/xanh), tiêu đề "Giải trí" tách màu, thanh tiến trình (đã bỏ thanh equaliser theo yêu cầu), phụ đề "By Cau2abc - Trimui Brick Pro" bằng OSD mpv; chạy 5 giây trước khi vào màn hình chính.
+- **Sửa backend PIL**: icon PNG trong suốt không còn ra nền đen (giữ kênh alpha khi tải ảnh và dán ảnh).
+- **TikTok Lite – không chặn chờ Wi-Fi**: launch.sh bật Wi-Fi ở nền, intro hiện ngay; `api.wait_net()` chờ mạng (đọc `/proc/net/route`) trước khi tải feed. Video vẫn cần có mạng.
+- **Giải trí – intro**: phụ đề vẽ trên canvas, dòng OSD đã bỏ.
+- Nguyên nhân tải chậm theo log: chưa có Wi-Fi lúc mở nên TikTok chờ `wifi.sh` (18s) trước khi hiện giao diện.
 - **Chưa kiểm chứng trên máy thật** cho bản build này; cần build qua GitHub Actions để có binary 1.6.1.
 
 ## v1.6.0

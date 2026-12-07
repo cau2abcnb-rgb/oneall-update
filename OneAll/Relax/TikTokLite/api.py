@@ -233,6 +233,29 @@ def _fetch(path, params, attempt):
     return None
 
 
+def net_up():
+    """Co tuyen mac dinh ra mang chua (doc /proc/net/route)."""
+    try:
+        with open("/proc/net/route") as f:
+            for line in f.readlines()[1:]:
+                p = line.split()
+                if len(p) > 1 and p[1] == "00000000":
+                    return True
+    except Exception:
+        pass
+    return False
+
+
+def wait_net(timeout=45):
+    """Cho mang (WiFi bat o nen) toi da timeout giay. Tra True neu co mang."""
+    end = time.time() + timeout
+    while time.time() < end:
+        if net_up():
+            return True
+        time.sleep(0.5)
+    return net_up()
+
+
 def call(path, params, tries=3):
     """-> data (dict/list) or None.  Throttled; tries POST/GET with two header profiles (and curl) on 403."""
     for attempt in range(tries):
@@ -276,9 +299,27 @@ def _cache_save(region, vids):
         ids = {v["id"] for v in vids}
         merged = vids + [v for v in cur if v.get("id") not in ids]
         old[region] = merged[:CACHE_MAX[0]]
+        old[region + "_ts"] = time.time()          # de biet cache con tuoi khong (URL video co han)
         store.save("feed_cache.json", old)
     except Exception as e:
         _log("cache save failed: %r" % (e,))
+
+
+CACHE_FRESH_SECS = 2 * 3600   # URL video cua TikTok co han: qua 2 gio thi khong dung cache de phat
+
+
+def cached_fresh(region, want=12):
+    """Video da luu gan day (con tuoi) de hien ngay khi mo, truoc khi tai feed moi. [] neu cu/khong co."""
+    try:
+        import store
+        db = store.load("feed_cache.json", {}) or {}
+        if time.time() - float(db.get(region + "_ts") or 0) > CACHE_FRESH_SECS:
+            return []
+        cur = list(db.get(region) or [])
+    except Exception:
+        return []
+    random.shuffle(cur)
+    return cur[:want]
 
 
 def _cache_load(region, seen, want):

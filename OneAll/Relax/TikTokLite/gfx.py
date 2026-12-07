@@ -18,6 +18,29 @@ if os.path.isdir(PYLIB) and PYLIB not in sys.path:
 
 
 # ---------------------------------------------------------------- glyph filter
+_IMG_CACHE = {}
+
+
+def _load_pg_image(pg, path, w, h):
+    k = ("pg", path, int(w), int(h))
+    if k not in _IMG_CACHE:
+        try:
+            _IMG_CACHE[k] = pg.transform.smoothscale(pg.image.load(path), (int(w), int(h)))
+        except Exception:
+            _IMG_CACHE[k] = None
+    return _IMG_CACHE[k]
+
+
+def _load_pil_image(Image, path, w, h):
+    k = ("pil", path, int(w), int(h))
+    if k not in _IMG_CACHE:
+        try:
+            _IMG_CACHE[k] = Image.open(path).convert("RGBA").resize((int(w), int(h)), Image.LANCZOS)
+        except Exception:
+            _IMG_CACHE[k] = None
+    return _IMG_CACHE[k]
+
+
 class Glyphs:
     def __init__(self):
         self.starts, self.ends = [], []
@@ -229,6 +252,14 @@ class PygameCanvas(Canvas):
             self.fonts[k] = f
         return f
 
+    def image(self, path, x, y, w, h, alpha=255):
+        img = _load_pg_image(self.pg, path, w, h)
+        if img is None:
+            return
+        if alpha < 255:
+            img = img.copy(); img.set_alpha(alpha)
+        self.s.blit(img, (int(x), int(y)))
+
     def clear(self, color=(0, 0, 0, 0)):
         self.s.fill(color)
 
@@ -337,6 +368,15 @@ class PilCanvas(Canvas):
             f = ImageFont.truetype(FONT_PATH, k)
             self.fonts[k] = f
         return f
+
+    def image(self, path, x, y, w, h, alpha=255):
+        im = _load_pil_image(self.Image, path, w, h)
+        x, y = int(x), int(y)
+        if im is None or x < 0 or y < 0 or x + w > self.w or y + h > self.h:
+            return
+        if alpha < 255:
+            im = im.copy(); im.putalpha(im.getchannel("A").point(lambda v: v * alpha // 255))
+        self.im.alpha_composite(im, dest=(x, y))
 
     def clear(self, color=(0, 0, 0, 0)):
         self.im.paste(color, (0, 0, self.w, self.h))

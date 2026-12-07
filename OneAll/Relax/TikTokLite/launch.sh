@@ -124,21 +124,13 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-###### 4b. network pre-flight: neu chua co mang thi nho One All bat WiFi (toi da ~30s), khong chan neu that bai ######
+###### 4b. network: neu chua co mang thi bat WiFi o nen (khong chan), ui.py cho mang truoc khi tai ######
 net_up() { awk 'NR>1 && $2=="00000000" {f=1} END{exit f?0:1}' /proc/net/route 2>/dev/null; }
 if ! net_up; then
-    say "chua co duong ra mang -> thu bat WiFi qua One All"
+    # Khong cho: bat WiFi o nen de intro hien ngay. ui.py tu cho mang (api.wait_net) truoc khi tai video.
+    say "chua co duong ra mang -> bat WiFi qua One All (chay nen)"
     for w in "$APPDIR/../../scripts/wifi.sh" "$APPDIR/../OneAll/scripts/wifi.sh" /mnt/SDCARD/Apps/OneAll/scripts/wifi.sh; do
-        if [ -f "$w" ]; then
-            sh "$w" on >>"$LOG" 2>&1 &
-            WP=$!; n=0
-            # doi wifi.sh tu chay xong (no co timeout rieng ~15s); chi ngat neu qua 30s
-            while kill -0 "$WP" 2>/dev/null && [ $n -lt 30 ]; do sleep 1; n=$((n+1)); done
-            kill -0 "$WP" 2>/dev/null && { kill "$WP" 2>/dev/null; say "wifi.sh qua 30s -> ngat"; }
-            m=0; while [ $m -lt 5 ] && ! net_up; do sleep 1; m=$((m+1)); done
-            say "wifi pre-flight: $(net_up && echo co mang || echo van chua co mang) (sau $((n+m))s)"
-            break
-        fi
+        if [ -f "$w" ]; then sh "$w" on >>"$LOG" 2>&1 & break; fi
     done
 fi
 

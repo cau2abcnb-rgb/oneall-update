@@ -5,8 +5,16 @@ mpv phat video, giao dien duoc ve bang Python (gfx.py cua chinh Giai tri) roi da
 Nguon: danh sach kenh cong khai (iptv-org), phim mien phi hop phap (Internet Archive) va danh sach M3U cua ban.
 """
 import os, sys, re, io, json, time, queue, select, hashlib, threading, unicodedata, urllib.request, urllib.parse, ssl, collections
+import math                     # noqa: E402  (intro)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# Logo mo dau cua Giai tri: cung kieu chay nhu intro TikTok (tach mau, thanh equaliser, thanh tien trinh)
+INTRO_SECS = 5.0
+INTRO_SUB = "By Cau2abc - Trimui Brick Pro"
+INTRO_LOGO = os.path.join(HERE, "icon.png")
+INTRO_TITLE = "Giải trí"
+INTRO_ACC = (254, 44, 85)     # hong
+INTRO_ACC2 = (37, 244, 238)   # xanh ngoc
 # v1.4.6: Giai tri tu chua du thu (gfx, pad, mpvipc, font, pygame), KHONG dung chung voi TikTokLite
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
@@ -1916,9 +1924,85 @@ class App:
         for ev in self.mpv.read():
             self.on_mpv(ev)
         self.sources = load_sources()
+        if not self.dry:
+            try:
+                self.run_intro()
+            except Exception as e:
+                log("intro loi: %r" % (e,))
         self.stack = [self.home()]
         self.screen_dirty = True
         return self.loop()
+
+    # ------------------------------------------------ intro (giong TikTok)
+    def run_intro(self):
+        self.intro_bg()
+        self.pad.open()            # mo tay cam truoc, de khong bo lo nut bam trong luc intro
+        t0 = time.time()
+        while True:
+            t = time.time() - t0
+            if t >= INTRO_SECS:
+                break
+            self.intro_frame(t)
+            self.pad.read()        # rut het su kien (intro chi chay, khong xu ly nut)
+            time.sleep(0.09)
+        self.ov_off(41, 40)
+        for ev in self.mpv.read():
+            self.on_mpv(ev)
+
+    def intro_bg(self):
+        W, H = self.W, self.H
+        cv = self.new_cv(W, H)
+        for y in range(0, H, 4):
+            t = y / float(H)
+            cv.rect(0, y, W, 4, (int(6 + 14 * (1 - t)), int(6 + 10 * (1 - t)), int(12 + 26 * (1 - t)), 255))
+        self.ov(40, 0, 0, cv)
+
+    def _intro_icon(self, w, h):
+        cache = getattr(self, "_icon_cache", None)
+        if cache is None:
+            cache = self._icon_cache = {}
+        if (w, h) not in cache:
+            try:
+                with open(INTRO_LOGO, "rb") as f:
+                    cache[(w, h)] = gfx.load_image(f.read(), w, h)
+            except Exception as e:
+                log("intro: khong doc duoc icon: %r" % (e,))
+                cache[(w, h)] = None
+        return cache[(w, h)]
+
+    def intro_frame(self, t):
+        W, H, px = self.W, self.H, self.px
+        ch = px(460)
+        cv = self.new_cv(W, ch)
+        cv.clear((0, 0, 0, 0))
+        f = min(1.0, t / 0.8) * (1.0 if t < INTRO_SECS - 0.5 else max(0.0, (INTRO_SECS - t) / 0.5))
+        cx = W // 2
+        jit = max(0.0, 1.0 - t / 1.4)
+        off = px(3) + int(px(14) * jit)
+        def col(c): return (int(c[0] * f), int(c[1] * f), int(c[2] * f), 255)
+        iw = px(260); ih = iw * 3 // 4
+        iy = px(10)
+        img = self._intro_icon(iw, ih)
+        if img is not None:
+            x0 = cx - iw // 2
+            cv.image(cv.tint(img, col(INTRO_ACC2)), x0 - off, iy - off)
+            cv.image(cv.tint(img, col(INTRO_ACC)), x0 + off, iy + off)
+            cv.image(img if f >= 0.999 else cv.tint(img, col((255, 255, 255))), x0, iy)
+        # chu tieu de, tach mau
+        ty = iy + ih + px(12)
+        size = px(96)
+        w1 = cv.measure(INTRO_TITLE, size, True)[0]
+        tx = cx - w1 // 2
+        cv.text(tx - off, ty - off, INTRO_TITLE, size, col(INTRO_ACC2), bold=True)
+        cv.text(tx + off, ty + off, INTRO_TITLE, size, col(INTRO_ACC), bold=True)
+        cv.text(tx, ty, INTRO_TITLE, size, col((255, 255, 255)), bold=True)
+        # thanh tien trinh (chu nho hien bang OSD cua mpv, khong ve tren overlay)
+        pw = px(420); py = ty + size + px(50)     # thanh tien trinh ngay duoi tieu de (khong con thanh song)
+        cv.rect(cx - pw // 2, py, pw, px(8), (int(60 * f), int(60 * f), int(72 * f), 255), radius=px(4))
+        cv.rect(cx - pw // 2, py, int(pw * min(1.0, t / INTRO_SECS)), px(8), col(INTRO_ACC), radius=px(4))
+        # phu de ve tren canvas (khong dam)
+        cv.text(cx, py + px(26), INTRO_SUB, px(34), col((255, 255, 255)), anchor="c")
+        self.ov(41, 0, (H - ch) // 2, cv)
 
     def loop(self):
         while self.running:
