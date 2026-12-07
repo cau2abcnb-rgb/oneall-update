@@ -1,7 +1,7 @@
 {
-  "label": "One All - Khoi phuc mac dinh",
+  "label": "One All - Khoi phuc + Fix FW",
   "icon": "icon.png",
   "iconsel": "icon.png",
   "launch": "launch.sh",
-  "description": "Khan cap: hien lai tat ca app da bi One All an. Khong can One All chay duoc."
+  "description": "Khan cap: hien lai app bi an va tu Fix One All cho khop firmware (Stock/CrossMix/NextUI/Spruce). Khong can One All chay duoc. Xem restore.log"
 }

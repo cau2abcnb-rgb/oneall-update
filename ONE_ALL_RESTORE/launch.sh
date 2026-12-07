@@ -22,5 +22,14 @@ for d in "$ROOT"/*/; do
 done
 sync
 echo "Da khoi phuc $ok app; bo qua $skip" >> "$LOG"
+# v1.6.0: cùng lúc chạy Fix FW cho One All (nhận diện firmware, sửa quyền/CRLF/config/.pak/đường dẫn thư viện).
+# Dùng khi One All không mở được trên firmware mới. Kết quả ở restore.log và /mnt/SDCARD/oneall_restore.log.
+for oa in "$ROOT/ONE_ALL" "$ROOT/OneAll" "$(dirname "$ROOT")/Tools"/*/OneAll.pak; do
+  [ -f "$oa/scripts/fw.sh" ] || continue
+  echo "== Fix FW: $oa" >> "$LOG"
+  ONEALL_HOME="$oa" sh "$oa/scripts/fw.sh" fix >> "$LOG" 2>&1
+  ONEALL_HOME="$oa" sh "$oa/scripts/fw.sh" check >> "$LOG" 2>&1
+  break
+done
 cp "$LOG" /mnt/SDCARD/oneall_restore.log 2>/dev/null
 exit 0

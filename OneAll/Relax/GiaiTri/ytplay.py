@@ -6,11 +6,15 @@
 
 Cach lam: goi Innertube /youtubei/v1/player bang client Android (lan luot ANDROID_VR, ANDROID, IOS),
 lay dinh dang "tron" (co ca hinh va tieng) co san URL. mpv phat qua relay.py (tuan theo User-Agent cua client).
+Du phong: neu Innertube hong (YouTube doi giao thuc), dung yt-dlp cua app YouTube DA CAI san tren may
+(khong dong goi them vao One All), xem YTDLP_PATHS.
 Video co gioi han tuoi / rieng tu / ban quyen khu vuc se bao loi ro rang, khong crash.
 Khong ghi URL luong hay cookie ra log.
 """
 import json
+import os
 import re
+import subprocess
 import urllib.error
 import urllib.request
 
@@ -35,6 +39,17 @@ CLIENTS = (
 WEB_CLIENT = {"clientName": "WEB", "clientVersion": "2.20260708.00.00", "hl": "vi", "gl": "VN"}
 WEB_UA = ("Mozilla/5.0 (Linux; Android 12; Pixel 6) AppleWebKit/537.36 (KHTML, like Gecko) "
           "Chrome/120.0.0.0 Mobile Safari/537.36")
+
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+YTDLP_PATHS = (
+    os.path.join(HERE, "..", "..", "runtime", "giaitri", "bin", "yt-dlp"),
+    "/mnt/SDCARD/Apps/youtube/yt-dlp",
+    "/mnt/SDCARD/Apps/YouTube/yt-dlp",
+    "/mnt/SDCARD/Apps/RomCloud/RomCloud/bin/yt-dlp",
+)
+YTDLP_TIMEOUT = 45
+FINAL_ERRORS = ("tồn tại", "riêng tư", "độ tuổi")      # loi chac chan: khong thu duong du phong
 
 
 class PlayError(Exception):
@@ -108,8 +123,45 @@ def _fail_message(playability):
     return ""
 
 
-def resolve(video_id, timeout=TIMEOUT, post=None):
-    """Tra ve {"url","ua","quality","title"} hoac nem PlayError. `post` chi de kiem thu."""
+def find_ytdlp(paths=None):
+    for p in (paths or YTDLP_PATHS):
+        p = os.path.abspath(p)
+        if os.path.isfile(p) and os.access(p, os.X_OK):
+            return p
+    return None
+
+
+def ytdlp_url(vid, paths=None, run=None, timeout=YTDLP_TIMEOUT):
+    """Du phong: hoi yt-dlp da cai san. Tra ve {"url","ua","quality","client"} hoac None. Khong ghi URL ra log."""
+    exe = find_ytdlp(paths)
+    if not exe:
+        return None
+    d = os.path.dirname(exe)
+    env = dict(os.environ)
+    env["LD_LIBRARY_PATH"] = ":".join(x for x in (os.path.join(d, "libs"), os.path.join(d, "pyruntime", "lib"), d,
+                                                  "/usr/trimui/lib", "/usr/lib", "/lib", env.get("LD_LIBRARY_PATH", "")) if x)
+    env["PATH"] = d + ":" + env.get("PATH", "")
+    base = [exe, "--socket-timeout", "10", "-4", "-f",
+            "18/best[height<=480][vcodec!=none][acodec!=none]/best[height<=480]",
+            "--get-url", "--no-warnings", "--no-playlist", "--cache-dir", "/tmp/giaitri_ytdlp",
+            "https://www.youtube.com/watch?v=" + vid]
+    qjs = os.path.join(d, "qjs")
+    attempts = ([base[:-1] + ["--js-runtimes", "quickjs:" + qjs, base[-1]]] if os.path.isfile(qjs) else []) + [base]
+    run = run or (lambda cmd: subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env,
+                                             timeout=timeout, universal_newlines=True))
+    for cmd in attempts:
+        try:
+            r = run(cmd)
+        except Exception:
+            continue
+        lines = [ln.strip() for ln in str(getattr(r, "stdout", "") or "").splitlines() if ln.strip().startswith("http")]
+        if getattr(r, "returncode", 1) == 0 and lines:
+            return {"url": lines[0], "ua": WEB_UA, "quality": "yt-dlp", "title": "", "client": "yt-dlp"}
+    return None
+
+
+def resolve(video_id, timeout=TIMEOUT, post=None, ytdlp_paths=None, ytdlp_run=None):
+    """Tra ve {"url","ua","quality","title"} hoac nem PlayError. `post`, `ytdlp_*` chi de kiem thu."""
     vid = str(video_id or "").strip()
     if not VID_RE.match(vid):
         raise PlayError("Mã video không hợp lệ.", "bad-id")
@@ -136,6 +188,12 @@ def resolve(video_id, timeout=TIMEOUT, post=None):
             if "tồn tại" in msg or "riêng tư" in msg or "độ tuổi" in msg:
                 break           # client khac cung khong cuu duoc
         last_detail = "%s khong co dinh dang tron" % cl["clientName"]
+    if last_msg and any(m in last_msg for m in FINAL_ERRORS):
+        raise PlayError(last_msg, last_detail)
+    if not net_err:                  # mang van tot nhung Innertube khong ra link -> thu yt-dlp co san tren may
+        got = ytdlp_url(vid, ytdlp_paths, ytdlp_run)
+        if got:
+            return got
     if last_msg:
         raise PlayError(last_msg, last_detail)
     if net_err:

@@ -1,6 +1,6 @@
 #!/bin/sh
 # One All - công cụ. Dùng: tools.sh <lệnh>. Kết quả in ra stdout (One All hiển thị trong khung báo cáo).
-# Lệnh: fixloading fixdpad undodpad radiag raundo backup restorecfg autostart_on autostart_off probe
+# Lệnh: fixloading fixdpad undodpad radiag raundo backup restorecfg autostart_on autostart_off probe fwdetect fwcheck fwfix fwreport
 APP_DIR="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 SD="${ONEALL_SD:-/mnt/SDCARD}"
 APPS="${ONEALL_APPS_ROOT:-$SD/Apps}"
@@ -181,6 +181,12 @@ EOT
   ;;
 autostart_off)
   rm -f "$SD/System/starts/02_oneall_swap.sh"; sync; echo "Đã xóa System/starts/02_oneall_swap.sh."
+  ;;
+
+fwdetect|fwcheck|fwfix|fwreport)
+  # v1.6.0: nhận diện firmware + tự sửa cho khớp (scripts/fw.sh)
+  case "$1" in fwdetect) c=detect;; fwcheck) c=check;; fwfix) c=fix;; *) c=report;; esac
+  ONEALL_HOME="$APP_DIR" sh "$APP_DIR/scripts/fw.sh" "$c"
   ;;
 
 probe)

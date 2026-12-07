@@ -74,6 +74,7 @@ jobs:
           set -e
           sh tests/ota_test.sh
           sh tests/notify_test.sh
+          sh tests/fw_test.sh
           sh tests/icons_ota_test.sh
           python3 tests/i18n_test.py
           python3 tests/image_test.py

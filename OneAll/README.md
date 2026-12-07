@@ -1,4 +1,4 @@
-# AThu - One All - v1.5.2
+# AThu - One All - v1.6.0
 
 ## Cài nhanh trên TrimUI Brick / Brick Pro (Stock OS)
 
@@ -7,11 +7,24 @@
 3. Nếu không lên hình hoặc nút không nhận: mở `ONE_ALL/oneall.log` (nó ghi lỗi SDL, font và tên tay cầm). Muốn chỉnh nút, đổi `joymap.conf.example` thành `joymap.conf` và sửa số nút.
 
 
+## Mới ở v1.6.0 (Fix FW: nhận diện firmware và tự sửa One All cho khớp)
+
+One All chạy trên nhiều firmware TrimUI Brick: **Stock OS, CrossMix-OS, Stock OS Mix (StockMix), MixOS, NextUI/MinUI, SpruceOS**. Mỗi firmware đặt app, thư viện và cách mở app khác nhau, nên có bản cài xong mở không lên.
+
+- **Công cụ → "Nhận diện firmware đang chạy"**: hiện tên, phiên bản, kiểu app (`config.json` hay `.pak`), thư mục app, bằng chứng đã thấy.
+- **Công cụ → "Kiểm tra One All có khớp firmware này không"**: quyền chạy, ký tự CR (sửa file bằng Windows), `config.json`/`.pak`, libSDL2, glibc, thiết bị nhập/hiển thị. Chỉ đọc.
+- **Công cụ → "Fix FW"** (có hộp xác nhận): `chmod +x`, xóa CR trong script, tạo lại `config.json`, tạo `Tools/<máy>/OneAll.pak` cho NextUI/MinUI, tìm thư viện SDL của firmware và ghi hồ sơ `.fw/env.sh`.
+- **Công cụ → "Báo cáo FW đầy đủ"**: ghi `oneall_fw_report.txt` ở gốc thẻ SD. Firmware không được nhận diện thì gửi file này để thêm.
+- **Tự sửa khi mở lỗi**: One All thoát lỗi trong 6 giây đầu thì `launch.sh` tự Fix FW (lần 1), rồi thử vẽ bằng phần mềm `SDL_RENDER_DRIVER=software` (lần 2). Chạy được thì lưu lại cấu hình; vẫn lỗi thì dừng và ghi báo cáo. Không lặp vô hạn.
+- **Mở không vào được tab Công cụ?** Chạy app **"One All - Khoi phuc + Fix FW"**: thuần shell, không cần One All chạy; kết quả ở `restore.log` và `/mnt/SDCARD/oneall_restore.log`.
+- `launch.sh` không còn cố định `/mnt/SDCARD/Apps`: thẻ SD và thư mục app suy ra từ vị trí One All (`Apps/` Stock, `App/` SpruceOS, `Tools/<máy>/OneAll.pak` NextUI).
+- **Nhận diện firmware**: dấu của NextUI và SpruceOS đã đối chiếu tài liệu công khai; Stock OS Mix chưa có dấu xác minh (chạy theo kiểu Stock). Firmware nào nhận sai thì gửi `oneall_fw_report.txt`.
+
 ## Mới ở v1.5.2 (Giải trí: xem YouTube ngay trên máy)
 
 - Giải trí → Phim Free → tab **YouTube**: gõ tìm rồi bấm **A** trên poster là **phát luôn** bằng mpv. L1/R1 chuyển video trước/sau trong kết quả, Trái/Phải tua 10s, A tạm dừng, B thoát.
 - **Không cần khóa API** để tìm: có `youtube_key.txt` thì dùng API chính thức trước, hết hạn mức / khóa sai thì tự chuyển sang tìm không khóa.
-- Lấy link phát bằng Python thuần (Innertube, client Android), ưu tiên 360p có cả hình lẫn tiếng. Không cần yt-dlp 35 MB nên gói OTA vẫn dưới 40 MB.
+- Lấy link phát bằng Python thuần (Innertube, client Android), ưu tiên 360p có cả hình lẫn tiếng. Không đóng gói yt-dlp (35 MB) nên OTA vẫn dưới 40 MB; nếu Innertube hỏng thì tự dùng yt-dlp của app YouTube đã cài trên máy.
 - Video giới hạn tuổi, riêng tư, bị chặn khu vực, đã xóa: báo đúng lý do, không treo.
 
 ## Mới ở v1.5.1 (sửa YouTube: kết nối HTTPS có xác minh, đọc khóa Windows)
@@ -53,7 +66,7 @@
 - Tìm kiếm khi tikwm.com chặn (403): thử **nguồn dự phòng**, báo lý do bằng tiếng Việt, rồi dùng video đã lưu; nút **Tải lại bằng cách khác** (Menu Y).
 - **Tiết kiệm pin** tự bật khi pin ≤ 30%, **gợi ý tìm kiếm** từ video đã thích, lưu 40/100/200 video để xem lại, tự nhờ One All bật WiFi khi mở.
 - Kèm pygame (giao diện nhanh hơn); không có thì dùng Pillow. Chi tiết: `CHANGELOG.md`.
-- Phát hành: đẩy tag `v1.5.2` lên GitHub, workflow tự build + tạo Release (xem `.github/workflows/build.yml`).
+- Phát hành: đẩy tag `v1.6.0` lên GitHub, workflow tự build + tạo Release (xem `.github/workflows/build.yml`).
 
 ## Yêu thích và ngôn ngữ (v1.4.0)
 

@@ -10,6 +10,7 @@
 #include <cstring>
 #include <sstream>
 #include <cctype>
+#include <cstdlib>
 namespace fs=std::filesystem;
 namespace oneall {
 namespace {
@@ -46,6 +47,10 @@ bool inside(const fs::path& root,const fs::path& p){auto r=root.native(),v=p.nat
 bool isProtectedApp(const fs::path& d){return d.filename()=="ONE_ALL_RESTORE";}
 std::string lowerAscii(std::string s){for(auto&c:s)c=(char)std::tolower((unsigned char)c);return s;}
 std::string cleanField(std::string s){for(auto&c:s)if(c=='\t'||c=='\n'||c=='\r')c=' ';return s;}
+// NextUI/MinUI: app là Tools/<máy>/X.pak (ONEALL_PAK_ROOT do launch.sh đặt). Rỗng nếu không phải NextUI/MinUI.
+std::string pakRoot(){const char*p=std::getenv("ONEALL_PAK_ROOT");return p&&*p?std::string(p):std::string();}
+// Thư mục app hợp lệ: nằm trong Apps/ (Stock, SpruceOS) hoặc trong Tools/<máy>/ (NextUI/MinUI).
+bool insideAnyRoot(const fs::path& dir){std::error_code ec;if(inside(fs::weakly_canonical(appsRoot(),ec),dir))return true;std::string pr=pakRoot();if(!pr.empty()&&inside(fs::weakly_canonical(pr,ec),dir))return true;return false;}
 bool isAarch64Elf(const fs::path& p){std::ifstream f(p,std::ios::binary);unsigned char b[20]{};f.read((char*)b,sizeof(b));if(f.gcount()<20||b[0]!=0x7f||b[1]!='E'||b[2]!='L'||b[3]!='F')return false;return b[18]==0xb7&&b[19]==0;}
 }
 std::vector<AppEntry> AppManager::scan()const{
@@ -56,10 +61,29 @@ std::vector<AppEntry> AppManager::scan()const{
     fs::path canon=fs::weakly_canonical(dir,ec);if(ec||!inside(root,canon)||canon==self)continue;
     if(fs::file_size(c,ec)>1024*1024){ec.clear();continue;}ec.clear();std::ifstream f(c);std::string json((std::istreambuf_iterator<char>(f)),{});AppEntry a;a.id=dir.filename().string();a.name=readField(json,"label");if(a.name.empty())a.name=readField(json,"name");if(a.name.empty())a.name=readField(json,"title");if(a.name.empty())a.name=a.id;a.path=canon.string();a.configPath=c.string();a.hidden=hidden;a.iconPath=readField(json,"icon");a.iconSelPath=readField(json,"iconsel");std::string lp=readField(json,"launch");if(lp.empty())lp="launch.sh";a.launchPath=lp;a.origName=a.name;{auto mi=meta.find(a.id);if(mi!=meta.end()){a.fav=mi->second.fav;a.prot=mi->second.prot;a.group=mi->second.group;a.order=mi->second.order;if(!mi->second.alias.empty())a.name=mi->second.alias;}}out.push_back(std::move(a));
   }
+  // NextUI/MinUI: app .pak có launch.sh (không có config.json) nằm trong Tools/<máy>/. Bỏ qua chính One All và thư mục ẩn.
+  {std::string pr=pakRoot();std::error_code pe;
+   if(!pr.empty()){fs::path proot=fs::weakly_canonical(pr,pe);
+    if(!pe&&fs::is_directory(proot,pe)){
+      for(const auto& e:fs::directory_iterator(proot,fs::directory_options::skip_permission_denied,pe)){
+        if(pe){pe.clear();continue;}
+        std::error_code de;if(!e.is_directory(de))continue;
+        fs::path dir=e.path();std::string fn=dir.filename().string();
+        if(fn.rfind(".",0)==0||fn.size()<=4||fn.compare(fn.size()-4,4,".pak")!=0)continue;
+        if(fn=="OneAll.pak")continue;
+        std::error_code le;if(!fs::is_regular_file(dir/"launch.sh",le))continue;
+        std::error_code ce;fs::path canon=fs::weakly_canonical(dir,ce);if(ce||canon==self)continue;
+        AppEntry a;a.id=fn;a.name=fn.substr(0,fn.size()-4);a.path=canon.string();a.configPath=std::string();a.launchPath="launch.sh";a.origName=a.name;
+        std::error_code ie;if(fs::is_regular_file(dir/"icon.png",ie))a.iconPath="icon.png";
+        {auto mi=meta.find(a.id);if(mi!=meta.end()){a.fav=mi->second.fav;a.prot=mi->second.prot;a.group=mi->second.group;a.order=mi->second.order;if(!mi->second.alias.empty())a.name=mi->second.alias;}}
+        bool dup=false;for(const auto&x:out)if(x.id==a.id){dup=true;break;}
+        if(!dup)out.push_back(std::move(a));
+      }
+    }}}
   std::sort(out.begin(),out.end(),[](const AppEntry&a,const AppEntry&b){if(a.fav!=b.fav)return a.fav;int oa=a.order>=0?a.order:1000000,ob=b.order>=0?b.order:1000000;if(oa!=ob)return oa<ob;std::string la=lowerAscii(a.name),lb=lowerAscii(b.name);if(la!=lb)return la<lb;return a.id<b.id;});return out;
 }
 bool AppManager::toggleHidden(const AppEntry&a,std::string&msg)const{
-  std::error_code ec;fs::path root=fs::weakly_canonical(appsRoot(),ec),dir=fs::weakly_canonical(a.path,ec);if(ec||!inside(root,dir)||dir==fs::weakly_canonical(appHome(),ec)){msg="Từ chối: đường dẫn ngoài thư mục Apps hoặc là chính One All";return false;}
+  std::error_code ec;fs::path root=fs::weakly_canonical(appsRoot(),ec),dir=fs::weakly_canonical(a.path,ec);if(ec||(!inside(root,dir)&&!insideAnyRoot(dir))||dir==fs::weakly_canonical(appHome(),ec)){msg="Từ chối: đường dẫn ngoài thư mục Apps hoặc là chính One All";return false;}
   fs::path visible=dir/"config.json",hidden=dir/"config.json.oneall_hidden";
   if(a.hidden){if(fs::exists(visible)){msg="Không khôi phục: config.json đã tồn tại, giữ nguyên cả hai file";return false;}fs::rename(hidden,visible,ec);if(ec){msg="Khôi phục thất bại: "+ec.message();return false;}msg="Đã khôi phục "+a.name;return true;}
   if(a.prot){msg="App được bảo vệ (menu X > Bảo vệ) nên không bị ẩn: "+a.name;return false;}
@@ -68,7 +92,7 @@ bool AppManager::toggleHidden(const AppEntry&a,std::string&msg)const{
 std::pair<int,int> AppManager::hideAll(){int changed=0,skipped=0;for(const auto&a:scan()){if(a.hidden)continue;std::string m;if(toggleHidden(a,m))++changed;else ++skipped;}return {changed,skipped};}
 std::pair<int,int> AppManager::restoreAll(){int changed=0,skipped=0;for(const auto&a:scan()){if(!a.hidden)continue;std::string m;if(toggleHidden(a,m))++changed;else ++skipped;}return {changed,skipped};}
 pid_t AppManager::launch(const AppEntry&a,std::string&msg)const{
-  std::error_code ec;fs::path root=fs::weakly_canonical(appsRoot(),ec),dir=fs::weakly_canonical(a.path,ec);if(ec||!inside(root,dir)||dir==fs::weakly_canonical(appHome(),ec)){msg="Đường dẫn ứng dụng không hợp lệ";return -1;}
+  std::error_code ec;fs::path root=fs::weakly_canonical(appsRoot(),ec),dir=fs::weakly_canonical(a.path,ec);if(ec||(!inside(root,dir)&&!insideAnyRoot(dir))||dir==fs::weakly_canonical(appHome(),ec)){msg="Đường dẫn ứng dụng không hợp lệ";return -1;}
   fs::path rel=a.launchPath;if(rel.empty()||rel.is_absolute()) {msg="Đường dẫn launch không hợp lệ";return -1;}for(const auto& part:rel)if(part=="..") {msg="Từ chối đường dẫn launch có ..";return -1;}
   fs::path script=fs::weakly_canonical(dir/rel,ec);if(ec||!inside(dir,script)||!fs::is_regular_file(script)){msg="Không tìm thấy launch script trong thư mục ứng dụng";return -1;}
   pid_t p=fork();if(p<0){msg="Không tạo được tiến trình ứng dụng";return -1;}if(p==0){setsid();if(chdir(dir.c_str())!=0)_exit(126);execl("/bin/sh","sh",script.c_str(),(char*)nullptr);_exit(127);}msg="Đã khởi chạy "+a.name;return p;
@@ -105,7 +129,7 @@ bool AppManager::moveApp(const std::vector<AppEntry>&all,const std::string&id,in
   std::error_code ec;fs::rename(tmp,path,ec);return !ec;
 }
 std::vector<std::string> AppManager::diagnose(const AppEntry&a)const{
-  std::vector<std::string> out;out.push_back("Kiểm tra tĩnh — không chạy thử app và không xác nhận được lỗi runtime.");std::error_code ec;fs::path dir=fs::weakly_canonical(a.path,ec);if(ec||!inside(fs::weakly_canonical(appsRoot(),ec),dir)){out.push_back("LỖI: đường dẫn app ngoài Apps hoặc không truy cập được.");out.push_back("Sửa được tự động: KHÔNG; cần kiểm tra đường dẫn/quyền.");return out;}
+  std::vector<std::string> out;out.push_back("Kiểm tra tĩnh — không chạy thử app và không xác nhận được lỗi runtime.");std::error_code ec;fs::path dir=fs::weakly_canonical(a.path,ec);if(ec||!insideAnyRoot(dir)){out.push_back("LỖI: đường dẫn app ngoài Apps hoặc không truy cập được.");out.push_back("Sửa được tự động: KHÔNG; cần kiểm tra đường dẫn/quyền.");return out;}
   out.push_back("App: "+a.name);out.push_back(std::string("Launcher config: ")+(fs::exists(dir/"config.json")?"config.json":"config.json.oneall_hidden"));fs::path rel=a.launchPath;fs::path launch=fs::weakly_canonical(dir/rel,ec);
   if(ec||rel.empty()||rel.is_absolute()||!inside(dir,launch)){out.push_back("LỖI: launch path rỗng, symlink hoặc nằm ngoài app; đã từ chối đọc.");out.push_back("Sửa tự động: KHÔNG; cần kiểm tra cấu hình thủ công.");return out;}
   if(!fs::exists(launch)){out.push_back("LỖI: thiếu file "+a.launchPath);out.push_back("Sửa được tự động: KHÔNG thể tạo launcher đúng nếu không biết lệnh/core cần chạy.");return out;}
@@ -120,7 +144,7 @@ std::vector<std::string> AppManager::diagnose(const AppEntry&a)const{
 }
 bool AppManager::repairSafe(const AppEntry&a,std::string&msg)const{
   std::error_code ec;fs::path root=fs::weakly_canonical(appsRoot(),ec),dir=fs::weakly_canonical(a.path,ec),launch=fs::weakly_canonical(dir/a.launchPath,ec);
-  if(ec||!inside(root,dir)||!inside(dir,launch)||!fs::is_regular_file(launch)||launch.extension()!=".sh"){msg="Chỉ tự sửa file .sh thường nằm trong thư mục app; trường hợp này không đủ điều kiện.";return false;}auto size=fs::file_size(launch,ec);if(ec||size>2*1024*1024){msg="Launcher không đọc được hoặc lớn hơn 2 MiB; không sửa.";return false;}
+  if(ec||(!inside(root,dir)&&!insideAnyRoot(dir))||!inside(dir,launch)||!fs::is_regular_file(launch)||launch.extension()!=".sh"){msg="Chỉ tự sửa file .sh thường nằm trong thư mục app; trường hợp này không đủ điều kiện.";return false;}auto size=fs::file_size(launch,ec);if(ec||size>2*1024*1024){msg="Launcher không đọc được hoặc lớn hơn 2 MiB; không sửa.";return false;}
   fs::path backup=launch;backup+=".oneall.bak";if(fs::exists(backup)){msg="Đã có backup .oneall.bak; không ghi đè. Hãy kiểm tra backup trước.";return false;}
   fs::copy_file(launch,backup,fs::copy_options::none,ec);if(ec){msg="Không tạo được backup: "+ec.message();return false;}
   std::ifstream f(launch,std::ios::binary);std::string data((std::istreambuf_iterator<char>(f)),{});if(!f.eof()&&f.fail()){msg="Không đọc được launcher; backup đã giữ tại "+backup.string();return false;}

@@ -168,7 +168,7 @@ ytplay.search = _ks
 
 # ---------- 3. ma nguon: khong dung yt-dlp / youtube-dl / ytdl (chi Innertube thuan Python)
 banned = ["yt-dlp", "youtube-dl", "ytdl", "yt_dlp"]
-for f in ("ui.py", "ytapi.py", "ytplay.py", "relay.py"):
+for f in ("ui.py", "ytapi.py", "relay.py"):
     src = open(os.path.join(GT, f), encoding="utf-8").read().lower()
     hits = [b for b in banned if b in src]
     check("%s: khong dung yt-dlp" % f, not hits, hits)

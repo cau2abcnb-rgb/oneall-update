@@ -1,17 +1,35 @@
 # Changelog
 
+## v1.6.0
+Số phiên bản **1.6.0** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`.
+
+- **Fix FW** (mới `scripts/fw.sh`, thuần shell): nhận diện TrimUI Stock, CrossMix-OS, Stock OS Mix, MixOS, NextUI, MinUI, SpruceOS; lệnh `detect | env | check | fix | report | ladder | confirm | giveup`.
+- Tab Công cụ thêm 4 mục: nhận diện firmware, kiểm tra khớp firmware, **Fix FW**, báo cáo FW đầy đủ (`tools.sh fwdetect|fwcheck|fwfix|fwreport`).
+- `launch.sh`: thẻ SD (`ONEALL_SD`) và thư mục app (`ONEALL_APPS_ROOT`) suy ra từ vị trí One All thay vì cố định `/mnt/SDCARD/Apps` (SpruceOS dùng `App/`, NextUI dùng `Tools/<máy>/OneAll.pak`); nạp hồ sơ `.fw/env.sh` (thư viện thêm, cách vẽ đã thử ổn).
+- **Tự sửa khi One All thoát lỗi trong 6 giây đầu**: lần 1 Fix FW, lần 2 `SDL_RENDER_DRIVER=software`; chạy ổn thì lưu cấu hình, vẫn lỗi thì ghi `oneall_fw_report.txt` và dừng (tối đa 2 lần thử, không lặp vô hạn). Lệnh phụ (`--version`...) và thoát rc=0 không kích hoạt.
+- `ONE_ALL_RESTORE` ("Khôi phục + Fix FW") chạy thêm Fix FW + kiểm tra cho One All, không cần One All khởi động được.
+- Test: `tests/fw_test.sh` (61 test, thẻ SD giả cho từng firmware, vòng tự sửa, báo cáo). Đã thêm vào CI.
+- **Tự nhận diện mỗi lần mở**: `launch.sh` gọi `fw.sh auto`. Lần đầu, khi đổi firmware/thẻ SD, hoặc khi thiếu file (config.json, quyền chạy, CRLF) thì tự Fix FW; còn lại chỉ so dấu vân tay, gần như không tốn thời gian. `install.sh` cũng chạy bước này.
+- **Dấu nhận diện đối chiếu tài liệu công khai**: NextUI (`.system/<máy>`, `Tools/<máy>/X.pak`, biến `PLATFORM` và `SDCARD_PATH` mà NextUI xuất cho pak, mạnh nhất); SpruceOS (`App/` số ít đi cùng `.config/` hoặc `Themes/`, cộng thư mục `spruce/` nếu có). Nền máy nhận dạng thêm `tg3040`, `h700`, `my355`.
+- **Stock OS Mix**: chưa tìm thấy dấu xác nhận trên tài liệu công khai. Nhận diện theo tên/ghi chú chỉ dùng để hiển thị, và báo rõ là CHƯA xác minh; cách chạy giống Stock (Apps/, config.json), nên không phụ thuộc vào việc đoán đúng tên.
+- **Sửa lỗi nghiêm trọng**: khi One All nằm ở `Tools/<máy>/OneAll.pak`, Fix FW từng ghi đè `launch.sh` thật bằng một đoạn tự gọi chính nó, khiến app không bao giờ mở được. Nay Fix không ghi đè khi One All đang là chính pak đó.
+- **Tab Ứng dụng quét app `.pak` của NextUI/MinUI**: liệt kê `Tools/<máy>/*.pak` có `launch.sh` (trừ chính One All và thư mục ẩn). Ẩn/khôi phục không áp dụng cho pak (chúng không có config.json).
+- Test: `tests/fw_test.sh` 80 test (thêm lỗi ghi đè pak, tự nhận diện, SpruceOS không có `spruce/`, NextUI qua biến môi trường, Stock Mix).
+- **Chưa kiểm chứng trên máy thật**: cần build lại binary qua GitHub Actions. Nếu một firmware vẫn nhận sai, gửi `oneall_fw_report.txt`.
+
 ## v1.5.2
 Số phiên bản **1.5.2** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`.
 
 - **Xem YouTube ngay trên máy**: tab YouTube của Phim Free (Giải trí), tìm xong bấm **A** là phát bằng mpv. L1/R1 sang video trước/sau trong danh sách kết quả; Trái/Phải tua 10s, L2/R2 tua 60s, A tạm dừng, B thoát (như phim thường).
 - **Tìm không cần khóa API**: mã mới `Relax/GiaiTri/ytplay.py` (Innertube `/search`). Có `youtube_key.txt` thì vẫn dùng API chính thức trước; hết hạn mức hoặc khóa sai thì tự chuyển sang tìm không khóa.
 - **Lấy link phát**: `ytplay.resolve()` gọi Innertube `/player` lần lượt client ANDROID_VR, ANDROID, IOS; chọn định dạng trộn hình + tiếng có sẵn URL (ưu tiên itag 18, 360p; nếu không có thì độ phân giải cao nhất ≤ 720p). Không dùng yt-dlp / ffmpeg / QuickJS của app YouTube riêng, nên gói OTA vẫn nhỏ.
+- **Dự phòng khi YouTube đổi giao thức**: nếu Innertube không ra link, tự dùng `yt-dlp` của app YouTube đã cài sẵn trên máy (tìm ở `/mnt/SDCARD/Apps/youtube/yt-dlp`, `runtime/giaitri/bin/yt-dlp`, RomCloud), kèm `qjs` nếu có. Không đóng gói yt-dlp vào One All. Video đã xóa / riêng tư / giới hạn tuổi / mất mạng thì không thử dự phòng, báo lỗi ngay.
 - `relay.py` nhận thêm tham số `ua` để gửi đúng User-Agent của client đã lấy link (chống chèn xuống dòng, giới hạn 200 ký tự).
 - Báo lỗi đúng lý do: giới hạn độ tuổi, riêng tư, cần đăng nhập, bị chặn khu vực, đã xóa, chưa phát trực tiếp, mất mạng. Lỗi thì dừng phát, không nhảy sang video khác.
 - Log chỉ ghi mã video và client/chất lượng, **không ghi URL luồng hay token**.
 - Bỏ màn hình chi tiết "mở link trên điện thoại" của v1.5.0/1.5.1.
-- Test: `tests/giaitri_ytplay_test.py` (39 test), `tests/giaitri_yt_test.py` cập nhật (đã bỏ kiểm tra "không phát").
-- **Lưu ý**: lấy link qua Innertube phụ thuộc YouTube; nếu YouTube đổi giao thức có thể hỏng và cần cập nhật `CLIENTS` trong `ytplay.py`. Đây là phần chưa thử trên mạng thật (xem ghi chú phát hành).
+- Test: `tests/giaitri_ytplay_test.py` (46 test), `tests/giaitri_yt_test.py` cập nhật (đã bỏ kiểm tra "không phát").
+- **Lưu ý**: phần lấy link chưa được thử trên mạng thật (chỉ test giả lập). Nếu cả Innertube lẫn yt-dlp dự phòng đều hỏng, gửi `giaitri_debug.log`.
 
 ## v1.5.1
 Số phiên bản **1.5.1** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`.

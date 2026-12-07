@@ -71,6 +71,33 @@ except ytplay.PlayError as ex: e = ex
 check("resolve: mat mang -> bao WiFi", e is not None and "WiFi" in str(e), e)
 check("resolve: chi tiet loi khong chua URL luong", e is not None and "googlevideo" not in e.detail)
 
+# 2b. du phong yt-dlp cai san tren may
+def post_dead(url, body, headers, timeout=10):
+    return {"playabilityStatus": {"status": "UNPLAYABLE", "reason": "x"}}
+fake = os.path.join(tempfile.mkdtemp(), "yt-dlp"); open(fake, "w").write("#!/bin/sh\n"); os.chmod(fake, 0o755)
+class R:
+    def __init__(s, rc, out): s.returncode, s.stdout = rc, out
+cmds = []
+def run_ok(cmd): cmds.append(cmd); return R(0, "WARNING x\nhttps://rr2.googlevideo.com/videoplayback?id=9\n")
+r = ytplay.resolve("dQw4w9WgXcQ", post=post_dead, ytdlp_paths=[fake], ytdlp_run=run_ok)
+check("du phong: Innertube hong -> dung yt-dlp co san", r["client"] == "yt-dlp" and r["url"].startswith("https://rr2.googlevideo.com/"), r)
+check("du phong: lenh co -f 18, --get-url, --no-playlist", "--get-url" in cmds[0] and "--no-playlist" in cmds[0] and any(a.startswith("18/") for a in cmds[0]))
+check("du phong: ma video that nam trong URL watch", cmds[0][-1] == "https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+try: ytplay.resolve("dQw4w9WgXcQ", post=post_dead, ytdlp_paths=["/khong/co/yt-dlp"], ytdlp_run=run_ok); e = None
+except ytplay.PlayError as ex: e = ex
+check("du phong: khong co yt-dlp -> van bao loi ro (khong crash)", e is not None, e)
+def run_fail(cmd): return R(1, "")
+try: ytplay.resolve("dQw4w9WgXcQ", post=post_dead, ytdlp_paths=[fake], ytdlp_run=run_fail); e = None
+except ytplay.PlayError as ex: e = ex
+check("du phong: yt-dlp cung loi -> bao loi (khong crash)", e is not None, e)
+cmds.clear()
+try: ytplay.resolve("dQw4w9WgXcQ", post=post_gone, ytdlp_paths=[fake], ytdlp_run=run_ok); e = None
+except ytplay.PlayError as ex: e = ex
+check("du phong: video da xoa -> KHONG thu yt-dlp", e is not None and cmds == [], cmds)
+try: ytplay.resolve("dQw4w9WgXcQ", post=post_net, ytdlp_paths=[fake], ytdlp_run=run_ok); e = None
+except ytplay.PlayError as ex: e = ex
+check("du phong: mat mang -> KHONG thu yt-dlp, bao WiFi", e is not None and "WiFi" in str(e) and cmds == [], (e, cmds))
+
 # 3. tim kiem khong khoa
 def sr(vid, title, owner, length="12:34"):
     return {"videoRenderer": {"videoId": vid, "title": {"runs": [{"text": title}]}, "ownerText": {"runs": [{"text": owner}]},

@@ -20,6 +20,10 @@ const char* kGroups[]={"Game","Công cụ","Fix","Khác"};
 const char* kFilters[]={"Tất cả","★ Yêu thích","Game","Công cụ","Fix","Khác"};
 struct ToolRow{const char*title;const char*help;const char*cmd;int kind;}; // kind: 0 chạy ngay, 1 hỏi xác nhận, 2 xem log
 const ToolRow kTools[]={
+  {"Nhận diện firmware đang chạy (chỉ đọc)","Stock / CrossMix / StockMix / NextUI / SpruceOS: tên, phiên bản, kiểu app","fwdetect",0},
+  {"Kiểm tra One All có khớp firmware này không","Quyền chạy, CRLF, config.json/.pak, thư viện SDL, glibc; chỉ đọc","fwcheck",0},
+  {"Fix FW: sửa One All cho khớp firmware này","Sửa quyền, CRLF, config.json/.pak, đường dẫn thư viện, thư mục app","fwfix",1},
+  {"Báo cáo FW đầy đủ (gửi cho người hỗ trợ)","Ghi oneall_fw_report.txt ở gốc thẻ SD; chỉ đọc","fwreport",0},
   {"Sửa Loading (xóa cache DB 0-byte)","Xóa file *cache*.db rỗng làm MainUI treo 'Loading'","fixloading",1},
   {"Sửa D-pad RetroArch (có sao lưu)","Đặt nút D-pad 11-14; sao lưu từng file trước khi sửa","fixdpad",1},
   {"Hoàn tác sửa D-pad","Trả các file cấu hình về bản sao lưu trước khi sửa","undodpad",1},
