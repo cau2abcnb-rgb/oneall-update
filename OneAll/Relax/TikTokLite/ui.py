@@ -210,7 +210,8 @@ class App:
             try:
                 res = work()
             except Exception as e:
-                log("bg error: %r" % (e,)); res = None
+                import traceback
+                log("bg error: %r\n%s" % (e, traceback.format_exc())); res = None
             if done:
                 self.post(lambda: done(res))
         threading.Thread(target=run, daemon=True).start()
@@ -1326,15 +1327,16 @@ class App:
         cv.icon("note", cx - isz // 2 + off + sx, iy + off, isz, col(th.acc))
         cv.icon("note", cx - isz // 2 + sx, iy, isz, col((255, 255, 255)))
         ty = iy + isz + px(10)
-        size = fs(96)
-        w1 = cv.measure("TikTok", size, True)[0]
-        tx = cx - w1 // 2
-        cv.text(tx - off + sx, ty - off, "TikTok", size, col(th.acc2), bold=True)
-        cv.text(tx + off + sx, ty + off, "TikTok", size, col(th.acc), bold=True)
-        cv.text(tx + sx, ty, "TikTok", size, col((255, 255, 255)), bold=True)
-        # phu de (ve tren canvas, khong dam, de tranh loi o trang/xam)
-        sub_y = ty + size + px(18)
-        cv.text(cx, sub_y, INTRO_SUB, fs(34), col((255, 255, 255)), anchor="c")
+        # Chu duoc render san thanh anh PNG (khong ve chu bang font luc chay: tranh khoi dac tren thiet bi)
+        tw, th_ = px(294), px(81)
+        tx = cx - tw // 2
+        tp = os.path.join(HERE, "assets", "title_tiktok.png")
+        cv.image_tinted(tp, tx - off + sx, ty - off, tw, th_, col(th.acc2))
+        cv.image_tinted(tp, tx + off + sx, ty + off, tw, th_, col(th.acc))
+        cv.image_tinted(tp, tx + sx, ty, tw, th_, col((255, 255, 255)))
+        sub_w, sub_h = px(449), px(37)
+        sub_y = ty + th_ + px(14)
+        cv.image_tinted(os.path.join(HERE, "assets", "subtitle.png"), cx - sub_w // 2, sub_y, sub_w, sub_h, col((255, 255, 255)))
         # thanh sóng
         bars = 28
         bw = px(10); gap = px(8)

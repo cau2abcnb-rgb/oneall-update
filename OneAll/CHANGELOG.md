@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.6.3
+Số phiên bản **1.6.3** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`.
+
+- **Intro TikTok và Giải trí – sửa chữ bị khối đặc**: trên máy thật, chữ vẽ bằng font lúc chạy hiện thành khối trắng/hồng. Nay tiêu đề "TikTok", "Giải trí" và phụ đề "By Cau2abc - Trimui Brick Pro" được render sẵn thành ảnh PNG trong suốt (`assets/`), chỉ vẽ ảnh và nhân màu. Icon, thanh sóng và thanh tiến trình giữ nguyên.
+- Test: Giải trí 52, Fix FW 83, i18n đạt. Đã render khung hình intro offline để kiểm tra bố cục; chưa thử trên máy thật.
+
 ## v1.6.2
 Số phiên bản **1.6.2** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`.
 
@@ -10,6 +16,7 @@ Số phiên bản **1.6.2** ở `VERSION`, `src/common.hpp`, `config.json`, `Rel
 - **TikTok Lite – thông báo (toast)** dùng OSD của mpv thay vì chữ vẽ trên overlay: tránh lỗi ô trắng/xám.
 - **TikTok Lite – hiện ngay video đã lưu**: nếu có cache feed "Dành cho bạn" còn tươi (≤ 2 giờ, vì URL video có hạn), hiện ngay khi mở; feed mới tải ở nền và bổ sung.
 - Test: Giải trí 52, Fix FW 83, i18n đạt. Chưa kiểm chứng trên máy thật cho phần intro, chờ mạng, toast và cache.
+- Chẩn đoán: log lỗi nền của TikTok nay có traceback đầy đủ; Giải trí ghi log bắt đầu/kết thúc intro và traceback nếu intro lỗi.
 
 ## v1.6.1
 Số phiên bản **1.6.1** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`.

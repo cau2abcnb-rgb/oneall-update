@@ -252,6 +252,15 @@ class PygameCanvas(Canvas):
             self.fonts[k] = f
         return f
 
+    def image_tinted(self, path, x, y, w, h, color):
+        """Anh PNG (chu trang) nhan mau: khong ve chu tren overlay nua."""
+        img = _load_pg_image(self.pg, path, w, h)
+        if img is None:
+            return
+        c = img.copy()
+        c.fill((int(color[0]), int(color[1]), int(color[2]), 255), None, self.pg.BLEND_RGBA_MULT)
+        self.s.blit(c, (int(x), int(y)))
+
     def image(self, path, x, y, w, h, alpha=255):
         img = _load_pg_image(self.pg, path, w, h)
         if img is None:
@@ -368,6 +377,17 @@ class PilCanvas(Canvas):
             f = ImageFont.truetype(FONT_PATH, k)
             self.fonts[k] = f
         return f
+
+    def image_tinted(self, path, x, y, w, h, color):
+        from PIL import ImageChops
+        im = _load_pil_image(self.Image, path, w, h)
+        x, y = int(x), int(y)
+        if im is None or x < 0 or y < 0 or x + w > self.w or y + h > self.h:
+            return
+        layer = self.Image.new("RGBA", im.size, (int(color[0]), int(color[1]), int(color[2]), 255))
+        out = ImageChops.multiply(im, layer)
+        out.putalpha(im.getchannel("A"))
+        self.im.alpha_composite(out, dest=(x, y))
 
     def image(self, path, x, y, w, h, alpha=255):
         im = _load_pil_image(self.Image, path, w, h)

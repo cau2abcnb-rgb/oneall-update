@@ -1928,13 +1928,15 @@ class App:
             try:
                 self.run_intro()
             except Exception as e:
-                log("intro loi: %r" % (e,))
+                import traceback
+                log("intro loi: %r\n%s" % (e, traceback.format_exc()))
         self.stack = [self.home()]
         self.screen_dirty = True
         return self.loop()
 
     # ------------------------------------------------ intro (giong TikTok)
     def run_intro(self):
+        log("intro: bat dau (%dx%d)" % (self.W, self.H))
         self.intro_bg()
         self.pad.open()            # mo tay cam truoc, de khong bo lo nut bam trong luc intro
         t0 = time.time()
@@ -1946,6 +1948,7 @@ class App:
             self.pad.read()        # rut het su kien (intro chi chay, khong xu ly nut)
             time.sleep(0.09)
         self.ov_off(41, 40)
+        log("intro: xong sau %.1fs" % (time.time() - t0))
         for ev in self.mpv.read():
             self.on_mpv(ev)
 
@@ -1988,20 +1991,21 @@ class App:
             cv.image(cv.tint(img, col(INTRO_ACC2)), x0 - off, iy - off)
             cv.image(cv.tint(img, col(INTRO_ACC)), x0 + off, iy + off)
             cv.image(img if f >= 0.999 else cv.tint(img, col((255, 255, 255))), x0, iy)
-        # chu tieu de, tach mau
+        # tieu de la anh PNG render san (tach mau bang cach nhan mau)
         ty = iy + ih + px(12)
-        size = px(96)
-        w1 = cv.measure(INTRO_TITLE, size, True)[0]
-        tx = cx - w1 // 2
-        cv.text(tx - off, ty - off, INTRO_TITLE, size, col(INTRO_ACC2), bold=True)
-        cv.text(tx + off, ty + off, INTRO_TITLE, size, col(INTRO_ACC), bold=True)
-        cv.text(tx, ty, INTRO_TITLE, size, col((255, 255, 255)), bold=True)
+        tw, th_ = px(287), px(87)
+        tx = cx - tw // 2
+        tp = os.path.join(HERE, "assets", "title_giaitri.png")
+        cv.image_tinted(tp, tx - off, ty - off, tw, th_, col(INTRO_ACC2))
+        cv.image_tinted(tp, tx + off, ty + off, tw, th_, col(INTRO_ACC))
+        cv.image_tinted(tp, tx, ty, tw, th_, col((255, 255, 255)))
         # thanh tien trinh (chu nho hien bang OSD cua mpv, khong ve tren overlay)
-        pw = px(420); py = ty + size + px(50)     # thanh tien trinh ngay duoi tieu de (khong con thanh song)
+        pw = px(420); py = ty + th_ + px(50)     # thanh tien trinh ngay duoi tieu de (khong con thanh song)
         cv.rect(cx - pw // 2, py, pw, px(8), (int(60 * f), int(60 * f), int(72 * f), 255), radius=px(4))
         cv.rect(cx - pw // 2, py, int(pw * min(1.0, t / INTRO_SECS)), px(8), col(INTRO_ACC), radius=px(4))
-        # phu de ve tren canvas (khong dam)
-        cv.text(cx, py + px(26), INTRO_SUB, px(34), col((255, 255, 255)), anchor="c")
+        # phu de la anh PNG render san
+        sub_w, sub_h = px(449), px(37)
+        cv.image_tinted(os.path.join(HERE, "assets", "subtitle.png"), cx - sub_w // 2, py + px(26), sub_w, sub_h, col((255, 255, 255)))
         self.ov(41, 0, (H - ch) // 2, cv)
 
     def loop(self):

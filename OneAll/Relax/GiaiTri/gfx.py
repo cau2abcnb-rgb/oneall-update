@@ -22,6 +22,9 @@ if os.path.isdir(PYLIB) and PYLIB not in sys.path:
 
 
 # ---------------------------------------------------------------- glyph filter
+_TINT_CACHE = {}
+
+
 class Glyphs:
     def __init__(self):
         self.starts, self.ends = [], []
@@ -156,6 +159,19 @@ def draw_icon(p, name, color):
 
 # ---------------------------------------------------------------- base canvas
 class Canvas:
+    def image_tinted(self, path, x, y, w, h, color):
+        """Anh PNG render san (chu trang) nhan mau. Cache de khong doc file moi khung hinh."""
+        k = (path, int(w), int(h))
+        img = _TINT_CACHE.get(k)
+        if img is None:
+            try:
+                with open(path, "rb") as f:
+                    img = load_image(f.read(), int(w), int(h))
+            except Exception:
+                return
+            _TINT_CACHE[k] = img
+        self.image(self.tint(img, color), x, y)
+
     w = h = 0
 
     def wrap(self, text, size, maxw, maxlines=99, bold=False):
