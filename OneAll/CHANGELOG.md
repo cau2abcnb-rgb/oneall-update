@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.6.1
+Số phiên bản **1.6.1** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`.
+
+- **Sửa lỗi nghiêm trọng**: khi One All nằm ở `Tools/<máy>/OneAll.pak` (NextUI/MinUI), Fix FW từng ghi đè `launch.sh` thật bằng đoạn tự gọi chính nó, khiến app không mở được. Nay không ghi đè khi One All là chính pak đó.
+- **Tự nhận diện mỗi lần mở**: `launch.sh` gọi `fw.sh auto`. Lần đầu, khi đổi firmware/thẻ SD, hoặc khi thiếu file (config.json, quyền chạy, CRLF) thì tự Fix FW; còn lại chỉ so dấu vân tay. `install.sh` cũng chạy bước này.
+- **Dấu nhận diện**: NextUI (`.system/<máy>`, `Tools/<máy>/X.pak`, biến `PLATFORM`/`SDCARD_PATH` do NextUI xuất); SpruceOS (`App/` đi cùng `.config/` hoặc `Themes/`); CrossMix (`/usr/trimui/crossmix-version.txt`, thấy trên máy thật). Nền máy nhận thêm `tg3040`, `h700`, `my355`.
+- **Stock OS Mix**: chưa có dấu xác minh. Nhận diện theo tên chỉ để hiển thị và được ghi rõ là chưa xác minh; cách chạy giống Stock.
+- **Tab Ứng dụng quét app `.pak`** của NextUI/MinUI (`Tools/<máy>/*.pak` có `launch.sh`). Ẩn/khôi phục không áp dụng cho pak.
+- **Báo cáo FW**: in thêm nội dung `crossmix-version.txt`, `version`, `features.json`, và danh sách/nội dung các thư mục giao diện `osd`, `scene`, `fnkeys`, `apps` trong `/usr/trimui` (để tìm nơi định nghĩa menu nhanh).
+- **Thiết bị không phải glibc** (TinaLinux/OpenWrt, không có `getconf`): đổi cảnh báo glibc thành thông tin.
+- **Giải trí → Phim Free → tìm YouTube**: bỏ giới hạn 24 video. Cuộn xuống là tải trang kế tiếp (YouTube Data API `pageToken` khi có khóa, hoặc Innertube `continuation` khi không có khóa), lọc video trùng, dừng khi YouTube hết kết quả. Lưu ý: YouTube Data API tự giới hạn khoảng 500 kết quả mỗi lượt tìm; mỗi trang tốn hạn mức khóa.
+- Test: `tests/fw_test.sh` 83 test; `giaitri_yt_test` 42, `giaitri_ytplay_test` 51.
+- **Chưa kiểm chứng trên máy thật** cho bản build này; cần build qua GitHub Actions để có binary 1.6.1.
+
 ## v1.6.0
 Số phiên bản **1.6.0** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`.
 

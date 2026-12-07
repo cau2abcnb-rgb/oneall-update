@@ -1,5 +1,5 @@
 #!/bin/sh
-# One All - nhận diện firmware và tự sửa cho khớp (v1.6.0). Thuần shell, KHÔNG cần binary oneall chạy được.
+# One All - nhận diện firmware và tự sửa cho khớp (v1.6.1). Thuần shell, KHÔNG cần binary oneall chạy được.
 # Dùng: fw.sh detect | env | check | fix [auto] | auto | report | ladder <N> | confirm | giveup
 #   auto     : tự nhận diện mỗi lần mở; chỉ Fix khi firmware/thẻ/PLATFORM đổi hoặc chưa có hồ sơ (launch.sh gọi)
 #   detect   : in tên firmware, phiên bản, kiểu app (config.json hay .pak), bằng chứng đã thấy
@@ -83,7 +83,10 @@ detect(){
   fi
   # 3) CrossMix-OS / Stock Mix / MixOS: đều là Stock nên CHẠY GIỐNG NHAU (Apps/, config.json, /usr/trimui).
   #    Tên/ghi chú chỉ dùng để HIỂN THỊ; dấu của Stock Mix CHƯA xác minh trên máy thật.
-  if hit="$(scan_names '*crossmix*')" || hit="$(mention crossmix)"; then
+  if [ -f "$USR/crossmix-version.txt" ]; then
+    FW_ID=crossmix; FW_NAME="CrossMix-OS (có $USR/crossmix-version.txt)"; FW_FAMILY=stock
+    FW_VER="$(first_line "$USR/crossmix-version.txt")"; add_ev "thấy $USR/crossmix-version.txt trên máy thật (nội dung: ${FW_VER:-trống})"
+  elif hit="$(scan_names '*crossmix*')" || hit="$(mention crossmix)"; then
     FW_ID=crossmix; FW_NAME="CrossMix-OS"; FW_FAMILY=stock; add_ev "thấy dấu CrossMix: ${hit#$SD/}"
     FW_VER="$(printf '%s' "${hit##*/}" | sed -n 's/.*[vV]\([0-9][0-9.]*\).*/\1/p' | head -n 1)"
   elif hit="$(scan_names '*stockmix*')" || hit="$(scan_names '*stock*mix*')" || hit="$(scan_names '*stock_os_mix*')" || hit="$(mention 'stock os mix')" || hit="$(mention stockmix)"; then
@@ -200,7 +203,8 @@ do_check(){
     [ -z "$miss" ] && okk "mọi thư viện của oneall đều tìm thấy" || bad "thiếu thư viện: $miss"
   fi
   gl="$(getconf GNU_LIBC_VERSION 2>/dev/null | sed 's/glibc //')"
-  [ -n "$gl" ] && okk "glibc $gl (cần >= 2.27)" || wrn "không đọc được phiên bản glibc"
+  if [ -n "$gl" ]; then okk "glibc $gl (cần >= 2.27)"
+  else echo "[THÔNG TIN] không phải glibc (thiết bị không có getconf; Tina/OpenWrt thường dùng libc khác). Chỉ cần mọi thư viện đã tìm thấy."; fi
   # 5 thiết bị
   ls /dev/input/event* >/dev/null 2>&1 && okk "có thiết bị nhập /dev/input/event*" || wrn "không thấy /dev/input/event*"
   { [ -e /dev/fb0 ] || [ -e /dev/dri/card0 ]; } && okk "có thiết bị hiển thị (fb0/dri)" || wrn "không thấy /dev/fb0 hay /dev/dri/card0"
@@ -318,7 +322,10 @@ do_report(){
     echo "== $USR =="; ls -a "$USR" 2>&1 | head -n 40
     echo "== phiên bản/ghi chú firmware =="
     for f in "$SD/.system/version.txt" "$USR/version" "$SD/spruce/spruce" /etc/os-release; do [ -f "$f" ] && { echo "-- $f"; head -n 5 "$f" 2>/dev/null | cut -c1-160; }; done
-    echo "== libSDL2 =="; sdl_dirs; echo
+    echo "== marker trong $USR (nội dung) =="; for f in "$USR/crossmix-version.txt" "$USR/version"; do [ -f "$f" ] && { echo "-- $f"; head -n 8 "$f" 2>/dev/null | cut -c1-200; }; done
+    echo "== menu nhanh/giao diện trong $USR (có thể chứa danh sách ô menu) =="; for d in osd scene fnkeys apps; do [ -d "$USR/$d" ] && { echo "-- ls $USR/$d"; ls -a "$USR/$d" 2>&1 | head -n 60; }; done
+    for f in "$USR/features.json" "$USR/fnkeys"/* "$USR/osd"/*.json "$USR/scene"/*.json; do [ -f "$f" ] && [ "$(wc -c < "$f" 2>/dev/null || echo 99999)" -le 8000 ] && { echo "-- $f"; cat "$f" 2>/dev/null | tr -d '\r' | cut -c1-200; echo; }; done
+    echo "== libSDL2 ==" ; sdl_dirs; echo
     echo "== thiết bị =="; ls /dev/input 2>&1 | head -n 20; ls /dev/fb* /dev/dri 2>&1 | head -n 10
     echo "== tiến trình cha (ai mở One All) =="; tr '\000' ' ' < "/proc/$PPID/cmdline" 2>/dev/null; echo
     echo "== biến môi trường SDL/LD =="; env 2>/dev/null | grep -E '^(SDL_|LD_LIBRARY_PATH|PATH|HOME)=' | cut -c1-200

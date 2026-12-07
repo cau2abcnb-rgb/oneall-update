@@ -120,24 +120,34 @@ real_status = ytapi.read_key_status
 ytapi.read_key_status = lambda extra_paths=(): (None, "missing")
 br = ui.Browser("yt"); app.push(br)
 import ytplay
-_ks = ytplay.search
-ytplay.search = lambda q, timeout=10, post=None: [{"title": "Rong " + q, "yt": True, "archive": None, "vid": "aaaaaaaaaaa", "url": "https://youtu.be/aaaaaaaaaaa", "sub": "K", "channel": "K", "year": "", "published": "", "thumb": "", "tag": "YouTube"}]
+_ks = ytplay.search_page
+ytplay.search_page = lambda q, token=None, timeout=10, post=None: ([{"title": "Rong " + q, "yt": True, "archive": None, "vid": "aaaaaaaaaaa", "url": "https://youtu.be/aaaaaaaaaaa", "sub": "K", "channel": "K", "year": "", "published": "", "thumb": "", "tag": "YouTube"}], None)
 app.br_yt_search(br, "dragon")
 check("khong co khoa: van tim duoc (tim khong khoa, khong bao thieu khoa)", len(br.items) == 1 and not br.err, (br.items, br.err))
-ytplay.search = _ks
-def _boom(q, timeout=10, post=None): raise ytplay.PlayError("Không kết nối được YouTube. Kiểm tra WiFi.", "URLError")
-ytplay.search = _boom
+ytplay.search_page = _ks
+def _boom(q, token=None, timeout=10, post=None): raise ytplay.PlayError("Không kết nối được YouTube. Kiểm tra WiFi.", "URLError")
+ytplay.search_page = _boom
 app.br_yt_search(br, "dragon")
 check("khong co khoa + mat mang: bao loi mang (khong crash)", "WiFi" in br.err, br.err)
-ytplay.search = _ks
+ytplay.search_page = _ks
 
 # co khoa, tim thanh cong
 ytapi.read_key_status = lambda extra_paths=(): (FAKE_KEY, "ok")
-ytapi.search = lambda key, q, timeout=12: ytapi.parse_search(resp)
+ytapi.search_page = lambda key, q, token=None, timeout=12: (ytapi.parse_search(resp), None)
 app.br_yt_search(br, "tom jerry")
 check("co khoa: hien poster video YouTube", len(br.items) == 1 and br.items[0]["yt"] is True, br.items)
 check("co khoa: ghi lich su YouTube (file rieng)", os.path.exists(ui.yt_hist_path()))
-check("co khoa: ghi chu so luong toi da", lang.T(br.note).startswith("Tối đa"), lang.T(br.note))
+check("co khoa: ghi chu tai them khi cuon", lang.T(br.note).startswith("Cuộn"), lang.T(br.note))
+# phan trang YouTube: co token thi tai them, khong trung video, het token thi dung
+_pages = {"p2": ([{"title": "Trang 2", "yt": True, "archive": None, "vid": "ccccccccccc", "url": "u", "sub": "", "channel": "", "year": "", "published": "", "thumb": "", "tag": "YouTube"},
+                  {"title": "Trung", "yt": True, "archive": None, "vid": "dQw4w9WgXcQ", "url": "u", "sub": "", "channel": "", "year": "", "published": "", "thumb": "", "tag": "YouTube"}], None)}
+ytapi.search_page = lambda key, q, token=None, timeout=12: ((ytapi.parse_search(resp), "TOK1") if not token else _pages["p2"])
+app.stack = app.stack[:1]; br4 = ui.Browser("yt"); app.push(br4)
+app.br_yt_search(br4, "phan trang")
+check("phan trang: danh sach ngan thi tu tai trang 2 (khong trung video)", [i["vid"] for i in br4.items] == ["dQw4w9WgXcQ", "ccccccccccc"], [i["vid"] for i in br4.items])
+check("phan trang: het token thi dung (khong tai vo han)", br4.yt.get("token") is None and len(br4.items) >= br4.total, (br4.yt, br4.total))
+app.br_yt_more(br4)
+check("phan trang: goi tiep khi het token khong them gi", len(br4.items) == 2, len(br4.items))
 check("khong dung nguon Internet Archive cho YouTube", br.srcs and br.srcs[0].get("yt") is True)
 
 # A tren video: PHAT (play_list voi danh sach ket qua, che do vod)
@@ -148,23 +158,23 @@ check("A tren video YouTube: goi trinh phat", len(played) == 1 and played[0][1] 
 check("A tren video YouTube: truyen dung muc (vid)", played and played[0][0][0].get("vid") == "dQw4w9WgXcQ")
 
 # co khoa nhung API loi (het han muc) -> roi ve tim khong khoa
-def quota_search(key, q, timeout=12): raise ytapi.YTError("Hết hạn mức YouTube trong ngày. Thử lại sau.", "HTTP 403")
-ytapi.search = quota_search
-ytplay.search = lambda q, timeout=10, post=None: [{"title": "Du phong", "yt": True, "archive": None, "vid": "bbbbbbbbbbb", "url": "u", "sub": "", "channel": "", "year": "", "published": "", "thumb": "", "tag": "YouTube"}]
+def quota_search(key, q, token=None, timeout=12): raise ytapi.YTError("Hết hạn mức YouTube trong ngày. Thử lại sau.", "HTTP 403")
+ytapi.search_page = quota_search
+ytplay.search_page = lambda q, token=None, timeout=10, post=None: ([{"title": "Du phong", "yt": True, "archive": None, "vid": "bbbbbbbbbbb", "url": "u", "sub": "", "channel": "", "year": "", "published": "", "thumb": "", "tag": "YouTube"}], None)
 app.stack = app.stack[:1]; br2 = ui.Browser("yt"); app.push(br2)
 app.br_yt_search(br2, "x")
 check("het han muc API: tu dong tim khong khoa, van co ket qua", len(br2.items) == 1 and not br2.err, (br2.items, br2.err))
-ytplay.search = _ks
+ytplay.search_page = _ks
 # khoa khong duoc ghi ra log
-ytapi.search = lambda key, q, timeout=12: (_ for _ in ()).throw(ytapi.YTError("Khóa YouTube API không hợp lệ. Kiểm tra youtube_key.txt.", "HTTP 400"))
-ytplay.search = _boom
+ytapi.search_page = lambda key, q, token=None, timeout=12: (_ for _ in ()).throw(ytapi.YTError("Khóa YouTube API không hợp lệ. Kiểm tra youtube_key.txt.", "HTTP 400"))
+ytplay.search_page = _boom
 app.stack = app.stack[:1]; br3 = ui.Browser("yt"); app.push(br3)
 ytapi.read_key_status = lambda extra_paths=(): (FAKE_KEY, "ok")
 app.br_yt_search(br3, "x")
 log_txt = open(ui.LOGF, encoding="utf-8").read() if os.path.exists(ui.LOGF) else ""
 check("khoa API khong bao gio xuat hien trong log", FAKE_KEY not in log_txt)
 ytapi.read_key_status = real_status
-ytplay.search = _ks
+ytplay.search_page = _ks
 
 # ---------- 3. ma nguon: khong dung yt-dlp / youtube-dl / ytdl (chi Innertube thuan Python)
 banned = ["yt-dlp", "youtube-dl", "ytdl", "yt_dlp"]

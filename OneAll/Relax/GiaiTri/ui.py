@@ -415,6 +415,7 @@ class Browser:
         self.cur = 0
         self.loading, self.err, self.note = False, "", ""
         self.failed_more = False
+        self.yt = None                 # trạng thái phân trang YouTube: {q, key, via, token}
         self.req, self.load_at = 0, 0
         self.query, self.srcs = "", []
         self.offset = 0                # so muc cua ban (dung dau danh sach tim kiem) khong tinh vao tong Internet Archive
@@ -954,6 +955,7 @@ class App:
 
     def br_reset(self, br):
         br.items, br.total, br.chunk = [], 0, 0
+        br.yt = None
         br.cur, br.err, br.note, br.failed_more = 0, "", "", False
         br.req += 1; br.load_at = 0; br.loading = False
 
@@ -987,6 +989,8 @@ class App:
         """Tai dot tiep theo cua nguon dang chon (dot dau neu chua co gi)."""
         if br.tab == "fav" or not br.srcs:
             return
+        if br.tab == "yt" and br.yt:
+            return self.br_yt_more(br)
         src = br.srcs[br.sidx % len(br.srcs)]
         br.loading = True
         br.req += 1
@@ -1062,10 +1066,12 @@ class App:
         def work():
             if key:
                 try:
-                    return ytapi.search(key, q)
+                    items, nxt = ytapi.search_page(key, q)
+                    return ("api", key, items, nxt)
                 except ytapi.YTError as e:
                     log("youtube API loi: %s [%s] -> tim khong khoa" % (e, e.detail))
-            return ytplay.search(q)
+            items, nxt = ytplay.search_page(q)
+            return ("inn", None, items, nxt)
 
         def done(res):
             if req != br.req or br not in self.stack:
@@ -1078,8 +1084,48 @@ class App:
                 br.err = "Không tìm được. Kiểm tra WiFi rồi thử lại."
                 log("youtube tim loi: %s" % type(res).__name__)
             else:
-                br.items = res; br.total = len(res); br.chunk = 1
-                br.note = L("Tối đa %d video mỗi lần tìm", ytapi.MAX_RESULTS)
+                via, k, items, nxt = res
+                br.yt = {"q": q, "key": k, "via": via, "token": nxt, "pages": 1}
+                br.items = list(items)
+                br.chunk = 1
+                br.total = len(br.items) + (Browser.PER if nxt else 0)
+                br.note = L("Cuộn xuống để tải thêm video")
+                self.br_more(br)
+            self.screen_dirty = True
+        self.bg(work, done)
+
+    def br_yt_more(self, br):
+        """Tai trang YouTube tiep theo (khong gioi han so trang; het ket qua thi dung)."""
+        y = br.yt
+        if not y or not y.get("token") or br.loading:
+            return
+        br.loading = True
+        br.req += 1
+        req = br.req
+
+        def work():
+            if y["via"] == "api":
+                return ytapi.search_page(y["key"], y["q"], y["token"])
+            return ytplay.search_page(y["q"], y["token"])
+
+        def done(res):
+            if req != br.req or br not in self.stack:
+                return
+            br.loading = False
+            if isinstance(res, Exception):
+                br.failed_more = True; br.note = "Mất kết nối, bấm Y để tải tiếp"
+                log("youtube tai trang loi: %s" % type(res).__name__)
+            else:
+                items, nxt = res
+                seen = {it.get("vid") for it in br.items}
+                new = [it for it in items if it.get("vid") not in seen]
+                br.items += new
+                y["pages"] = y.get("pages", 1) + 1
+                # Trang khong con video moi (hoac lap lai) thi dung, de khong quay vong vo han.
+                y["token"] = nxt if (new and y["pages"] < 500) else None
+                br.chunk += 1
+                br.total = len(br.items) + (Browser.PER if y["token"] else 0)
+                self.br_more(br)
             self.screen_dirty = True
         self.bg(work, done)
 

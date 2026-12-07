@@ -232,7 +232,7 @@ def _dur_secs(s):
     return n
 
 
-def parse_search(data, limit=24):
+def parse_search(data, limit=None):
     """JSON Innertube /search -> danh sach muc poster (cung dang voi ytapi.parse_search)."""
     nodes = []
     _walk(data, "videoRenderer", nodes)
@@ -255,15 +255,33 @@ def parse_search(data, limit=24):
             "length": length, "secs": _dur_secs(length),
             "thumb": thumb, "tag": "YouTube",
         })
-        if len(out) >= limit:
+        if limit and len(out) >= limit:
             break
     return out
 
 
+def next_token(data):
+    """Token de lay trang tiep theo cua Innertube (None neu het ket qua)."""
+    nodes = []
+    _walk(data, "continuationCommand", nodes)
+    for n in nodes:
+        if n.get("token"):
+            return n["token"]
+    return None
+
+
 def search(q, timeout=TIMEOUT, post=None):
-    """Tim video khong can khoa API. Nem PlayError (thong bao tieng Viet) neu loi."""
+    """Trang dau ket qua tim (khong can khoa API). Nem PlayError neu loi."""
+    return search_page(q, None, timeout, post)[0]
+
+
+def search_page(q, token=None, timeout=TIMEOUT, post=None):
+    """Mot trang Innertube -> (list muc, token trang sau hoac None). Nem PlayError (thong bao tieng Viet) neu loi."""
     post = post or _post
-    body = {"context": {"client": dict(WEB_CLIENT)}, "query": " ".join(str(q).split()), "params": "EgIQAQ=="}
+    if token:
+        body = {"context": {"client": dict(WEB_CLIENT)}, "continuation": token}
+    else:
+        body = {"context": {"client": dict(WEB_CLIENT)}, "query": " ".join(str(q).split()), "params": "EgIQAQ=="}
     try:
         data = post(SEARCH, body, {"User-Agent": WEB_UA, "X-YouTube-Client-Name": "1",
                                    "X-YouTube-Client-Version": WEB_CLIENT["clientVersion"]}, timeout)
@@ -272,6 +290,6 @@ def search(q, timeout=TIMEOUT, post=None):
     except Exception as e:
         raise PlayError("Không kết nối được YouTube. Kiểm tra WiFi.", type(e).__name__)
     items = parse_search(data)
-    if not items:
+    if not items and not token:
         raise PlayError("Không thấy video nào.", "empty")
-    return items
+    return items, next_token(data)

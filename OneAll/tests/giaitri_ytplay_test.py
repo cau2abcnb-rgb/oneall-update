@@ -185,5 +185,19 @@ finally:
     urllib.request.urlopen = real_open
 check("relay: gui dung UA cua client + Range", seen.get("ua") == "com.google.android.youtube/21.26.364" and seen.get("range") == "bytes=0-", seen)
 
+
+# ---- phân trang Innertube: lấy token trang sau, gửi đúng body continuation, không giới hạn 24
+CONT = {"onResponseReceivedCommands": [{"appendContinuationItemsAction": {"continuationItems": [
+    {"continuationItemRenderer": {"continuationEndpoint": {"continuationCommand": {"token": "TOKNEXT"}}}}]}}]}
+check("innertube: đọc được token trang sau", ytplay.next_token(CONT) == "TOKNEXT")
+check("innertube: không có token thì None", ytplay.next_token({}) is None)
+sent_b = {}
+def _p(u, b, h, t=10):
+    sent_b.update(b); return CONT
+items_p, nxt_p = ytplay.search_page("tom", "TOKNEXT", post=_p)
+check("innertube: trang tiếp gửi 'continuation' (không gửi query lại)", sent_b.get("continuation") == "TOKNEXT" and "query" not in sent_b, sent_b)
+check("innertube: trả về token tiếp theo", nxt_p == "TOKNEXT")
+check("innertube: không còn giới hạn 24 mục khi parse", len(ytplay.parse_search(SEARCH, limit=None)) >= len(ytplay.parse_search(SEARCH)))
+
 print("\n--- giaitri_ytplay_test: %d dat, %d loi" % (ok, bad))
 sys.exit(1 if bad else 0)

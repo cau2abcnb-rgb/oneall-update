@@ -16,7 +16,7 @@ import urllib.request
 
 API = "https://www.googleapis.com/youtube/v3/search"
 KEY_RE = re.compile(r"^[A-Za-z0-9_\-]{20,}$")
-MAX_RESULTS = 24
+MAX_RESULTS = 50          # kích thước trang (API cho tối đa 50); không còn giới hạn tổng
 TIMEOUT = 12
 
 KEY_PATHS = ("/mnt/SDCARD/GiaiTri/youtube_key.txt",)   # them duong dan data/ cua app o ui.py
@@ -82,9 +82,11 @@ def read_key(extra_paths=()):
     return read_key_status(extra_paths)[0]
 
 
-def search_url(key, q):
+def search_url(key, q, page_token=None):
     params = {"part": "snippet", "type": "video", "maxResults": str(MAX_RESULTS),
               "safeSearch": "moderate", "q": " ".join(str(q).split()), "key": key}
+    if page_token:
+        params["pageToken"] = str(page_token)
     return API + "?" + urllib.parse.urlencode(params)
 
 
@@ -143,8 +145,13 @@ def error_message(status, body):
 
 
 def search(key, q, timeout=TIMEOUT):
-    """Tim video theo chu. Tra ve list muc. Nem YTError neu loi (co thong bao tieng Viet)."""
-    url = search_url(key, q)
+    """Trang dau cua ket qua tim. Tra ve list muc. Nem YTError neu loi (co thong bao tieng Viet)."""
+    return search_page(key, q, None, timeout)[0]
+
+
+def search_page(key, q, page_token=None, timeout=TIMEOUT):
+    """Mot trang ket qua -> (list muc, token trang sau hoac None). Nem YTError neu loi."""
+    url = search_url(key, q, page_token)
     req = urllib.request.Request(url, headers={"Accept": "application/json",
                                                "User-Agent": "OneAll-GiaiTri/1.5"})
     try:
@@ -166,6 +173,7 @@ def search(key, q, timeout=TIMEOUT):
     except Exception:
         raise YTError("YouTube trả dữ liệu không đọc được.", "json")
     items = parse_search(data)
-    if not items:
+    nxt = data.get("nextPageToken") or None
+    if not items and not page_token:
         raise YTError("Không thấy video nào.")
-    return items
+    return items, nxt

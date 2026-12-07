@@ -210,6 +210,7 @@ EN = {
     "YOUTUBE": "YOUTUBE",
     "Bấm A hoặc START để tìm video YouTube.": "Press A or START to search YouTube videos.",
     "Tối đa %d video mỗi lần tìm": "Up to %d videos per search",
+    "Cuộn xuống để tải thêm video": "Scroll down to load more videos",
     "A Xem | B Thoát | START Tìm | L2/R2 Trang | Y Tải lại": "A Watch | B Exit | START Search | L2/R2 Page | Y Reload",
     "Không phát được video YouTube. Kiểm tra WiFi.": "Cannot play the YouTube video. Check Wi-Fi.",
     "Mã video không hợp lệ.": "Invalid video ID.",
