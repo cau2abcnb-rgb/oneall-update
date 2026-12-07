@@ -1,5 +1,5 @@
 #!/bin/sh
-# One All - nhận diện firmware và tự sửa cho khớp (v1.6.3). Thuần shell, KHÔNG cần binary oneall chạy được.
+# One All - nhận diện firmware và tự sửa cho khớp (v1.6.4). Thuần shell, KHÔNG cần binary oneall chạy được.
 # Dùng: fw.sh detect | env | check | fix [auto] | auto | report | ladder <N> | confirm | giveup
 #   auto     : tự nhận diện mỗi lần mở; chỉ Fix khi firmware/thẻ/PLATFORM đổi hoặc chưa có hồ sơ (launch.sh gọi)
 #   detect   : in tên firmware, phiên bản, kiểu app (config.json hay .pak), bằng chứng đã thấy

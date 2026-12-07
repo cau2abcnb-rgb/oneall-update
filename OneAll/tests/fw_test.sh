@@ -1,5 +1,5 @@
 #!/bin/sh
-# Kiểm thử Fix FW (v1.6.3): nhận diện firmware, kiểm tra, sửa, và vòng tự sửa trong launch.sh. Thư mục thẻ SD giả, không cần ARM.
+# Kiểm thử Fix FW (v1.6.4): nhận diện firmware, kiểm tra, sửa, và vòng tự sửa trong launch.sh. Thư mục thẻ SD giả, không cần ARM.
 # Dùng (từ thư mục OneAll/):  sh tests/fw_test.sh
 set -u
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
@@ -13,7 +13,7 @@ unset ONEALL_SD ONEALL_HOME ONEALL_APPS_ROOT ONEALL_FWTRY ONEALL_RETRY SDL_RENDE
 world(){
   W="$TMP/$1"; rm -rf "$W"; SD="$W/SD"; mkdir -p "$W/usr/trimui/lib" "$SD"
   APPREL="${2:-Apps}"; A="$SD/$APPREL/ONE_ALL"; mkdir -p "$A/scripts"
-  cp "$ROOT/scripts/fw.sh" "$A/scripts/fw.sh"; cp "$ROOT/launch.sh" "$A/launch.sh"; echo 1.6.3 > "$A/VERSION"
+  cp "$ROOT/scripts/fw.sh" "$A/scripts/fw.sh"; cp "$ROOT/launch.sh" "$A/launch.sh"; echo 1.6.4 > "$A/VERSION"
   printf '{\n "label":"x",\n "launch":"launch.sh"\n}\n' > "$A/config.json"
   printf '#!/bin/sh\necho oneall-ok\nexit 0\n' > "$A/oneall"; chmod +x "$A/oneall" "$A/launch.sh" "$A/scripts/fw.sh"
   export ONEALL_SD="$SD" ONEALL_USR="$W/usr/trimui" ONEALL_HOME="$A"
@@ -45,7 +45,7 @@ world mixos Apps; : > "$SD/MixOS_1.0.zip.txt"; o="$(fw env)"
 check "MixOS: nhận diện qua tên" "$(has "$o" 'FW_ID=mixos')" "$o"
 
 world nextui Tools/tg5040; rm -rf "$SD/Tools/tg5040/ONE_ALL"; A="$SD/Tools/tg5040/OneAll.pak"; mkdir -p "$A/scripts" "$SD/.system/tg5040"
-cp "$ROOT/scripts/fw.sh" "$A/scripts/"; cp "$ROOT/launch.sh" "$A/"; echo 1.6.3 > "$A/VERSION"; printf '#!/bin/sh\nexit 0\n' > "$A/oneall"; chmod +x "$A/oneall" "$A/launch.sh"
+cp "$ROOT/scripts/fw.sh" "$A/scripts/"; cp "$ROOT/launch.sh" "$A/"; echo 1.6.4 > "$A/VERSION"; printf '#!/bin/sh\nexit 0\n' > "$A/oneall"; chmod +x "$A/oneall" "$A/launch.sh"
 echo "NextUI v6.5.0" > "$SD/.system/version.txt"; export ONEALL_HOME="$A"; o="$(fw env)"
 check "NextUI: nhận diện" "$(has "$o" 'FW_ID=nextui')" "$o"
 check "NextUI: phiên bản từ version.txt" "$(has "$o" 'FW_VER=NextUI v6.5.0')" "$o"
@@ -84,7 +84,7 @@ o="$(fw check)"; check "check sau fix: không còn [LỖI] về CRLF/config" "$(
 
 # ---- 3. NextUI: tạo OneAll.pak, thư mục Tools/<máy>
 world nx Tools/tg5040; rm -rf "$SD/Tools/tg5040/ONE_ALL"; mkdir -p "$SD/.system/tg5040" "$SD/Apps/ONE_ALL/scripts"
-A="$SD/Apps/ONE_ALL"; cp "$ROOT/scripts/fw.sh" "$A/scripts/"; cp "$ROOT/launch.sh" "$A/"; echo 1.6.3 > "$A/VERSION"; : > "$A/oneall"; chmod +x "$A/oneall" "$A/launch.sh"
+A="$SD/Apps/ONE_ALL"; cp "$ROOT/scripts/fw.sh" "$A/scripts/"; cp "$ROOT/launch.sh" "$A/"; echo 1.6.4 > "$A/VERSION"; : > "$A/oneall"; chmod +x "$A/oneall" "$A/launch.sh"
 echo "NextUI v6" > "$SD/.system/version.txt"; export ONEALL_HOME="$A"
 o="$(fw check)"; check "NextUI check: báo thiếu OneAll.pak" "$(has "$o" 'chưa có OneAll.pak')" "$o"
 o="$(fw fix)"; check "NextUI fix: tạo Tools/tg5040/OneAll.pak/launch.sh" "$([ -x "$SD/Tools/tg5040/OneAll.pak/launch.sh" ] && echo 1 || echo 0)" "$o"
@@ -157,7 +157,7 @@ for c in fwdetect fwcheck fwfix fwreport; do o="$(sh "$A/scripts/tools.sh" $c 2>
 
 # ---- 11. v1.6.1: One All là chính Tools/<máy>/OneAll.pak: Fix KHÔNG được ghi đè launch.sh thật
 world selfpak Tools/tg5040; rm -rf "$SD/Apps"; A="$SD/Tools/tg5040/OneAll.pak"; mkdir -p "$A/scripts" "$SD/.system/tg5040"
-cp "$ROOT/scripts/fw.sh" "$A/scripts/"; cp "$ROOT/launch.sh" "$A/"; echo 1.6.3 > "$A/VERSION"; printf '#!/bin/sh\n[ "${1:-}" = "--wifi-status" ] && exit 0\necho oneall-ok\nexit 0\n' > "$A/oneall"; chmod +x "$A/oneall" "$A/launch.sh" "$A/scripts/fw.sh"
+cp "$ROOT/scripts/fw.sh" "$A/scripts/"; cp "$ROOT/launch.sh" "$A/"; echo 1.6.4 > "$A/VERSION"; printf '#!/bin/sh\n[ "${1:-}" = "--wifi-status" ] && exit 0\necho oneall-ok\nexit 0\n' > "$A/oneall"; chmod +x "$A/oneall" "$A/launch.sh" "$A/scripts/fw.sh"
 echo "NextUI v6" > "$SD/.system/version.txt"; export ONEALL_HOME="$A"; unset ONEALL_APPS_ROOT
 L0="$(md5sum < "$A/launch.sh")"; fw fix >/dev/null
 check "selfpak: fix không ghi đè launch.sh thật" "$([ "$(md5sum < "$A/launch.sh")" = "$L0" ] && echo 1 || echo 0)"

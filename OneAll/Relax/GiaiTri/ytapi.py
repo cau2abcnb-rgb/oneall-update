@@ -82,9 +82,11 @@ def read_key(extra_paths=()):
     return read_key_status(extra_paths)[0]
 
 
-def search_url(key, q, page_token=None):
+def search_url(key, q, page_token=None, order=None):
     params = {"part": "snippet", "type": "video", "maxResults": str(MAX_RESULTS),
               "safeSearch": "moderate", "q": " ".join(str(q).split()), "key": key}
+    if order:
+        params["order"] = order          # "date" = moi nhat truoc; mac dinh = do lien quan
     if page_token:
         params["pageToken"] = str(page_token)
     return API + "?" + urllib.parse.urlencode(params)
@@ -149,9 +151,9 @@ def search(key, q, timeout=TIMEOUT):
     return search_page(key, q, None, timeout)[0]
 
 
-def search_page(key, q, page_token=None, timeout=TIMEOUT):
+def search_page(key, q, page_token=None, timeout=TIMEOUT, order=None):
     """Mot trang ket qua -> (list muc, token trang sau hoac None). Nem YTError neu loi."""
-    url = search_url(key, q, page_token)
+    url = search_url(key, q, page_token, order)
     req = urllib.request.Request(url, headers={"Accept": "application/json",
                                                "User-Agent": "OneAll-GiaiTri/1.5"})
     try:

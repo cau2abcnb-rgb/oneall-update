@@ -60,7 +60,7 @@ void UI::scanRelax(){
   for(const auto&e:std::filesystem::directory_iterator(root,ec)){
     if(ec)break;std::error_code e2;if(!e.is_directory(e2))continue;std::string id=e.path().filename().string();if(id.empty()||id[0]=='.')continue;
     if(!std::filesystem::is_regular_file(e.path()/"launch.sh",e2))continue;
-    AppEntry a;a.id=id;a.name=id=="TikTokLite"?"TikTok":id=="GiaiTri"?"Giải trí":id;a.origName=a.name;a.path=e.path().string();a.launchPath="launch.sh";
+    AppEntry a;a.id=id;a.name=id=="TikTokLite"?"TikTok":id=="GiaiTri"?"Giải trí":id=="Music"?"Nghe nhạc":id;a.origName=a.name;a.path=e.path().string();a.launchPath="launch.sh";
     a.iconPath=std::filesystem::exists(e.path()/"icon.png",e2)?"icon.png":"";a.iconSelPath=a.iconPath;
     relaxItems_.push_back(std::move(a));
   }
@@ -176,4 +176,54 @@ void UI::renderOverlays(){
     text("A nhập   B xóa lùi (rỗng = hủy)   X Shift   Y Dấu cách   SELECT ký hiệu   START xong",box.x+28,box.y+box.h-34,TH.muted,14);
   }
 }
+}
+
+// ---------------------------------------------------------------- widget Nghe nhạc (Dashboard)
+// Đường dẫn dữ liệu của app Nghe nhạc (Relax/Music/data). Chỉ dùng file text đơn giản, không có JSON.
+static std::string musicDataDir(){return appHome()+"/Relax/Music/data";}
+
+// Cắt chuỗi UTF-8 không vỡ ký tự (không cắt giữa byte tiếp theo của một ký tự).
+static std::string clipUtf8(const std::string&s,std::size_t maxBytes){
+  if(s.size()<=maxBytes)return s;
+  std::size_t n=maxBytes;
+  while(n>0&&(static_cast<unsigned char>(s[n])&0xC0)==0x80)--n;
+  return s.substr(0,n)+"...";
+}
+
+void UI::readNowPlaying(){
+  Uint32 t=SDL_GetTicks();if(nowRead_&&t-nowRead_<1000)return;nowRead_=t;
+  nowAvail_=false;
+  std::ifstream f(musicDataDir()+"/now.txt");if(!f)return;
+  std::string title,artist,state;
+  std::getline(f,title);std::getline(f,artist);std::getline(f,state);
+  if(title.empty()||state=="none"||state.empty())return;
+  nowTitle_=title;nowArtist_=artist;nowState_=state;nowAvail_=true;
+}
+
+void UI::sendMusicCmd(const std::string& cmd){
+  std::error_code ec;std::filesystem::create_directories(musicDataDir(),ec);
+  std::string tmp=musicDataDir()+"/control.tmp";
+  {std::ofstream o(tmp);if(!o)return;o<<cmd<<"\n";}
+  std::filesystem::rename(tmp,musicDataDir()+"/control.txt",ec);   // ghi xong mới đổi tên: app không đọc file dở
+}
+
+bool UI::openMusic(AppManager& manager){
+  for(const auto& a:relaxItems_){
+    if(a.id=="Music"){std::string msg;launchPid_=manager.launchBuiltin(a,msg);setToast(msg);return true;}
+  }
+  setToast("Chưa có app Nghe nhạc trong thư mục Relax");
+  return false;
+}
+
+void UI::drawMusicStrip(){
+  readNowPlaying();
+  SDL_Rect r{48,622,916,52};
+  panel(r,14,TH.card);
+  if(nowAvail_){
+    text((nowState_=="pause"?"Tạm dừng: ":"Đang phát: ")+clipUtf8(nowTitle_,70),r.x+18,r.y+8,TH.text,18);
+    if(!nowArtist_.empty())text(clipUtf8(nowArtist_,60),r.x+18,r.y+30,TH.muted,14);
+  }else{
+    text("Nghe nhạc: chưa phát bài nào",r.x+18,r.y+16,TH.text2,18);
+  }
+  text("X Phát/Dừng    A Mở Nghe nhạc",r.x+r.w-320,r.y+16,TH.muted,16);
 }

@@ -84,6 +84,9 @@ class UI {
   pid_t toolPid_{-1}; std::string toolTitle_, pendingTool_, pendingToolTitle_, pendingToolHelp_;
   bool autostartOn_{false}, startsDirOk_{false};
   std::vector<AppEntry> relaxItems_; Uint32 relaxScan_{0}; bool relaxScanned_{false}; void scanRelax();
+  // Widget Nghe nhạc trên Dashboard: đọc Relax/Music/data/now.txt (app Nghe nhạc ghi), ghi control.txt (app đọc)
+  std::string nowTitle_, nowArtist_, nowState_; bool nowAvail_{false}; Uint32 nowRead_{0};
+  void readNowPlaying(); void sendMusicCmd(const std::string& cmd); void drawMusicStrip(); bool openMusic(AppManager& manager);
   void rebuildView(); std::vector<std::string> menuItems(const std::vector<AppEntry>& apps) const;
   void menuAction(int idx, AppManager& manager, const std::vector<AppEntry>& apps);
   void startTool(const std::string& cmd, const std::string& title); void pollTool();

@@ -1,10 +1,32 @@
 # Changelog
 
+## v1.6.4
+Số phiên bản **1.6.4** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`.
+
+- **Nghe nhạc (mục Thư giãn)** – app mới `Relax/Music/`, chạy bằng mpv, dùng chung runtime và module của GiaiTri:
+  - Màn hình: menu, Thư viện trong thẻ, Tìm bài hát (bàn phím tay cầm), Nhạc Việt mới nhất theo thể loại, Yêu thích, Playlist (tạo, thêm bài), Đang phát, Cài đặt.
+  - Phát: hàng đợi, lặp lại tắt/tất cả/một bài, ngẫu nhiên, bài trước/sau, tạm dừng, tự sang bài khi hết, giữ nút để lặp.
+  - Cài đặt (lưu `data/settings.json`): lặp lại, ngẫu nhiên, hẹn giờ tắt, âm lượng, tốc độ 0.5–2x, EQ preset, bật/tắt từng nguồn online.
+  - Nguồn: thẻ SD (`Music/`), YouTube (có khóa API thì sắp xếp theo ngày), Internet Archive (lấy file mp3 qua metadata).
+  - Thư giãn hiển thị tên "Nghe nhạc" (`src/ui_extra.cpp`).
+- **Widget trên Dashboard**: dải dưới các thẻ hiện bài đang phát/tạm dừng; X phát/dừng, A mở Nghe nhạc. Hai bên trao đổi qua file text đơn giản: `Relax/Music/data/now.txt` (app Nghe nhạc ghi) và `control.txt` (Dashboard ghi, app đọc rồi xóa). Khi thoát app, trạng thái được xóa.
+- **Sửa khi rà soát** (đều có test):
+  - Giữ nút để di chuyển không lặp (`pad.repeats()` trả về `rep`, trước đây bị bỏ qua).
+  - Bài Internet Archive không phát được vì không có URL: nay lấy URL mp3 qua metadata khi phát.
+  - Tham số `order=date` của YouTube bị truyền nhầm vào `timeout`.
+  - `ui.py` của Nghe nhạc bị nạp nhầm thành `ui.py` của GiaiTri do thứ tự `sys.path`.
+  - Muc EQ "tự chỉnh" hiển thị nhưng không chỉnh được: đã bỏ khỏi vòng chọn.
+  - Mpv không kết nối được bị bỏ qua: nay thoát với mã 3.
+  - Ghi trạng thái ra SD chỉ khi có thay đổi; vẽ lại màn hình tối đa 5 lần/giây.
+- **Kiểm thử**: `music_core_test` 39, `music_player_test` 37, `music_ui_test` 40 (mpv giả, render ra ảnh; có cả đường tìm online và lệnh widget). Đã vào CI. Mã C++ mới chỉ kiểm tra cú pháp với khai báo giả, phép build thật chạy trong GitHub Actions.
+- **Chưa thử trên máy thật.** Cần kiểm chứng: vẽ chữ trên overlay, phát YouTube qua relay, Internet Archive, EQ trên đầu ra thật, và widget trên Dashboard.
+
 ## v1.6.3
 Số phiên bản **1.6.3** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`.
 
 - **Intro TikTok và Giải trí – sửa chữ bị khối đặc**: trên máy thật, chữ vẽ bằng font lúc chạy hiện thành khối trắng/hồng. Nay tiêu đề "TikTok", "Giải trí" và phụ đề "By Cau2abc - Trimui Brick Pro" được render sẵn thành ảnh PNG trong suốt (`assets/`), chỉ vẽ ảnh và nhân màu. Icon, thanh sóng và thanh tiến trình giữ nguyên.
 - Test: Giải trí 52, Fix FW 83, i18n đạt. Đã render khung hình intro offline để kiểm tra bố cục; chưa thử trên máy thật.
+- **Đang phát triển – Nghe nhạc (Thư giãn)**: mới có lõi logic `Relax/Music/music_core.py` (quét nhạc trong thẻ, tìm không dấu, yêu thích/playlist, cài đặt có kiểm tra, hẹn giờ tắt, EQ cho mpv, truy vấn nhạc Việt mới nhất theo thể loại), kiểm thử `tests/music_core_test.py` 39/39. Chưa có giao diện, chưa phát nhạc, chưa có widget Dashboard.
 
 ## v1.6.2
 Số phiên bản **1.6.2** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`.
