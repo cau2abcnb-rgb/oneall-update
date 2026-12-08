@@ -1,0 +1,8 @@
+# Bố cục widget Dashboard (One All). Đổi tên file này thành dashboard.layout để dùng.
+# Mỗi dòng một widget. Tọa độ theo màn hình 1024x768. Không có file -> dải Nghe nhạc mặc định.
+#   music <x> <y> <w> <h>               dải Nghe nhạc
+#   app <thư_mục_app> <x> <y> <w> <h>   icon + tên + trạng thái (ẩn/hiện) của một app
+music 48 610 916 64
+# app RetroHub 48 540 440 60
+# app TikTokLite 48 540 440 60        (TikTok ghi trang thai vao widget.txt)
+# app GiaiTri 500 540 440 60           (Giải trí ghi trạng thái vào widget.txt)
