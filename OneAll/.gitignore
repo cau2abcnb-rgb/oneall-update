@@ -1,0 +1,29 @@
+# Sản phẩm build và file tạm
+*.o
+*.d
+# Khóa ký OTA: KHÔNG BAO GIỜ commit (chỉ update_pubkey.hex mới được commit)
+*.key
+oneall_signing.key
+# Cấu hình và dữ liệu riêng của máy
+swap.cfg
+joymap.conf
+ota.conf
+wifi.conf
+settings.conf
+meta.tsv
+*.log
+*.result
+.ota/
+# Gói phát hành tạo ra từ script ký
+OneAll_update.zip*
+oneall_update.zip*
+.relax_migrated
+
+# Cache Python va trang thai chong crash cua lop he thong
+__pycache__/
+*.pyc
+starts.json
+
+# Danh sach app da an (One All), dung de an lai sau khi app cap nhat
+hidden_apps.txt
+hidden_apps.txt.tmp
