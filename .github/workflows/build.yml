@@ -1,0 +1,152 @@
+name: Build OneAll (ARM64) + Release OTA
+
+# Đẩy tag vX.Y.Z (phải khớp file VERSION) => kiểm tra + build + tạo Release (oneall_update.zip, .sha256, latest.txt).
+# Đẩy nhánh / pull request / bấm chạy tay => kiểm tra + build, chỉ tạo file tải về (artifact), KHÔNG tạo Release.
+on:
+  push:
+    tags: ['v*']
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONDONTWRITEBYTECODE: "1"     # không để __pycache__ lọt vào cây mã nguồn / gói
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tìm thư mục chứa build_zig.sh
+        run: |
+          # nếu có nhiều bản build_zig.sh thì lấy bản nằm NÔNG nhất
+          F=$(find . -name build_zig.sh -not -path './.git/*' | awk '{print length($0), $0}' | sort -n | head -n1 | cut -d' ' -f2-)
+          if [ -z "$F" ]; then
+            echo "LỖI: repo không có file build_zig.sh. Các file hiện có:"; find . -not -path './.git/*' -type f | head -50
+            echo "=> Hãy đẩy cả thư mục OneAll (có build_zig.sh, src/, VERSION...) lên repo."; exit 1
+          fi
+          echo "APP=$(cd "$(dirname "$F")" && pwd)" >> "$GITHUB_ENV"
+          echo "Tìm thấy: $F"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Kiểm tra repo đã đẩy đủ file (tools/, tests/, scripts/...)
+        working-directory: ${{ env.APP }}
+        run: |
+          MISS=0
+          for f in tools/check_release.sh tests/ota_test.sh tests/notify_test.sh tests/icons_ota_test.sh \
+                   tests/i18n_test.py tests/image_test.py VERSION CHANGELOG.md src/main.cpp \
+                   Relax/TikTokLite/.relax_stamp; do
+            if [ ! -e "$f" ]; then echo "THIẾU trên repo: $APP/$f"; MISS=1; fi
+          done
+          if [ "$MISS" = 1 ]; then
+            echo "=> Repo GitHub chưa có đủ file. Hãy đẩy lại TOÀN BỘ thư mục OneAll (kể cả thư mục tools/, tests/ và file ẩn như .relax_stamp)."
+            echo "   Thư mục hiện có trong $APP:"; ls -la
+            exit 1
+          fi
+
+      - name: Kiểm tra phiên bản đồng nhất + file cần có + cú pháp
+        working-directory: ${{ env.APP }}
+        run: |
+          TAG="";[ "${GITHUB_REF_TYPE}" = "tag" ] && TAG="${GITHUB_REF_NAME}"
+          if [ -n "$TAG" ]; then sh tools/check_release.sh --tag "$TAG"; else sh tools/check_release.sh; fi
+
+      - name: Cài công cụ (SDL2 header, Zig, thư viện kiểm thử)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsdl2-dev zip unzip binutils file g++ ffmpeg
+          pip install ziglang cryptography pillow numpy
+
+      - name: Chạy bộ kiểm thử
+        working-directory: ${{ env.APP }}
+        run: |
+          set -e
+          sh tests/ota_test.sh
+          sh tests/notify_test.sh
+          sh tests/fw_test.sh
+          sh tests/icons_ota_test.sh
+          python3 tests/i18n_test.py
+          python3 tests/image_test.py
+          python3 tests/giaitri_test.py
+          python3 tests/music_core_test.py
+          python3 tests/music_player_test.py
+          python3 tests/music_ui_test.py
+          python3 tests/sysoverlay_test.py
+          python3 tests/widget_status_test.py
+          g++ -std=c++17 OneAll/tests/dash_layout_test.cpp -o /tmp/dash_layout && /tmp/dash_layout
+          GIAITRI_BACKEND=pil python3 tests/giaitri_poster_test.py
+          GIAITRI_BACKEND=pil python3 tests/giaitri_yt_test.py
+          GIAITRI_BACKEND=pil python3 tests/giaitri_ytplay_test.py
+
+      - name: Build ARM64 bằng Zig
+        working-directory: ${{ env.APP }}
+        run: sh build_zig.sh
+
+      - name: Đóng gói oneall_update.zip + latest.txt
+        run: |
+          set -e
+          cd "$APP"
+          VER=$(head -n1 VERSION | tr -d ' \r\n')
+          rm -rf /tmp/pkg && mkdir -p /tmp/pkg/OneAll
+          cp -a . /tmp/pkg/OneAll/
+          cd /tmp/pkg/OneAll
+          cp "$APP/.zigbuild/oneall" ./oneall
+          rm -rf .zigbuild .git .github .ota ota.conf *.log *.result swap.cfg joymap.conf wifi.conf settings.conf meta.tsv oneall_update.zip* \
+                 Relax/TikTokLite/cache Relax/TikTokLite/data/*.tmp
+          find . \( -name __pycache__ -o -name '*.pyc' -o -name '*.key' \) -prune -exec rm -rf {} +
+          chmod +x oneall launch.sh scripts/*.sh tools/*.sh Relax/TikTokLite/launch.sh Relax/GiaiTri/launch.sh Relax/TikTokLite/bin/mpv
+          cd /tmp/pkg && zip -qr -9 -y "$GITHUB_WORKSPACE/oneall_update.zip" OneAll
+          cd "$GITHUB_WORKSPACE"
+          SHA=$(sha256sum oneall_update.zip | cut -d' ' -f1)
+          SIZE=$(wc -c < oneall_update.zip | tr -d ' ')
+          echo "$SHA  oneall_update.zip" > oneall_update.zip.sha256
+          {
+            echo "version=$VER"
+            echo "url=https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VER}/oneall_update.zip"
+            echo "sha256=$SHA"
+            echo "size=$SIZE"
+          } > latest.txt
+          cat latest.txt
+
+      - name: Kiểm tra gói đã đóng (ELF AArch64, đúng phiên bản, dung lượng, cấu trúc)
+        working-directory: ${{ env.APP }}
+        run: sh tools/check_release.sh --zip "$GITHUB_WORKSPACE/oneall_update.zip"
+
+      - name: Ghi chú phát hành từ CHANGELOG
+        working-directory: ${{ env.APP }}
+        run: |
+          VER=$(head -n1 VERSION | tr -d ' \r\n')
+          awk -v h="## v$VER" 'index($0,h)==1 && !f {f=1; next} f && /^## / {exit} f' CHANGELOG.md > "$GITHUB_WORKSPACE/release_notes.md"
+          if [ ! -s "$GITHUB_WORKSPACE/release_notes.md" ]; then echo "One All v$VER" > "$GITHUB_WORKSPACE/release_notes.md"; fi
+          cat "$GITHUB_WORKSPACE/release_notes.md"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oneall-update
+          path: |
+            oneall_update.zip
+            oneall_update.zip.sha256
+            latest.txt
+
+      - name: Tạo GitHub Release (chỉ khi đẩy tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: One All ${{ github.ref_name }}
+          body_path: release_notes.md
+          fail_on_unmatched_files: true
+          files: |
+            oneall_update.zip
+            oneall_update.zip.sha256
+            latest.txt
