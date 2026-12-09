@@ -1,0 +1,14 @@
+# Bố cục widget Dashboard (One All). Đổi tên file này thành dashboard.layout để dùng.
+# Mỗi dòng một widget. Tọa độ theo màn hình 1024x768. Không có file -> dải Nghe nhạc mặc định.
+#   music <x> <y> <w> <h>               dải Nghe nhạc
+#   app <thư_mục_app> <x> <y> <w> <h>   icon + tên + trạng thái (ẩn/hiện) của một app
+#   auto                                Dashboard cuộn được kiểu 1.6.6: thẻ nhạc lớn trên cùng, thẻ hệ thống, rồi một thẻ cho MỌI app
+#                                       (tối đa 24; ★ lên trước). Khi có dòng này, các dòng music/app khác bị bỏ qua.
+music 48 610 916 64
+# Thẻ nhạc lớn kiểu đĩa than quay + ảnh bìa + EQ + nút Trước/Phát/Sau (cao khuyến nghị 268, tối thiểu ~160). Bỏ dòng trên, bật dòng dưới để dùng:
+# music 48 120 916 220 big
+# app RetroHub 48 540 440 60
+# app TikTokLite 48 540 440 60        (TikTok ghi trang thai vao widget.txt)
+# app GiaiTri 500 540 440 60           (Giải trí ghi trạng thái vào widget.txt)
+# Chế độ ô tự động (bỏ các dòng music/app ở trên, bật dòng dưới):
+# auto
