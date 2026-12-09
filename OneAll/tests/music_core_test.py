@@ -119,5 +119,74 @@ with _tf2.TemporaryDirectory() as _d:
     check("bia: trang thai tung bai", st[0][1] is not None and st[1][1] is not None)
     check("cai dat: co cover_dir va mac dinh rong", mc.clean_settings({"cover_dir": "/x"})["cover_dir"] == "/x" and mc.DEFAULTS["cover_dir"] == "")
 
+# ---- (gop tu 1.6.6) anh bia nhung trong file + cover_bytes + loi bai hat + xoa playlist
+import struct as _st, tempfile as _tf3
+_img = b"\xff\xd8\xff\xe0" + b"IMGDATA" * 5
+_pic = _st.pack(">I", 3) + _st.pack(">I", 10) + b"image/jpeg" + _st.pack(">I", 0) + b"" + _st.pack(">IIII", 1, 1, 24, 0) + _st.pack(">I", len(_img)) + _img
+_flac = b"fLaC" + bytes([0x00]) + (34).to_bytes(3, "big") + b"\x00" * 34 + bytes([0x80 | 6]) + len(_pic).to_bytes(3, "big") + _pic + b"audio"
+_d3 = _tf3.mkdtemp()
+_fp = os.path.join(_d3, "a.flac"); open(_fp, "wb").write(_flac)
+check("flac: doc duoc anh PICTURE", mc.flac_cover(_fp) == _img)
+check("cover_bytes: flac khong co file anh -> lay anh nhung", mc.cover_bytes(_fp) == _img)
+def _atom(t, body): return _st.pack(">I", 8 + len(body)) + t + body
+_data = _atom(b"data", _st.pack(">II", 13, 0) + _img)
+_m4 = _atom(b"ftyp", b"M4A \x00\x00\x00\x00") + _atom(b"moov", _atom(b"udta", _atom(b"meta", b"\x00\x00\x00\x00" + _atom(b"ilst", _atom(b"covr", _data))))) + _atom(b"mdat", b"x" * 50)
+_mp = os.path.join(_d3, "a.m4a"); open(_mp, "wb").write(_m4)
+check("m4a: doc duoc anh covr", mc.m4a_cover(_mp) == _img)
+check("cover_bytes: m4a lay anh nhung", mc.cover_bytes(_mp) == _img)
+open(os.path.join(_d3, "b.flac"), "wb").write(b"fLaC" + bytes([0x80]) + (0).to_bytes(3, "big"))
+check("flac: khong co anh -> None", mc.flac_cover(os.path.join(_d3, "b.flac")) is None)
+check("m4a: file hong -> None", mc.m4a_cover(os.path.join(_d3, "b.flac")) is None)
+# file anh rieng THANG anh nhung
+open(os.path.join(_d3, "a.jpg"), "wb").write(b"RIENG")
+check("cover_bytes: anh rieng cung ten thang anh nhung", mc.cover_bytes(_fp) == b"RIENG")
+# loi bai hat LRC
+_lrc = "[00:03.50]cau hai\n[00:01]cau mot\n[01:02.5]cau ba"
+_ps = mc.parse_lrc(_lrc)
+check("LRC: sap xep theo thoi gian", [round(t, 2) for t, _ in _ps] == [1.0, 3.5, 62.5], _ps)
+check("LRC: giu noi dung cau", _ps[0][1] == "cau mot")
+check("parse_lyrics: co dong bo thi tra synced", mc.parse_lyrics(_lrc)["synced"] and mc.parse_lyrics(_lrc)["plain"] == [])
+check("parse_lyrics: chu thuong -> plain", mc.parse_lyrics("dong 1\n\n dong 2 ")["plain"] == ["dong 1", "dong 2"])
+# xoa playlist
+_dl = {"favorites": [], "playlists": {}}
+mc.create_playlist(_dl, "A")
+mc.add_to_playlist(_dl, "A", {"id": "1", "title": "x"}); mc.add_to_playlist(_dl, "A", {"id": "2", "title": "y"})
+mc.remove_from_playlist(_dl, "A", "1")
+check("xoa bai khoi playlist", [t["id"] for t in _dl["playlists"]["A"]] == ["2"])
+mc.remove_playlist(_dl, "A")
+check("xoa playlist", "A" not in _dl["playlists"])
+try:
+    mc.remove_playlist(_dl, "A"); check("xoa playlist khong ton tai bi bao loi", False)
+except ValueError:
+    check("xoa playlist khong ton tai bi bao loi", True)
+
+# ---- an toan voi file hong / qua lon (gop tu 1.6.6)
+_bad = os.path.join(_d3, "hong.mp3"); open(_bad, "wb").write(b"ID3\x03\x00\x00\x7f\xff\xff\xff" + b"\x00" * 64)
+check("ID3 kich thuoc qua lon: khong doc, tra None", mc.id3_cover(_bad) is None)
+_zero = os.path.join(_d3, "zero.m4a"); open(_zero, "wb").write(b"\x00\x00\x00\x00" + b"ftyp" + b"\x00" * 20)
+check("MP4 atom kich thuoc 0: khong treo", mc.m4a_cover(_zero) is None)
+check("MP4 atom nho hon 8: khong treo", mc.m4a_cover(os.path.join(_d3, "b.flac")) is None)
+check("cover_bytes file khong ton tai: None", mc.cover_bytes(os.path.join(_d3, "khong_co.mp3")) is None)
+
+# ---- (gop 1.7.0) chi so dong loi bai hat, cai dat view / lyrics
+_syn = [(1.0, "a"), (3.5, "b"), (62.5, "c")]
+check("lyric_index: chua toi dong dau -> -1", mc.lyric_index(_syn, 0.5) == -1)
+check("lyric_index: dung dong dang hat", mc.lyric_index(_syn, 3.5) == 1 and mc.lyric_index(_syn, 100) == 2)
+check("lyric_index: khong co loi -> -1", mc.lyric_index([], 5) == -1 and mc.lyric_index(None, 5) == -1)
+check("cai dat: view mac dinh led", mc.DEFAULTS["view"] == "led" and mc.clean_settings({})["view"] == "led")
+check("cai dat: view sai -> led", mc.clean_settings({"view": "wave"})["view"] == "led")
+check("cai dat: view hop le giu nguyen", mc.clean_settings({"view": "disc"})["view"] == "disc")
+check("cai dat: lyrics mac dinh bat", mc.clean_settings({})["lyrics"] is True and mc.clean_settings({"lyrics": 0})["lyrics"] is False)
+
+# ---- (1.7.1) nen LED: kieu, bang mau, mat do
+check("LED: mac dinh wave/xanh/vua", mc.clean_settings({})["led_style"] == "wave" and mc.clean_settings({})["led_palette"] == "xanh" and mc.clean_settings({})["led_density"] == "vua")
+check("LED: kieu sai -> wave", mc.clean_settings({"led_style": "lua"})["led_style"] == "wave")
+check("LED: bang mau sai -> xanh", mc.clean_settings({"led_palette": "x"})["led_palette"] == "xanh")
+check("LED: mat do sai -> vua", mc.clean_settings({"led_density": "rat day"})["led_density"] == "vua")
+check("LED: gia tri hop le giu nguyen", mc.clean_settings({"led_style": "rain", "led_palette": "tim", "led_density": "day"})
+      == dict(mc.clean_settings({}), led_style="rain", led_palette="tim", led_density="day"))
+check("LED: co du 4 kieu, 4 bang mau, 3 mat do", len(mc.LED_STYLES) == 4 and len(mc.LED_PALETTES) == 4 and len(mc.LED_DENSITY) == 3)
+check("LED: moi bang mau co 2 mau RGB", all(len(c) == 2 and all(len(x) == 3 for x in c) for c in mc.LED_PALETTES.values()))
+
 print("\n--- music_core_test: %d dat, %d loi" % (ok, bad))
 sys.exit(1 if bad else 0)

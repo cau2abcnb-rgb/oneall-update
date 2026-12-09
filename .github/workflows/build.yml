@@ -85,6 +85,7 @@ jobs:
           python3 tests/sysoverlay_test.py
           python3 tests/widget_status_test.py
           g++ -std=c++17 OneAll/tests/dash_layout_test.cpp -o /tmp/dash_layout && /tmp/dash_layout
+          g++ -std=c++17 OneAll/tests/widget_kv_test.cpp -o /tmp/widget_kv && /tmp/widget_kv
           GIAITRI_BACKEND=pil python3 tests/giaitri_poster_test.py
           GIAITRI_BACKEND=pil python3 tests/giaitri_yt_test.py
           GIAITRI_BACKEND=pil python3 tests/giaitri_ytplay_test.py

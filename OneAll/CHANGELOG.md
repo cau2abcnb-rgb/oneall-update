@@ -1,5 +1,79 @@
 # Changelog
 
+## v1.7.1
+Số phiên bản **1.7.1** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`.
+
+- **Nền LED Nghe nhạc có nhiều lựa chọn** (chỉnh trong Cài đặt → Hiển thị):
+  - **Kiểu LED:** Sóng (mặc định, như 1.7.0), Cột (cột cao thấp theo nhịp, từ dưới lên), Vòng (vòng tròn lan ra theo nhịp), Mưa (các hạt chạy xuống).
+  - **Màu LED:** Xanh (mặc định), Lửa, Tím, Trắng.
+  - **Mật độ LED:** Thưa, Vừa (mặc định), Dày.
+- Cài đặt không hợp lệ được đưa về mặc định. Tạm dừng thì nhịp LED thấp hơn.
+- Kiểm thử: lõi nhạc 78/78; giao diện 96/96, gồm việc vẽ cả 4 kiểu × 4 màu × 3 mật độ không lỗi. Đã render 4 kiểu và xem ảnh.
+- Chưa thử trên máy: tốc độ vẽ kiểu Vòng và Mưa (số chấm cao hơn kiểu Sóng ở mật độ Dày).
+
+## v1.7.0
+Số phiên bản **1.7.0** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`.
+
+Đây là bản gộp đầy đủ nhánh phát triển 1.6.6 vào nhánh 1.6.x. Các quyết định thiết kế (chọn một hướng cho mỗi điểm xung đột):
+
+**Đã gộp (có kiểm thử):**
+- Ảnh bìa nhúng trong file: ID3 (mp3), FLAC PICTURE, M4A `covr`. Thứ tự ưu tiên: file ảnh rời (cùng tên, thư mục `covers`, `cover/folder/front/album`), rồi ảnh nhúng.
+- Lời bài hát đồng bộ LRC: đọc file `.lrc` cạnh bài (tối đa 512 KB), hiện đúng câu đang hát ở màn "Đang phát". Có thể bật/tắt bằng START hoặc cài đặt "Lời bài hát".
+- Kiểu hiển thị "Đang phát": LED (mặc định), đĩa, ảnh bìa lớn. Đổi bằng R1 hoặc cài đặt "Kiểu hiển thị".
+- Xóa bài khỏi playlist (L1 khi đang xem playlist) và xóa playlist (R1 ở danh sách playlist).
+- Chỉ số dòng lời (`lyric_index`) và cài đặt mới `view`, `lyrics` có kiểm tra giá trị.
+
+**Quyết định không gộp:**
+- **LED bằng mpv (`lavfi`)** của nhánh 1.6.6: giữ LED vẽ bằng Python. Lý do: chưa kiểm chứng được trên máy, và cách mpv tốn thêm bước tạo mặt nạ/gradient vào `/tmp`. LED Python đã có kiểm thử render.
+- **Dashboard dạng ô** (`drawDashTiles`, `rebuildDashTiles`): giữ mô hình bố cục `dashboard.layout` của nhánh hiện tại, vì các widget ứng dụng và widget nhạc (kể cả chế độ `big`) đã dựa trên mô hình này. Hai mô hình không dùng chung được nên không gộp.
+- **Lấy lời từ lrclib** (`lyrics_from_lrclib`, `fetch_lyrics`): cần mạng trên máy, chưa kiểm chứng. Chỉ đọc file `.lrc` cạnh bài.
+- **Bộ test viz của nhánh 1.6.6** (`music_visual_test.py`): kiểm thử cho LED mpv, không áp dụng cho LED Python.
+- **Chuỗi i18n dashboard** của nhánh 1.6.6: thuộc Dashboard dạng ô, không gộp.
+
+**Sửa lỗi trong quá trình gộp:** các hàm bị bỏ sót khi chép (`_LRC_TS`, `lyric_index`, `remove_from_playlist`) được phát hiện bằng kiểm tra tên chưa định nghĩa và test; đọc `.lrc` không giới hạn kích thước được giới hạn lại.
+
+**Kiểm thử:** `music_core_test` 71/71, `music_ui_test` 93/93, `music_player_test` 39/39, toàn bộ bộ test khác đều đạt; kiểm tra tên chưa định nghĩa 0 lỗi; gói không chứa file bị cấm.
+
+## v1.6.13
+Số phiên bản **1.6.13** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`.
+
+**Gộp từ nhánh 1.6.6 (phần lõi, có kiểm thử):**
+- Ảnh bìa nhúng trong file: đọc ảnh ID3 (mp3), FLAC PICTURE và M4A `covr`. Hàm `cover_bytes` ưu tiên file ảnh rời (cùng tên, thư mục `covers`, `cover/folder/front/album`), rồi mới đến ảnh nhúng.
+- Lời bài hát: phân tích LRC (`parse_lrc`, `parse_lyrics`, `lyric_index`, `local_lyrics`), đọc tối đa 512 KB.
+- Xóa bài khỏi playlist (`remove_from_playlist`) và xóa playlist (`remove_playlist`).
+- Kiểm tra an toàn: tag ID3 quá 16 MB bị bỏ qua; atom MP4 kích thước 0 hoặc nhỏ hơn 8 không làm treo.
+- Kiểm thử: `music_core_test` 64/64.
+
+**Sửa lỗi trong quá trình gộp:**
+- Thiếu hằng `_LRC_TS` và hàm `remove_from_playlist` khi chép; phát hiện nhờ kiểm tra tên chưa định nghĩa và test.
+- `widget_status` lệch spec và tạo thư mục rác (đã sửa ở 1.6.12).
+
+**Chưa gộp (cần quyết định thiết kế):**
+- Giao diện Nghe nhạc của nhánh 1.6.6 (màn hình lời bài hát, chế độ hiển thị đĩa/LED/sóng/ảnh bìa, cài đặt `view`, `lyrics`, `cover_mode`, `led_palette`, `led_density`, và xóa bài trong playlist từ giao diện).
+- LED bằng mpv (`lavfi`) của nhánh 1.6.6. Bản hiện tại vẽ LED bằng Python.
+- Dashboard dạng ô của nhánh 1.6.6 (`drawDashTiles`, `rebuildDashTiles`). Bản hiện tại dùng `dashboard.layout`.
+- Lấy lời bài hát từ lrclib (`lyrics_from_lrclib`, `fetch_lyrics`), cần phần mạng trong `music_archive`.
+
+Số phiên bản 1.7.0 để dành cho bản gộp đầy đủ.
+
+## v1.6.12
+Số phiên bản **1.6.12** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`.
+
+- **Sửa lỗi lệch spec widget**: `widget_status.py` trước đây ghi 3 dòng văn bản ở thư mục gốc app. Nay ghi đúng spec: `<app>/data/widget.txt`, dạng `key=value` (`title=`, `sub=`, `value=`, `progress=pos/tổng`, `ts=`). TikTok và Giải trí dùng định dạng mới.
+- **Widget app đọc key=value** (C++): hiện tên, `sub`, `value`, và thanh tiến trình khi có `progress=`. Không có file thì hiện trạng thái ẩn/hiện như cũ.
+- **Không tạo thư mục rác** khi ghi trạng thái cho app không tồn tại.
+- Kiểm thử: `widget_status_test` 10/10; `widget_kv_test` (C++) 6/6, đã đưa vào CI cùng `dash_layout_test`.
+
+## Ghi chú gộp v1.6.6 (chưa gộp)
+Bản `OneAll_v1_6_6.zip` là một nhánh phát triển khác, không phải bản cũ đơn thuần. Chưa gộp vì hai nhánh khác thiết kế ở các điểm cốt lõi:
+- **Nghe nhạc**: nhánh 1.6.6 có LED tính bằng mpv (`lavfi`), các chế độ đĩa/LED/sóng/ảnh bìa, lời bài hát (LRC từ lrclib), ảnh bìa nhúng trong ID3/FLAC/M4A, xóa bài khỏi playlist. Bản hiện tại có LED vẽ bằng Python, ảnh bìa cạnh file, và thư mục `covers`. Hai hướng bổ sung được cho nhau nhưng cần quyết định chọn hướng nào cho LED.
+- **Cài đặt Nghe nhạc**: hai schema khác nhau (`view`, `lyrics`, `cover_mode`, `led_palette`, `led_density` chỉ có ở 1.6.6).
+- **Dashboard**: nhánh 1.6.6 có Dashboard dạng ô (`drawDashTiles`, `rebuildDashTiles`); bản hiện tại có khung widget đọc `dashboard.layout`. Phải chọn một mô hình.
+- **Widget**: nhánh 1.6.6 đã ghi `data/widget.txt` đúng spec; bản này nay cũng đã ghi đúng spec.
+- Bản 1.6.6 có lỗi kiểm tra phát hành: dòng đầu `README.md` không ghi phiên bản.
+
+Vì vậy chưa đặt tên 1.7.0. Đề nghị: bạn chọn hướng cho LED, ảnh bìa, và Dashboard; khi đó mình gộp và phát hành 1.7.0.
+
 ## v1.6.11
 Số phiên bản **1.6.11** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`.
 

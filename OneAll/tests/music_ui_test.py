@@ -268,6 +268,74 @@ check("anh bia: moi bai co dong trang thai", len(_items) == len(mc.scan_library(
 check("anh bia: noi dat anh co trong mo ta", all("covers" in i.sub or "Có ảnh" in i.sub for i in _items), [i.sub for i in _items][:1])
 check("anh bia: man hinh co tieu de dung", ap_c.screen().title == "Ảnh bìa bài hát")
 
+# ---- (gop 1.7.0) R1 doi kieu hien thi, START bat/tat loi, loi theo thoi gian, L1/R1 playlist
+import tempfile as _tf4
+_dl = _tf4.mkdtemp(); _mus = os.path.join(_dl, "Music"); os.makedirs(_mus)
+_t = os.path.join(_mus, "Ca Si - Bai Hat.mp3"); open(_t, "w").close()
+open(os.path.join(_mus, "Ca Si - Bai Hat.lrc"), "w", encoding="utf-8").write("[00:01]cau mot\n[00:04]cau hai\n")
+U.SETTINGS_PATH = os.path.join(_dl, "s.json"); U.LISTS_PATH = os.path.join(_dl, "l.json"); U.DATA = _dl
+U.NOW_PATH = os.path.join(_dl, "now.txt"); U.CONTROL_PATH = os.path.join(_dl, "c.txt")
+mc.save_settings(U.SETTINGS_PATH, mc.clean_settings({"music_root": _mus}))
+ap_v, mp_v = fresh_app()
+ap_v.s["music_root"] = _mus
+ap_v.play_list(mc.scan_library(_mus), 0)
+check("view: mac dinh led", ap_v.s["view"] == "led")
+ap_v.handle("r1")
+check("view: R1 chuyen sang disc", ap_v.s["view"] == "disc")
+ap_v.handle("r1"); ap_v.handle("r1")
+check("view: R1 quay vong ve led", ap_v.s["view"] == "led")
+for _v in ("led", "disc", "cover"):
+    ap_v.s["view"] = _v
+    ap_v.pos, ap_v.dur = 2.0, 60.0
+    check("view %s: ve duoc man hinh (khong loi)" % _v, ap_v.render().w == ap_v.W)
+ap_v.s["view"] = "led"
+check("loi: tim duoc file .lrc cung ten bai", ap_v.current_lyrics() is not None and ap_v.current_lyrics().get("synced"))
+ap_v.pos = 2.0
+_idx = mc.lyric_index(ap_v.current_lyrics()["synced"], ap_v.pos)
+check("loi: tai 2s dang hat cau 1", _idx == 0)
+ap_v.pos = 5.0
+check("loi: tai 5s dang hat cau 2", mc.lyric_index(ap_v.current_lyrics()["synced"], ap_v.pos) == 1)
+ap_v.handle("start")
+check("loi: START tat loi bai hat", ap_v.s["lyrics"] is False and ap_v.current_lyrics() is None)
+ap_v.handle("start")
+check("loi: START bat lai", ap_v.s["lyrics"] is True)
+# playlist: tao, them, bo (L1), xoa (R1)
+ap_p, _ = fresh_app()
+ap_p.s["music_root"] = _mus
+ap_p.lists = mc.load_lists(U.LISTS_PATH)
+mc.create_playlist(ap_p.lists, "Test PL")
+_trk = mc.scan_library(_mus)[0]
+mc.add_to_playlist(ap_p.lists, "Test PL", _trk)
+ap_p.open_playlists()
+ap_p.screen().cursor = 1
+ap_p.handle("a")
+check("playlist: mo danh sach bai", ap_p.screen().title == "Test PL" and len(ap_p.screen().items) == 1)
+ap_p.handle("l1")
+check("playlist: L1 bo bai khoi playlist", ap_p.lists["playlists"]["Test PL"] == [])
+ap_p.handle("b")
+ap_p.open_playlists() if not any(getattr(x, "title", "") == "Playlist" for x in ap_p.stack) else None
+ap_p.screen().cursor = 1
+ap_p.handle("r1")
+check("playlist: R1 xoa playlist", "Test PL" not in ap_p.lists["playlists"])
+check("cai dat: co Kieu hien thi va Loi bai hat", {"Kiểu hiển thị", "Lời bài hát"} <= {i.label for i in ap_p.settings_items()})
+
+# ---- (1.7.1) ve tung kieu LED voi tung bang mau va mat do
+_ok_led = True
+_led_app, _ = fresh_app()
+_led_app.pos, _led_app.dur = 3.0, 60.0
+for _st in mc.LED_STYLES:
+    for _pal in mc.LED_PALETTES:
+        for _den in mc.LED_DENSITY:
+            _led_app.s.update(led_style=_st, led_palette=_pal, led_density=_den)
+            try:
+                _led_app.render()
+            except Exception as _e:
+                _ok_led = False; print("LOI LED", _st, _pal, _den, repr(_e))
+check("LED: ve duoc ca 4 kieu x 4 mau x 3 mat do (khong loi)", _ok_led)
+_led_app.s.update(led_style="bars", led_palette="lua", led_density="thua"); _led_app.paused = True
+check("LED: ve luc tam dung (kieu cot)", _led_app.render().w == _led_app.W)
+check("cai dat: co Kieu LED, Mau LED, Mat do LED", [i.label for i in _led_app.settings_items()][-3:] == ["Kiểu LED", "Màu LED", "Mật độ LED"])
+
 print("\n--- music_ui_test: %d dat, %d loi" % (ok, bad))
 print("anh man hinh:", tmp)
 sys.exit(1 if bad else 0)

@@ -22,6 +22,7 @@ WHITE = (255, 255, 255)
 GREY = (170, 170, 185)
 BG = (12, 10, 22)
 TRACK_SRC = {"sd": "Thẻ", "yt": "YouTube", "ia": "Archive"}
+VIEW_CHOICES = mc.VIEW_CHOICES
 EQ_ORDER = list(mc.EQ_PRESETS.keys())          # chi preset: chua co trinh chinh tung dai nen khong cho chon "tu chinh"
 SLEEP_ORDER = list(mc.SLEEP_CHOICES)
 NOW_PATH = os.path.join(DATA, "now.txt")          # trang thai cho widget Dashboard (C++ doc)
@@ -256,14 +257,54 @@ def draw_keys(scr, app, cv):
 
 
 def draw_led(cv, app, W, y0, y1):
-    """Nen LED dang cham sang theo nhip (ve bang cac cham tron). Tam dung thi nhip thap."""
-    cols, rows = 44, 22
-    cw = W / float(cols)
-    rh = (y1 - y0) / float(rows)
+    """Nen LED theo kieu, bang mau va mat do da chon (cai dat). Tam dung thi nhip thap."""
+    st = app.s.get("led_style", "wave")
+    pal = mc.LED_PALETTES.get(app.s.get("led_palette", "xanh"), mc.LED_PALETTES["xanh"])
+    cols, rows = mc.LED_DENSITY.get(app.s.get("led_density", "vua"), mc.LED_DENSITY["vua"])
     t = app.now() if not app.paused else 0.0
-    mid = (rows - 1) / 2.0
     pulse = 0.25 if app.paused else 1.0
     cv.rect(0, y0, W, y1 - y0, (0, 0, 0, 255))
+    cw = W / float(cols)
+    rh = (y1 - y0) / float(rows)
+    mid = (rows - 1) / 2.0
+    if st == "bars":
+        # cot mau tu day len, cao theo nhip tung cot
+        for c in range(cols):
+            a = 0.5 + 0.5 * math.sin(c * 0.6 + t * 4.0) * (0.55 + 0.45 * math.sin(c * 0.21 - t * 2.3))
+            h = int(max(0.0, min(1.0, a * pulse)) * (y1 - y0))
+            col = _mix(pal[0], pal[1], 0.6 * abs(math.sin(c * 0.4)))
+            cv.rect(int(c * cw) + 2, int(y1 - h), max(2, int(cw) - 4), max(0, h), col + (255,))
+        return
+    if st == "rings":
+        # vong tron lan ra theo nhip, mau tu tam ra mep
+        cx, cy = W // 2, (y0 + y1) // 2
+        for k in range(8):
+            ph = (t * 0.9 + k / 8.0) % 1.0
+            r = int(ph * (W // 2)) * pulse
+            col = _mix(pal[0], pal[1], ph)
+            n = max(12, int(r * 0.5))
+            for m in range(n):
+                ang = 2 * math.pi * m / n
+                x = cx + r * math.cos(ang) * 0.9
+                y = cy + r * math.sin(ang) * 0.5
+                if y0 <= y <= y1 and 0 <= x <= W:
+                    cv.circle(int(x), int(y), 3, col + (255,))
+        return
+    if st == "rain":
+        # cac chu mua roi: moi cot co hat chay xuong theo thoi gian
+        for c in range(cols):
+            speed = 0.6 + 0.8 * (((c * 37) % 11) / 10.0)
+            head = (t * speed * rows + c * 7.0) % (rows + 6)
+            x = int((c + 0.5) * cw)
+            for r in range(rows):
+                d = head - r
+                if 0 <= d < 6:
+                    col = _mix(pal[0], pal[1], d / 6.0)
+                else:
+                    col = (24, 30, 36)
+                cv.circle(x, int(y0 + (r + 0.5) * rh), 4, col + (255,))
+        return
+    # wave (mac dinh): cot cham doi xung quanh duong giua theo nhip
     for c in range(cols):
         a = 0.5 + 0.5 * math.sin(c * 0.45 + t * 3.1) * (0.6 + 0.4 * math.sin(c * 0.13 - t * 1.7))
         level = int(round(max(0.0, min(1.0, a * pulse)) * mid))
@@ -272,8 +313,7 @@ def draw_led(cv, app, W, y0, y1):
             y = int(y0 + (r + 0.5) * rh)
             d = abs(r - mid)
             if d <= level:
-                k = d / max(1.0, mid)            # 0 = tam, 1 = ngoai
-                col = _mix((120, 240, 120), (37, 244, 238), k)
+                col = _mix(pal[0], pal[1], d / max(1.0, mid))
             else:
                 col = (28, 34, 40)
             cv.circle(x, y, 5, col + (255,))
@@ -300,21 +340,35 @@ def draw_now(scr, app, cv):
     backdrop(cv, W, H)
     header(cv, W, "Đang phát", "")
     tr = app.player.current()
-    # nen LED
-    draw_led(cv, app, W, HDR_H + 14, 470)
-    # bia (neu co) o goc trai tren khu LED
-    if tr:
-        img = _cover_surface(app, tr, 150)
-        if img is not None:                      # chi ve khung khi co anh bia
-            cv.rect(36, HDR_H + 22, 158, 158, (20, 18, 34, 255), radius=14)
-            cv.image(img, 40, HDR_H + 26)
+    view = app.s.get("view", "led")
+    if view == "disc":
+        draw_disc(cv, app, W, HDR_H + 14, 470, tr)
+    elif view == "cover":
+        draw_cover_big(cv, app, W, HDR_H + 14, 470, tr)
+    else:
+        draw_led(cv, app, W, HDR_H + 14, 470)
+        # bia (neu co) o goc trai tren khu LED
+        if tr:
+            img = _cover_surface(app, tr, 150)
+            if img is not None:                  # chi ve khung khi co anh bia
+                cv.rect(36, HDR_H + 22, 158, 158, (20, 18, 34, 255), radius=14)
+                cv.image(img, 40, HDR_H + 26)
     # thoi gian: o thanh tieu de (khong de len nen LED)
     cv.text(W - 40, 36, fmt_t(app.pos) + " / " + fmt_t(app.dur), 22, ACC, bold=True, anchor="r")
     # ten bai, ca si
     title = tr.get("title", "") if tr else "Chưa phát bài nào"
     artist = (tr.get("artist", "") if tr else "") or ""
     cv.text(40, 482, cv.fit(title, 32, W - 80, bold=True), 32, WHITE, bold=True)
-    cv.text(40, 522, cv.fit(artist or " ", 20, W - 80), 20, GREY)
+    line = None
+    lyr = app.current_lyrics()
+    if lyr and lyr.get("synced"):
+        idx = mc.lyric_index(lyr["synced"], app.pos)
+        if idx >= 0:
+            line = lyr["synced"][idx][1]
+    if line:                                     # loi dong bo: hien cau dang hat thay cho ca si
+        cv.text(40, 522, cv.fit(line, 22, W - 80, bold=True), 22, ACC2, bold=True)
+    else:
+        cv.text(40, 522, cv.fit(artist or " ", 20, W - 80), 20, GREY)
     # tien trinh
     bx, bw, by = 80, W - 160, 556
     frac = max(0.0, min(1.0, (app.pos / app.dur))) if app.dur else 0.0
@@ -329,8 +383,32 @@ def draw_now(scr, app, cv):
     cv.text(mx + 115, my - 16, ">>", 30, WHITE, bold=True, anchor="c")
     cv.circle(mx + 30, my, 36, ACC + (255,))
     cv.icon("pause" if not app.paused else "play", mx + 30 - 19, my - 19, 38, (12, 10, 22, 255))
-    cv.text(W // 2, H - FOOT_H - 34, "A tạm dừng · ←/→ bài trước/sau · X yêu thích · Y playlist · B quay lại", 16, GREY, anchor="c")
+    cv.text(W // 2, H - FOOT_H - 34, "A tạm dừng · ←/→ bài · START lời · R1 hiển thị · X yêu thích · Y playlist · B quay lại", 15, GREY, anchor="c")
     draw_bar(app, cv)
+
+
+def draw_disc(cv, app, W, y0, y1, tr):
+    """Dia than (vong tron long nhau), nhan giua la anh bia neu co."""
+    cx, cy, R = W // 2, (y0 + y1) // 2, min(170, (y1 - y0) // 2 - 6)
+    cv.circle(cx, cy, R, (20, 20, 24, 255))
+    for k in range(1, 6):
+        cv.circle(cx, cy, R - k * 14, (34, 34, 40, 255) if k % 2 else (20, 20, 24, 255))
+    img = _cover_surface(app, tr, 150) if tr else None
+    if img is not None:
+        cv.image(img, cx - 75, cy - 75)
+    else:
+        cv.circle(cx, cy, 70, (ACC[0], ACC[1], ACC[2], 255))
+    cv.circle(cx, cy, 6, (12, 10, 22, 255))
+
+
+def draw_cover_big(cv, app, W, y0, y1, tr):
+    """Anh bia lon o giua; khong co anh thi dung dia than."""
+    img = _cover_surface(app, tr, 330) if tr else None
+    if img is None:
+        draw_disc(cv, app, W, y0, y1, tr)
+        return
+    cv.rect(W // 2 - 178, y0 + 2, 356, 356, (20, 18, 34, 255), radius=18)
+    cv.image(img, W // 2 - 165, y0 + 15)
 
 
 def draw_bar(app, cv):
@@ -467,10 +545,27 @@ class App:
                                ia_resolver=self._resolve_ia)
         self.last_flush = 0.0
         self._cover_cache = {}
+        self._lyr_cache = {}
         self.last_now = 0.0
         self.stack = [self.home()]
 
     # --------------------------------------------------- tien ich
+    def current_lyrics(self):
+        """Loi cua bai dang phat (dict synced/plain) hoac None. Doc file .lrc mot lan, nho cache."""
+        tr = self.player.current()
+        if not tr or not self.s.get("lyrics") or not tr.get("path"):
+            return None
+        key = tr["path"]
+        if key not in self._lyr_cache:
+            if len(self._lyr_cache) > 64:
+                self._lyr_cache.clear()
+            try:
+                self._lyr_cache[key] = mc.local_lyrics(key)
+            except Exception as e:
+                log("loi bai hat: %r" % (e,))
+                self._lyr_cache[key] = None
+        return self._lyr_cache[key]
+
     def covers_dir(self):
         """Thu muc anh bia: cai dat, neu rong thi <thu muc nhac>/covers."""
         return self.s.get("cover_dir") or os.path.join(self.s["music_root"], "covers")
@@ -653,8 +748,37 @@ class App:
         items = [Item("+ Tạo playlist mới", "", act=self.new_playlist)]
         for name, tracks in self.lists["playlists"].items():
             items.append(Item(name, "%d bài" % len(tracks),
-                              act=(lambda n=name: self.push(self.track_screen(n, self.lists["playlists"][n], empty="Playlist trống")))))
-        self.push(ListScreen("Playlist", items))
+                              act=(lambda n=name: self.push(self.track_screen(n, self.lists["playlists"][n], empty="Playlist trống", playlist=n)))))
+        scr = ListScreen("Playlist", items, hint="A mở · R1 xóa playlist · B quay lại")
+        scr.on_r1 = lambda it: self.delete_playlist(it.label)
+        self.push(scr)
+
+    def delete_playlist(self, name):
+        if name not in self.lists["playlists"]:
+            return                                   # dong "+ Tao playlist" hoac muc khong phai playlist
+        try:
+            mc.remove_playlist(self.lists, name)
+            self.save()
+            self.toast("Đã xóa playlist " + name)
+        except ValueError as e:
+            self.toast(str(e))
+        self.dirty = True
+        # lam moi danh sach playlist
+        if self.screen() is not None and isinstance(self.screen(), ListScreen) and self.screen().title == "Playlist":
+            self.pop()
+            self.open_playlists()
+
+    def remove_from_playlist_ui(self, name, track):
+        try:
+            mc.remove_from_playlist(self.lists, name, track["id"])
+            self.save()
+            self.toast("Đã bỏ khỏi " + name)
+        except ValueError as e:
+            self.toast(str(e))
+        self.dirty = True
+        if isinstance(self.screen(), ListScreen) and self.screen().title == name:
+            self.pop()
+            self.push(self.track_screen(name, self.lists["playlists"].get(name, []), empty="Playlist trống", playlist=name))
 
     def new_playlist(self):
         def submit(text):
@@ -731,7 +855,7 @@ class App:
         self.bg(work, done)
 
     # --------------------------------------------------- danh sach bai
-    def track_screen(self, title, tracks, empty="Trống"):
+    def track_screen(self, title, tracks, empty="Trống", playlist=None):
         items = []
         for i, t in enumerate(tracks):
             sub = (t.get("artist") or "") + "  ·  " + TRACK_SRC.get(t.get("src"), "")
@@ -742,6 +866,9 @@ class App:
         scr.tracks = tracks
         scr.on_x = lambda it: self.toggle_fav(it.track)
         scr.on_y = lambda it: self.pick_playlist(it.track)
+        if playlist:
+            scr.hint = "A phát · L1 bỏ khỏi playlist · B quay lại"
+            scr.on_l1 = lambda it: self.remove_from_playlist_ui(playlist, it.track)
         return scr
 
     def toggle_fav(self, track):
@@ -814,6 +941,25 @@ class App:
                  on=s["online_archive"], adjust=lambda d: self._set("online_archive", not s["online_archive"]),
                  act=lambda: self._set("online_archive", not s["online_archive"])),
             Item("Thư mục nhạc", s["music_root"], kind="info", group="Thư viện"),
+            Item("Kiểu hiển thị", "Đang phát: LED, đĩa hoặc ảnh bìa", kind="choice", group="Hiển thị",
+                 options=["LED", "Đĩa", "Ảnh bìa"], value=VIEW_CHOICES.index(s["view"]) if s["view"] in VIEW_CHOICES else 0,
+                 adjust=lambda d: self._set("view", cyc(list(VIEW_CHOICES), s["view"], d)),
+                 act=lambda: self._set("view", cyc(list(VIEW_CHOICES), s["view"], 1))),
+            Item("Lời bài hát", "Hiện lời theo file .lrc cạnh bài", kind="toggle", group="Hiển thị",
+                 on=s["lyrics"], adjust=lambda d: self._set("lyrics", not s["lyrics"]),
+                 act=lambda: self._set("lyrics", not s["lyrics"])),
+            Item("Kiểu LED", "Hình dạng nền LED khi đang phát", kind="choice", group="Hiển thị",
+                 options=["Sóng", "Cột", "Vòng", "Mưa"], value=mc.LED_STYLES.index(s["led_style"]),
+                 adjust=lambda d: self._set("led_style", cyc(list(mc.LED_STYLES), s["led_style"], d)),
+                 act=lambda: self._set("led_style", cyc(list(mc.LED_STYLES), s["led_style"], 1))),
+            Item("Màu LED", "Bảng màu của nền LED", kind="choice", group="Hiển thị",
+                 options=["Xanh", "Lửa", "Tím", "Trắng"], value=list(mc.LED_PALETTES).index(s["led_palette"]),
+                 adjust=lambda d: self._set("led_palette", cyc(list(mc.LED_PALETTES), s["led_palette"], d)),
+                 act=lambda: self._set("led_palette", cyc(list(mc.LED_PALETTES), s["led_palette"], 1))),
+            Item("Mật độ LED", "Số chấm trên màn hình", kind="choice", group="Hiển thị",
+                 options=["Thưa", "Vừa", "Dày"], value=list(mc.LED_DENSITY).index(s["led_density"]),
+                 adjust=lambda d: self._set("led_density", cyc(list(mc.LED_DENSITY), s["led_density"], d)),
+                 act=lambda: self._set("led_density", cyc(list(mc.LED_DENSITY), s["led_density"], 1))),
         ]
 
     def _refresh_settings(self):
@@ -878,6 +1024,15 @@ class App:
                 self.toggle_fav(self.player.current())
             elif name == "y":
                 self.pick_playlist(self.player.current())
+            elif name == "start":                       # START: bat/tat loi bai hat
+                self.s["lyrics"] = not self.s.get("lyrics", True)
+                self.save()
+                self.toast("Lời bài hát: " + ("bật" if self.s["lyrics"] else "tắt"))
+            elif name == "r1":                          # R1: doi kieu hien thi
+                self.s["view"] = VIEW_CHOICES[(VIEW_CHOICES.index(self.s["view"]) + 1) % len(VIEW_CHOICES)] \
+                    if self.s.get("view") in VIEW_CHOICES else VIEW_CHOICES[0]
+                self.save()
+                self.toast("Hiển thị: " + {"led": "LED", "disc": "Đĩa", "cover": "Ảnh bìa"}[self.s["view"]])
             self.dirty = True
             return
         if isinstance(scr, ListScreen):
@@ -891,6 +1046,10 @@ class App:
                     it.act()
             elif name == "x" and getattr(scr, "on_x", None) and scr.current():
                 scr.on_x(scr.current())
+            elif name == "l1" and getattr(scr, "on_l1", None) and scr.current():
+                scr.on_l1(scr.current())
+            elif name == "r1" and getattr(scr, "on_r1", None) and scr.current():
+                scr.on_r1(scr.current())
             elif name == "y" and getattr(scr, "on_y", None) and scr.current():
                 scr.on_y(scr.current())
             elif name == "start":

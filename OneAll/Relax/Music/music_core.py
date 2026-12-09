@@ -82,7 +82,7 @@ def find_cover(track_path, covers_dir=None):
     cands = [os.path.join(d, stem + e) for e in COVER_EXTS]              # anh rieng, cung thu muc bai
     if covers_dir:
         cands += [os.path.join(covers_dir, stem + e) for e in COVER_EXTS]  # anh rieng trong thu muc covers
-    cands += [os.path.join(d, n + e) for n in ("cover", "folder") for e in COVER_EXTS]   # anh chung cua album
+    cands += [os.path.join(d, n + e) for n in SIDE_COVER_NAMES for e in COVER_EXTS]   # anh chung cua album
     for c in cands:
         if os.path.isfile(c):
             return c
@@ -94,8 +94,259 @@ def cover_status(tracks, covers_dir=None):
     return [(t, find_cover(t.get("path") or "", covers_dir)) for t in tracks]
 
 
+# ---------------------------------------------------------------- anh bia nhung trong file (ID3 / FLAC / M4A)
+SIDE_COVER_NAMES = ("cover", "folder", "front", "album")   # ten anh chung cua album (them front/album)
+
+def _id3_syncsafe(b):
+    return (b[0] << 21) | (b[1] << 14) | (b[2] << 7) | b[3]
+
+
+def _parse_apic(body):
+    """Frame APIC (anh nhung trong ID3v2) -> bytes anh, hoac None."""
+    if len(body) < 4:
+        return None
+    enc = body[0]
+    i = body.find(b"\x00", 1)            # MIME type, ket thuc bang 0
+    if i < 0:
+        return None
+    i += 2                              # bo qua byte loai anh (picture type)
+    if enc in (1, 2):                   # UTF-16: mo ta ket thuc bang 00 00 (can chan 2 byte)
+        k = i
+        while k + 1 < len(body) and not (body[k] == 0 and body[k + 1] == 0):
+            k += 2
+        i = k + 2
+    else:
+        k = body.find(b"\x00", i)
+        if k < 0:
+            return None
+        i = k + 1
+    img = body[i:]
+    return img or None
+
+
+def id3_cover(path):
+    """Doc anh bia nhung trong mp3 (ID3v2.3 / v2.4). Chi doc phan tag dau file. -> bytes hoac None."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(10)
+            if len(head) < 10 or head[:3] != b"ID3":
+                return None
+            ver = head[3]
+            flags = head[5]
+            size = _id3_syncsafe(head[6:10])
+            if size > 16 * 1024 * 1024:
+                return None
+            tag = f.read(size)
+    except OSError:
+        return None
+    if ver not in (3, 4):
+        return None
+    pos = 0
+    if flags & 0x40:                    # co extended header: bo qua
+        ext = _id3_syncsafe(tag[0:4]) if ver == 4 else int.from_bytes(tag[0:4], "big") + 4
+        pos = ext
+    while pos + 10 <= len(tag):
+        fid = tag[pos:pos + 4]
+        if fid[:1] == b"\x00":
+            break
+        fsz = _id3_syncsafe(tag[pos + 4:pos + 8]) if ver == 4 else int.from_bytes(tag[pos + 4:pos + 8], "big")
+        body = tag[pos + 10:pos + 10 + fsz]
+        pos += 10 + fsz
+        if fid == b"APIC":
+            return _parse_apic(body)
+    return None
+
+
+def _parse_flac_picture(b):
+    """Khoi METADATA_BLOCK_PICTURE cua FLAC -> bytes anh, hoac None."""
+    try:
+        i = 4
+        i += 4 + int.from_bytes(b[i:i + 4], "big")          # mime
+        i += 4 + int.from_bytes(b[i:i + 4], "big")          # mo ta
+        i += 16                                              # rong, cao, do sau mau, so mau
+        n = int.from_bytes(b[i:i + 4], "big")
+        img = b[i + 4:i + 4 + n]
+        return img or None
+    except Exception:
+        return None
+
+
+def flac_cover(path):
+    """Anh bia nhung trong .flac (khoi PICTURE). Chi doc phan metadata dau file."""
+    try:
+        with open(path, "rb") as f:
+            if f.read(4) != b"fLaC":
+                return None
+            for _ in range(64):
+                h = f.read(4)
+                if len(h) < 4:
+                    return None
+                last, typ, ln = h[0] & 0x80, h[0] & 0x7F, int.from_bytes(h[1:4], "big")
+                if typ == 6:
+                    if ln > 16 * 1024 * 1024:
+                        return None
+                    return _parse_flac_picture(f.read(ln))
+                f.seek(ln, 1)
+                if last:
+                    return None
+    except OSError:
+        return None
+    return None
+
+
+def _mp4_find(buf, start, end, path):
+    """Tim atom theo duong dan trong buf[start:end] -> (bat_dau_noi_dung, ket_thuc) hoac None."""
+    pos = start
+    while pos + 8 <= end:
+        size = int.from_bytes(buf[pos:pos + 4], "big")
+        typ = buf[pos + 4:pos + 8]
+        hdr = 8
+        if size == 1:
+            size = int.from_bytes(buf[pos + 8:pos + 16], "big")
+            hdr = 16
+        elif size == 0:
+            size = end - pos
+        if size < hdr:
+            return None
+        if typ == path[0]:
+            body = pos + hdr + (4 if typ == b"meta" else 0)      # meta co 4 byte version/flags
+            stop = min(pos + size, end)
+            if len(path) == 1:
+                return (body, stop)
+            r = _mp4_find(buf, body, stop, path[1:])
+            if r:
+                return r
+        pos += size
+    return None
+
+
+def m4a_cover(path):
+    """Anh bia nhung trong .m4a/.mp4 (atom covr). Doc atom moov, khong doc phan nhac."""
+    buf = None
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, 2)
+            total = f.tell()
+            pos = 0
+            while pos + 8 <= total:
+                f.seek(pos)
+                h = f.read(16)
+                size, typ = int.from_bytes(h[:4], "big"), h[4:8]
+                if size == 1:
+                    size = int.from_bytes(h[8:16], "big")
+                elif size == 0:
+                    size = total - pos
+                if size < 8:
+                    return None
+                if typ == b"moov":
+                    if size > 32 * 1024 * 1024:
+                        return None
+                    f.seek(pos)
+                    buf = f.read(size)
+                    break
+                pos += size
+    except OSError:
+        return None
+    if not buf:
+        return None
+    r = _mp4_find(buf, 0, len(buf), (b"moov", b"udta", b"meta", b"ilst", b"covr"))
+    if not r:
+        return None
+    d = _mp4_find(buf, r[0], r[1], (b"data",))
+    if not d:
+        return None
+    return buf[d[0] + 8:d[1]] or None                       # bo 8 byte loai/ngon ngu
+
+
+
+def cover_bytes(track_path, covers_dir=None):
+    """Anh bia cua bai (bytes), thu theo thu tu:
+       1) file anh roi: find_cover (cung ten, thu muc covers, cover/folder/front/album)
+       2) anh nhung trong file: ID3 (mp3), FLAC PICTURE, M4A covr.
+    Khong co -> None."""
+    p = find_cover(track_path, covers_dir)
+    if p:
+        try:
+            with open(p, "rb") as f:
+                return f.read(4 * 1024 * 1024)
+        except OSError:
+            pass
+    low = (track_path or "").lower()
+    if low.endswith(".mp3"):
+        return id3_cover(track_path)
+    if low.endswith(".flac"):
+        return flac_cover(track_path)
+    if low.endswith((".m4a", ".aac")):
+        return m4a_cover(track_path)
+    return None
+
+
+# ---------------------------------------------------------------- loi bai hat (LRC)
+import bisect as _bisect
+_LRC_TS = re.compile(r"\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]")
+
+
+def parse_lrc(text):
+    """Loi dong bo kieu LRC: [mm:ss.xx]cau hat -> [(giay, cau)] da sap xep."""
+    out = []
+    for line in str(text or "").splitlines():
+        stamps = _LRC_TS.findall(line)
+        if not stamps:
+            continue
+        words = _LRC_TS.sub("", line).strip()
+        for m, sec, frac in stamps:
+            t = int(m) * 60 + int(sec) + (int(frac) / (10 ** len(frac)) if frac else 0.0)
+            out.append((t, words))
+    out.sort(key=lambda x: x[0])
+    return out
+
+
+def parse_lyrics(text):
+    """Chuoi loi (co the la LRC hoac chu thuong) -> {'synced': [...], 'plain': [...]}."""
+    text = str(text or "")
+    synced = parse_lrc(text)
+    if synced:
+        return {"synced": synced, "plain": []}
+    plain = [l.strip() for l in text.splitlines() if l.strip()]
+    return {"synced": [], "plain": plain}
+
+
+def lyric_index(synced, pos):
+    """Dong dang hat o thoi diem pos (giay). -1 neu chua toi dong dau."""
+    if not synced:
+        return -1
+    return _bisect.bisect_right([t for t, _ in synced], pos or 0.0) - 1
+
+
+def local_lyrics(path):
+    """Loi di kem file (ten-bai.lrc hoac ten-bai.txt cung thu muc). -> dict hoac None."""
+    base = os.path.splitext(path)[0]
+    for ext in (".lrc", ".txt"):
+        if os.path.isfile(base + ext):
+            try:
+                with open(base + ext, encoding="utf-8", errors="replace") as f:
+                    lyr = parse_lyrics(f.read(512 * 1024))      # gioi han: file .lrc hong/qua lon khong lam day RAM 1GB
+            except OSError:
+                continue
+            if lyr["synced"] or lyr["plain"]:
+                lyr["state"] = "done"
+                return lyr
+    return None
+
+
+
 # ---------------------------------------------------------------- cai dat (co kiem tra gioi han)
 SLEEP_CHOICES = (0, 15, 30, 45, 60, 90)
+VIEW_CHOICES = ("led", "disc", "cover")
+# Nen LED: kieu hinh, bang mau (mau tam, mau mep), mat do luoi (cot, hang)
+LED_STYLES = ("wave", "bars", "rings", "rain")
+LED_PALETTES = {
+    "xanh": ((120, 240, 120), (37, 244, 238)),
+    "lua": ((255, 240, 120), (255, 90, 60)),
+    "tim": ((255, 170, 240), (138, 58, 255)),
+    "trang": ((255, 255, 255), (120, 120, 135)),
+}
+LED_DENSITY = {"thua": (32, 22), "vua": (44, 22), "day": (64, 30)}
 REPEAT_CHOICES = ("off", "all", "one")
 EQ_PRESETS = {
     "phang": [0, 0, 0, 0, 0],
@@ -108,6 +359,11 @@ EQ_BANDS = (60, 250, 1000, 4000, 12000)   # Hz
 DEFAULTS = {
     "music_root": "/mnt/SDCARD/Music",
     "cover_dir": "",                                   # rong = <music_root>/covers
+    "view": "led",                                     # led | disc | cover (kieu hien thi man Dang phat)
+    "lyrics": True,                                    # hien loi bai hat (file .lrc cung ten)
+    "led_style": "wave",                               # wave | bars | rings | rain
+    "led_palette": "xanh",                             # xem LED_PALETTES
+    "led_density": "vua",                              # thua | vua | day (xem LED_DENSITY)
     "repeat": "all",
     "shuffle": False,
     "sleep_min": 0,
@@ -127,6 +383,11 @@ def clean_settings(raw):
     raw = raw if isinstance(raw, dict) else {}
     s["music_root"] = str(raw.get("music_root") or DEFAULTS["music_root"])
     s["cover_dir"] = str(raw.get("cover_dir") or "")
+    s["view"] = raw.get("view") if raw.get("view") in VIEW_CHOICES else DEFAULTS["view"]
+    s["lyrics"] = bool(raw.get("lyrics", DEFAULTS["lyrics"]))
+    s["led_style"] = raw.get("led_style") if raw.get("led_style") in LED_STYLES else DEFAULTS["led_style"]
+    s["led_palette"] = raw.get("led_palette") if raw.get("led_palette") in LED_PALETTES else DEFAULTS["led_palette"]
+    s["led_density"] = raw.get("led_density") if raw.get("led_density") in LED_DENSITY else DEFAULTS["led_density"]
     s["repeat"] = raw.get("repeat") if raw.get("repeat") in REPEAT_CHOICES else DEFAULTS["repeat"]
     s["shuffle"] = bool(raw.get("shuffle", DEFAULTS["shuffle"]))
     try:
@@ -187,6 +448,19 @@ def save_lists(path, d):
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(d, f, ensure_ascii=False, indent=2)
     os.replace(tmp, path)
+
+
+def remove_playlist(d, name):
+    if name not in d["playlists"]:
+        raise ValueError("khong co playlist")
+    del d["playlists"][name]
+
+
+def remove_from_playlist(d, name, track_id):
+    lst = d["playlists"].get(name)
+    if lst is None:
+        raise ValueError("khong co playlist")
+    d["playlists"][name] = [t for t in lst if t.get("id") != track_id]
 
 
 def toggle_favorite(d, track):

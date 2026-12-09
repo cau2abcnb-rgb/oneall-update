@@ -420,7 +420,7 @@ class App:
         self.eof = False
         self.watch_t0 = time.time(); self.logged_id = None
         log("play %d/%d id=%s url=%s" % (i + 1, len(f.items), v.get("id"), (v.get("play") or "")[:70]))
-        widget_status.write(HERE, "TikTok", "Đang xem: video #%d / %d" % (i + 1, len(f.items)), "Nguồn: %s" % (getattr(f, "label", "") or "Dành cho bạn"))
+        widget_status.write(HERE, "TikTok", "Đang xem: video #%d / %d" % (i + 1, len(f.items)), getattr(f, "label", "") or "Dành cho bạn", (i + 1, len(f.items)))
         self.mpv.cmd("loadfile", url, "replace")
         self.mpv.set("pause", False)
         self.paused = False

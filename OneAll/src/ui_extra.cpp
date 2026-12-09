@@ -316,62 +316,36 @@ void UI::drawDashWidgets(const std::vector<AppEntry>& apps){
   }
 }
 
-// Dong 2 va 3 cua <app>/widget.txt (app tu ghi trang thai). Khong co file -> rong.
-static std::vector<std::string> readWidgetLines(const std::string& appPath){
-  std::vector<std::string> out;
-  std::ifstream f(appPath+"/widget.txt");
-  std::string line;
-  while(out.size()<3&&std::getline(f,line)){
+// Du lieu song cua app (spec): <app>/data/widget.txt (hoac <app>/widget.txt), dang key=value:
+//   title=  sub=  value=  progress=pos/tong  ts=
+// Khong co file hoac khong doc duoc -> rong.
+struct WidgetData{std::string title,sub,value;bool hasProgress{false};double frac{0.0};};
+
+static WidgetData parseWidgetKv(std::istream& in){
+  WidgetData w;std::string line;
+  while(std::getline(in,line)){
     if(!line.empty()&&line.back()=='\r')line.pop_back();
-    out.push_back(line);
+    auto eq=line.find('=');if(eq==std::string::npos)continue;
+    std::string k=line.substr(0,eq),v=line.substr(eq+1);
+    if(k=="title")w.title=v.substr(0,80);
+    else if(k=="sub")w.sub=v.substr(0,80);
+    else if(k=="value")w.value=v.substr(0,20);
+    else if(k=="progress"){
+      auto sl=v.find('/');
+      if(sl!=std::string::npos){
+        double pos=std::atof(v.substr(0,sl).c_str()),tot=std::atof(v.substr(sl+1).c_str());
+        if(tot>0){w.hasProgress=true;w.frac=std::min(1.0,std::max(0.0,pos/tot));}
+      }
+    }
   }
-  return out;
+  return w;
 }
 
-// The nhac lon: dia than (vong tron long nhau), ten bai, thanh tien trinh, nut dieu khien. Chi dung panel/text.
-void UI::drawMusicCard(SDL_Rect box){
-  readNowPlaying();
-  const SDL_Color kAcc{254,44,85,255}, kAcc2{37,244,238,255}, kDisc{20,20,24,255}, kGroove{34,34,40,255};
-  panel(box,18,TH.card);
-  if(!nowAvail_){
-    text("Nghe nhạc: chưa phát bài nào",box.x+24,box.y+box.h/2-10,TH.text2,20);
-    text("A mở Nghe nhạc",box.x+24,box.y+box.h/2+18,TH.muted,15);
-    return;
-  }
-  const bool paused=(nowState_=="pause");
-  // dia than: hinh vuong bo tron het = hinh tron (panel tu cat ban kinh)
-  int D=std::min(box.h-32,240);
-  int vx=box.x+18,vy=box.y+(box.h-D)/2;
-  panel({vx,vy,D,D},D/2,kDisc);
-  for(int k=1;k<=6;k++){
-    int inset=k*(D/16);
-    panel({vx+inset,vy+inset,D-2*inset,D-2*inset},(D-2*inset)/2,(k%2)?kGroove:kDisc);
-  }
-  int L=D/3;                                   // nhan giua dia (mau nhan manh)
-  panel({vx+(D-L)/2,vy+(D-L)/2,L,L},L/2,paused?TH.muted:kAcc);
-  panel({vx+D/2-4,vy+D/2-4,8,8},4,kDisc);      // truc
-  // cot thong tin
-  int tx=vx+D+28, tw=box.x+box.w-tx-24;
-  text(paused?"TẠM DỪNG":"ĐANG PHÁT",tx,box.y+22,paused?TH.muted:kAcc2,13);
-  text(clipUtf8(nowTitle_,36),tx,box.y+44,TH.text,26);
-  if(!nowArtist_.empty())text(clipUtf8(nowArtist_,44),tx,box.y+80,TH.text2,16);
-  // thanh tien trinh + thoi gian
-  auto fmt=[](int sec){char b[16];std::snprintf(b,sizeof b,"%d:%02d",sec/60,sec%60);return std::string(b);};
-  int ty=box.y+box.h-86;
-  panel({tx,ty,tw,6},3,TH.key);
-  if(nowDur_>0){
-    double f=std::min(1.0,std::max(0.0,double(nowPos_)/double(nowDur_)));
-    int fw=int(tw*f);
-    if(fw>0)panel({tx,ty,fw,6},3,kAcc2);
-  }
-  text(fmt(nowPos_),tx,ty+12,TH.muted,13);
-  text(fmt(nowDur_),tx+tw-40,ty+12,TH.muted,13);
-  // nut dieu khien (ky tu ASCII, khong dung bieu tuong)
-  int by=box.y+box.h-46;                        // chu giua nut 44px nam trong card, khong cham mep
-  text("<<",tx+tw/2-110,by,TH.text,20);
-  panel({tx+tw/2-22,box.y+box.h-58,44,44},22,kAcc);
-  text(paused?">":"II",tx+tw/2-(paused?8:12),by,TH.text,20);
-  text(">>",tx+tw/2+70,by,TH.text,20);
+static WidgetData readWidgetData(const std::string& appPath){
+  std::ifstream f(appPath+"/data/widget.txt");
+  if(!f)f.open(appPath+"/widget.txt");
+  if(!f)return WidgetData{};
+  return parseWidgetKv(f);
 }
 
 void UI::drawAppWidget(const AppEntry& a, SDL_Rect box){
@@ -379,13 +353,20 @@ void UI::drawAppWidget(const AppEntry& a, SDL_Rect box){
   int S=std::min(48,box.h-16);
   drawIcon(a,box.x+12,box.y+(box.h-S)/2,S,false);
   int tx=box.x+12+S+12;
-  auto wl=readWidgetLines(a.path);
+  WidgetData w=readWidgetData(a.path);
+  bool live=!w.title.empty()||!w.sub.empty();
   text(clipUtf8(a.name,30),tx,box.y+8,TH.text,18);
-  if(wl.size()>=2&&!wl[1].empty()){
-    text(clipUtf8(wl[1],46),tx,box.y+box.h-40,TH.text2,14);
-    if(wl.size()>=3&&!wl[2].empty())text(clipUtf8(wl[2],46),tx,box.y+box.h-22,TH.muted,13);
+  if(live){
+    if(!w.sub.empty())text(clipUtf8(w.sub,46),tx,box.y+30,TH.text2,14);
+    if(!w.value.empty())text(clipUtf8(w.value,40),tx,box.y+48,TH.muted,13);
+    if(w.hasProgress){                       // thanh tien trinh thay cho dong chu
+      int bw=box.w-(tx-box.x)-16;
+      panel({tx,box.y+box.h-16,bw,6},3,TH.key);
+      int fw=int(bw*w.frac);
+      if(fw>0)panel({tx,box.y+box.h-16,fw,6},3,TH.text);
+    }
   }else{
-    text(a.hidden?"Đã ẩn · A mở":"Đang hiện · A mở",tx,box.y+box.h-24,a.hidden?TH.muted:TH.text2,14);
+    text(a.hidden?"Đã ẩn · A mở":"Lối tắt · A mở",tx,box.y+box.h-24,a.hidden?TH.muted:TH.text2,14);
   }
 }
 }  // namespace oneall
