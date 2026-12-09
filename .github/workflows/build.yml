@@ -1,154 +1,176 @@
-name: Build OneAll (ARM64) + Release OTA
+# One All - kiểm tra, build ARM64 (Zig), đóng gói OTA và phát hành.
+# Đặt file này ở GỐC repo, ngang hàng với thư mục OneAll/ (xem README).
+#   - Đẩy lên nhánh / tạo pull request : chạy kiểm tra + test + build thử.
+#   - Đẩy tag vX.Y.Z                    : thêm đóng gói + tạo GitHub Release.
+#   - Chạy tay (Actions > Run workflow)  : tạo file tải về (artifact), KHÔNG tạo Release.
+# Ký gói (tùy chọn): thêm secret ONEALL_SIGNING_KEY = nội dung file oneall_signing.key.
+name: build-oneall-arm64
 
-# Đẩy tag vX.Y.Z (phải khớp file VERSION) => kiểm tra + build + tạo Release (oneall_update.zip, .sha256, latest.txt).
-# Đẩy nhánh / pull request / bấm chạy tay => kiểm tra + build, chỉ tạo file tải về (artifact), KHÔNG tạo Release.
 on:
   push:
-    tags: ['v*']
     branches: [main, master]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
 permissions:
-  contents: write
-
-concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: true
+  contents: read
 
 env:
-  PYTHONDONTWRITEBYTECODE: "1"     # không để __pycache__ lọt vào cây mã nguồn / gói
+  ZIG_VERSION: "0.17.1"
 
 jobs:
-  build:
+  test:
     runs-on: ubuntu-22.04
-    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: OneAll
     steps:
       - uses: actions/checkout@v4
 
-      - name: Tìm thư mục chứa build_zig.sh
+      - name: Cài công cụ
         run: |
-          # nếu có nhiều bản build_zig.sh thì lấy bản nằm NÔNG nhất
-          F=$(find . -name build_zig.sh -not -path './.git/*' | awk '{print length($0), $0}' | sort -n | head -n1 | cut -d' ' -f2-)
-          if [ -z "$F" ]; then
-            echo "LỖI: repo không có file build_zig.sh. Các file hiện có:"; find . -not -path './.git/*' -type f | head -50
-            echo "=> Hãy đẩy cả thư mục OneAll (có build_zig.sh, src/, VERSION...) lên repo."; exit 1
-          fi
-          echo "APP=$(cd "$(dirname "$F")" && pwd)" >> "$GITHUB_ENV"
-          echo "Tìm thấy: $F"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libsdl2-dev ffmpeg shellcheck g++ make pkg-config
+          python3 -m pip install --quiet pillow numpy cryptography
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Kiểm tra repo đã đẩy đủ file (tools/, tests/, scripts/...)
-        working-directory: ${{ env.APP }}
+      - name: Kiểm tra phiên bản đồng nhất, file cần có, cú pháp
         run: |
-          MISS=0
-          for f in tools/check_release.sh tests/ota_test.sh tests/notify_test.sh tests/icons_ota_test.sh \
-                   tests/i18n_test.py tests/image_test.py VERSION CHANGELOG.md src/main.cpp \
-                   Relax/TikTokLite/.relax_stamp; do
-            if [ ! -e "$f" ]; then echo "THIẾU trên repo: $APP/$f"; MISS=1; fi
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then sh tools/check_release.sh --tag "${GITHUB_REF_NAME}"
+          else sh tools/check_release.sh; fi
+
+      - name: Biên dịch thử native (g++ + SDL2)
+        run: |
+          make clean
+          make CROSS_COMPILE= -j"$(nproc)"
+          make clean
+
+      - name: Test C++
+        working-directory: OneAll/tests
+        run: |
+          for t in dash_layout_test widget_kv_test; do
+            g++ -std=c++17 -I../src "$t.cpp" -o "/tmp/$t"
+            "/tmp/$t"
           done
-          if [ "$MISS" = 1 ]; then
-            echo "=> Repo GitHub chưa có đủ file. Hãy đẩy lại TOÀN BỘ thư mục OneAll (kể cả thư mục tools/, tests/ và file ẩn như .relax_stamp)."
-            echo "   Thư mục hiện có trong $APP:"; ls -la
-            exit 1
-          fi
 
-      - name: Kiểm tra phiên bản đồng nhất + file cần có + cú pháp
-        working-directory: ${{ env.APP }}
+      - name: Test Python
         run: |
-          TAG="";[ "${GITHUB_REF_TYPE}" = "tag" ] && TAG="${GITHUB_REF_NAME}"
-          if [ -n "$TAG" ]; then sh tools/check_release.sh --tag "$TAG"; else sh tools/check_release.sh; fi
+          fail=0
+          for t in tests/*_test.py; do
+            echo "::group::$t"
+            python3 "$t" || { echo "::error::$t lỗi"; fail=1; }
+            echo "::endgroup::"
+          done
+          exit $fail
 
-      - name: Cài công cụ (SDL2 header, Zig, thư viện kiểm thử)
+      - name: Test shell
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libsdl2-dev zip unzip binutils file g++ ffmpeg
-          pip install ziglang cryptography pillow numpy
+          fail=0
+          for t in tests/*_test.sh; do
+            echo "::group::$t"
+            sh "$t" || { echo "::error::$t lỗi"; fail=1; }
+            echo "::endgroup::"
+          done
+          exit $fail
 
-      - name: Chạy bộ kiểm thử
-        working-directory: ${{ env.APP }}
+      - name: ShellCheck (chỉ báo lỗi nặng)
+        run: shellcheck -S error launch.sh install.sh uninstall.sh scripts/*.sh build_zig.sh tools/check_release.sh
+
+  build:
+    needs: test
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: OneAll
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cài Zig + SDL2 (lấy header)
         run: |
-          set -e
-          sh tests/ota_test.sh
-          sh tests/notify_test.sh
-          sh tests/fw_test.sh
-          sh tests/icons_ota_test.sh
-          python3 tests/i18n_test.py
-          python3 tests/image_test.py
-          python3 tests/giaitri_test.py
-          python3 tests/music_core_test.py
-          python3 tests/music_player_test.py
-          python3 tests/music_ui_test.py
-          python3 tests/music_merge_test.py
-          python3 tests/sysoverlay_test.py
-          python3 tests/widget_status_test.py
-          g++ -std=c++17 OneAll/tests/dash_layout_test.cpp -o /tmp/dash_layout && /tmp/dash_layout
-          g++ -std=c++17 OneAll/tests/widget_kv_test.cpp -o /tmp/widget_kv && /tmp/widget_kv
-          GIAITRI_BACKEND=pil python3 tests/giaitri_poster_test.py
-          GIAITRI_BACKEND=pil python3 tests/giaitri_yt_test.py
-          GIAITRI_BACKEND=pil python3 tests/giaitri_ytplay_test.py
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libsdl2-dev zip unzip
+          python3 -m pip install --quiet "ziglang==${ZIG_VERSION}" cryptography
 
-      - name: Build ARM64 bằng Zig
-        working-directory: ${{ env.APP }}
+      - name: Build ARM64 (aarch64, glibc <= 2.27)
         run: sh build_zig.sh
 
-      - name: Đóng gói oneall_update.zip + latest.txt
+      - name: Đóng gói oneall_update.zip
         run: |
-          set -e
-          cd "$APP"
-          VER=$(head -n1 VERSION | tr -d ' \r\n')
-          rm -rf /tmp/pkg && mkdir -p /tmp/pkg/OneAll
-          cp -a . /tmp/pkg/OneAll/
+          set -eu
+          VER="$(head -n1 VERSION | tr -d ' \r\n')"
+          rm -rf /tmp/pkg && mkdir -p /tmp/pkg
+          cp -a . /tmp/pkg/OneAll
           cd /tmp/pkg/OneAll
-          cp "$APP/.zigbuild/oneall" ./oneall
-          rm -rf .zigbuild .git .github .ota ota.conf *.log *.result swap.cfg joymap.conf wifi.conf settings.conf meta.tsv oneall_update.zip* \
-                 Relax/TikTokLite/cache Relax/TikTokLite/data/*.tmp
-          find . \( -name __pycache__ -o -name '*.pyc' -o -name '*.key' \) -prune -exec rm -rf {} +
-          chmod +x oneall launch.sh scripts/*.sh tools/*.sh Relax/TikTokLite/launch.sh Relax/GiaiTri/launch.sh Relax/TikTokLite/bin/mpv
-          cd /tmp/pkg && zip -qr -9 -y "$GITHUB_WORKSPACE/oneall_update.zip" OneAll
+          cp "$GITHUB_WORKSPACE/OneAll/.zigbuild/oneall" ./oneall
+          rm -rf .zigbuild tests .git obj
+          find . \( -name __pycache__ -o -name '*.pyc' -o -name '*.log' -o -name '*.o' -o -name '*.d' -o -name '*.key' \) -prune -exec rm -rf {} +
+          chmod 755 oneall launch.sh install.sh uninstall.sh scripts/*.sh
+          [ -f Relax/TikTokLite/bin/mpv ] && chmod 755 Relax/TikTokLite/bin/mpv || true
+          [ -f Relax/TikTokLite/bin/python3 ] && chmod 755 Relax/TikTokLite/bin/python3 || true
+          cd /tmp/pkg
+          zip -qr -X "$GITHUB_WORKSPACE/oneall_update.zip" OneAll
           cd "$GITHUB_WORKSPACE"
-          SHA=$(sha256sum oneall_update.zip | cut -d' ' -f1)
-          SIZE=$(wc -c < oneall_update.zip | tr -d ' ')
-          echo "$SHA  oneall_update.zip" > oneall_update.zip.sha256
-          {
-            echo "version=$VER"
-            echo "url=https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VER}/oneall_update.zip"
-            echo "sha256=$SHA"
-            echo "size=$SIZE"
-          } > latest.txt
-          cat latest.txt
+          sha256sum oneall_update.zip | awk '{print $1"  oneall_update.zip"}' > oneall_update.zip.sha256
+          echo "VER=$VER" >> "$GITHUB_ENV"
 
-      - name: Kiểm tra gói đã đóng (ELF AArch64, đúng phiên bản, dung lượng, cấu trúc)
-        working-directory: ${{ env.APP }}
+      - name: Kiểm tra gói (ELF AArch64, đúng phiên bản, dung lượng)
         run: sh tools/check_release.sh --zip "$GITHUB_WORKSPACE/oneall_update.zip"
 
-      - name: Ghi chú phát hành từ CHANGELOG
-        working-directory: ${{ env.APP }}
+      - name: Ký gói (nếu có secret ONEALL_SIGNING_KEY)
+        env:
+          SIGNING_KEY: ${{ secrets.ONEALL_SIGNING_KEY }}
         run: |
-          VER=$(head -n1 VERSION | tr -d ' \r\n')
-          awk -v h="## v$VER" 'index($0,h)==1 && !f {f=1; next} f && /^## / {exit} f' CHANGELOG.md > "$GITHUB_WORKSPACE/release_notes.md"
-          if [ ! -s "$GITHUB_WORKSPACE/release_notes.md" ]; then echo "One All v$VER" > "$GITHUB_WORKSPACE/release_notes.md"; fi
-          cat "$GITHUB_WORKSPACE/release_notes.md"
+          set -eu
+          cd "$GITHUB_WORKSPACE"
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VER}/oneall_update.zip"
+          SHA="$(awk '{print $1}' oneall_update.zip.sha256)"
+          if [ -n "${SIGNING_KEY:-}" ]; then
+            umask 077; printf '%s\n' "$SIGNING_KEY" > /tmp/oneall_signing.key
+            python3 OneAll_PC_Tools/oneall_sign.py sign oneall_update.zip --key /tmp/oneall_signing.key --url "$URL" > /tmp/sign.out
+            rm -f /tmp/oneall_signing.key
+            SIG="$(sed -n 's/^sig=//p' /tmp/sign.out | head -n1)"
+            printf 'version=%s\nurl=%s\nsha256=%s\nsig=%s\n' "$VER" "$URL" "$SHA" "$SIG" > latest.txt
+          else
+            if [ -f OneAll/scripts/update_pubkey.hex ]; then
+              echo "::error::Repo có scripts/update_pubkey.hex nên One All chỉ nhận gói có chữ ký; hãy thêm secret ONEALL_SIGNING_KEY."; exit 1
+            fi
+            echo "::warning::Không có ONEALL_SIGNING_KEY, gói không được ký (chấp nhận được vì repo chưa có update_pubkey.hex)."
+            printf 'version=%s\nurl=%s\nsha256=%s\n' "$VER" "$URL" "$SHA" > latest.txt
+          fi
+          cat latest.txt
+
+      - name: Ghi chú phát hành (lấy từ CHANGELOG)
+        run: |
+          awk -v v="## v${VER}" '$0==v || index($0, v" ")==1 {p=1; next} p && /^## v/ {exit} p' OneAll/CHANGELOG.md > "$GITHUB_WORKSPACE/release_notes.md"
+          [ -s "$GITHUB_WORKSPACE/release_notes.md" ] || echo "One All v${VER}" > "$GITHUB_WORKSPACE/release_notes.md"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: oneall-update
+          name: oneall-${{ env.VER }}
           path: |
             oneall_update.zip
             oneall_update.zip.sha256
+            oneall_update.zip.sig
             latest.txt
+            release_notes.md
+          if-no-files-found: ignore
 
-      - name: Tạo GitHub Release (chỉ khi đẩy tag)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
         with:
-          name: One All ${{ github.ref_name }}
-          body_path: release_notes.md
-          fail_on_unmatched_files: true
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          body_path: dist/release_notes.md
           files: |
-            oneall_update.zip
-            oneall_update.zip.sha256
-            latest.txt
+            dist/oneall_update.zip
+            dist/oneall_update.zip.sha256
+            dist/oneall_update.zip.sig
+            dist/latest.txt

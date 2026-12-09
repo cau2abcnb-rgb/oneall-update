@@ -176,7 +176,7 @@ void UI::renderOverlays(){
   }
   if(oskOn_){
     panel({0,0,1024,768},0,C(0,0,0,185));SDL_Rect box{96,120,832,500};panel(box,20,TH.modal);
-    text(oskPurpose_==1?"TÌM APP":"ĐỔI TÊN HIỂN THỊ  (để trống = dùng tên gốc)",box.x+28,box.y+18,TH.accent,19);
+    text(oskPurpose_==1?"TÌM APP":oskPurpose_==3?"NHẮN CHO CHIM TỔNG QUÁN":"ĐỔI TÊN HIỂN THỊ  (để trống = dùng tên gốc)",box.x+28,box.y+18,TH.accent,19);
     panel({box.x+28,box.y+58,box.w-56,48},12,TH.key);text(shortName(osk_.text,52)+"_",box.x+44,box.y+70,TH.textHi,21);
     for(int rr=0;rr<5;rr++){auto k=osk_.row(rr);int n=(int)k.size();int kw=rr==4?96:70,gap=rr==4?4:6;int totalW=n*(kw+gap);int x0=box.x+(box.w-totalW)/2;
       for(int cc=0;cc<n;cc++){SDL_Rect kr{x0+cc*(kw+gap),box.y+126+rr*62,kw,54};bool cur=rr==osk_.r&&cc==osk_.c;panel(kr,10,cur?TH.selStrong:TH.key);text(k[cc],kr.x+(rr==4?10:24),kr.y+14,cur?TH.textHi:TH.text,rr==4?16:21);}}

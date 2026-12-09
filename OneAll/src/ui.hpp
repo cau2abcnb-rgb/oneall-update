@@ -10,6 +10,8 @@
 #include "osk.hpp"
 #include "pngdec.hpp"
 #include "i18n.hpp"
+#include "bird_logic.hpp"
+#include "guard.hpp"
 namespace oneall {
 class UI {
  public:
@@ -51,6 +53,22 @@ class UI {
   void openBgPicker(); void drawBgPicker(); void bgPickerAction(int action);
   SDL_Color winColor() const;
   void drawWifiBar(int x,int yBottom,const SystemSnapshot& s);
+  void drawBird(int cx,int cy,const SystemSnapshot& s);  // chim tổng quản (ui_bird.cpp)
+  void drawBirdBubble();
+  oneall::BirdBrain bird_;
+  // Bước 2–4 (ui_ai.cpp): quét lỗi, chat AI qua proxy, lối vào chim bằng nút
+  Guard guard_; Uint32 guardAt_{0};
+  bool birdFocus_{false};
+  struct ChatLine { std::string role, text; };  // role: me (bạn), bot (chim), sys (thông báo)
+  std::vector<ChatLine> chat_; bool chatOn_{false}; int chatScroll_{0};
+  pid_t aiPid_{-1}; Uint32 aiStart_{0};
+  void guardTick(); void pollAi(); std::string errTagText(const AppEntry& a) const;
+  void openChat(); void closeChat(); void chatAction(int action); void chatSend(const std::string& raw);
+  void trimChat(); void renderChat(); std::vector<std::string> wrapText(const std::string& s, int maxW, int size);
+  void birdFocusAction(int action, const std::vector<AppEntry>& apps); void showErrorReportFor(const std::vector<AppEntry>& apps);
+  std::string aiConf(const std::string& key) const; int aiMaxTurns() const;
+  void aiUsage(std::string& day, int& used) const; void bumpAiUsage(const std::string& day, int used);
+  std::string aiSystemPrompt() const;
   void drawBattery(int xRight,int yCenter,const SystemSnapshot& s); // v1.2.9: icon pin + % ở đầu màn hình, cạnh thanh Wi-Fi
   void drawBadge(int cx,int cy,int r);                               // v1.2.9: chấm đỏ "có bản cập nhật mới"
   // Thông báo cập nhật (v1.2.9): scripts/ota.sh notify ghi .ota/available (One All) và .ota/apps_available (app khác)

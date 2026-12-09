@@ -1,0 +1,5 @@
+# Cấu hình chim tổng quản (đổi tên thành ai.conf rồi đặt cạnh thư mục ONE_ALL)
+# Địa chỉ proxy của bạn (proxy giữ API key, máy Brick không giữ key)
+PROXY_URL=http://192.168.1.10:8787/chat
+# Số lượt chat tối đa mỗi ngày (lượt = mỗi tin bạn gửi)
+MAX_TURNS_PER_DAY=30

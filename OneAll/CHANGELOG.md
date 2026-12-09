@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.7.4
+Số phiên bản **1.7.4** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`.
+
+**Sửa lỗi build/CI:**
+- **Thiếu `.github/workflows/build.yml`** trong gói: viết lại workflow (kiểm tra bản phát hành, test C++/Python/shell, build thử native, build ARM64 bằng Zig, đóng gói OTA, kiểm tra gói, tạo Release khi đẩy tag `vX.Y.Z`). Đặt ở gốc repo, ngang hàng thư mục `OneAll/`. Có thể ký gói qua secret `ONEALL_SIGNING_KEY`.
+- **`build_zig.sh` thiếu 4 file nguồn** (`ui_bird`, `ui_ai`, `bird_logic`, `guard`) nên bước link báo `undefined symbol` (`UI::renderChat`, `UI::chatAction`, `UI::chatSend`, `UI::birdFocusAction`...). Đã thêm đủ, khớp với `Makefile`.
+- `VERSION` và `Relax/GiaiTri/VERSION` còn ghi 1.7.3 trong khi `src/common.hpp` là 1.7.4 (`tools/check_release.sh` báo lỗi); đã đồng bộ, thêm mục CHANGELOG này.
+- `tests/tiktok_settings_render_test.py` thiếu `widget_status.py` khi chạy trên bản sao TikTokLite; đã chép kèm. (Lỗi nằm ở test, app thật không ảnh hưởng vì `ui.py` nạp module từ thư mục `Relax/`.)
+
+**Kiểm tra:** build Zig ra ELF AArch64, glibc tối đa 2.27, không phụ thuộc libstdc++; build native g++ + SDL2 không lỗi; toàn bộ test đạt. Chưa thử trên máy thật.
+
 ## v1.7.3
 Số phiên bản **1.7.3** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`.
 

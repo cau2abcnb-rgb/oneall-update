@@ -35,7 +35,7 @@ fi
 # 3) Biên dịch
 CFLAGS="-target $TARGET -O2"
 OBJS=""
-for f in main ui ui_extra ui_settings ui_wifi ui_bg wifi verify app_manager system_monitor pngdec jpegdec imagefile iconstyle i18n; do
+for f in main ui ui_extra ui_settings ui_wifi ui_bg ui_bird ui_ai bird_logic guard wifi verify app_manager system_monitor pngdec jpegdec imagefile iconstyle i18n; do
   $ZIG c++ $CFLAGS -std=c++17 -Wall -Wextra -I"$ROOT/src" $INC -c "$ROOT/src/$f.cpp" -o "$OUT/obj/$f.o"
   OBJS="$OBJS $OUT/obj/$f.o"
 done
