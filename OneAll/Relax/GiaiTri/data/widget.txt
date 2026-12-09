@@ -1,4 +1,4 @@
 title=Giải trí
-sub=Đang xem: Dracula part 1-1
-value=Thẻ / Archive
-ts=1796788744
+sub=Đang xem: Phim hay
+value=YouTube
+ts=1796807815

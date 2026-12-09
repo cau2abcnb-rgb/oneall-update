@@ -306,7 +306,7 @@ void triRaw(SDL_Renderer*rd,int x,int cy,int w,int h,bool right,SDL_Color c){
 }  // namespace
 
 void UI::drawMusicCard(SDL_Rect box){
-  // Thẻ Nghe nhạc lớn (gộp từ 1.6.6): gradient theo màu bài hát, đĩa than xoay (có ảnh bìa), EQ nhảy, thanh tiến trình mượt,
+  // Thẻ Nghe nhạc lớn (gộp từ 1.6.6, v1.7.3 bỏ đĩa quay): gradient theo màu bài hát, ảnh bìa tĩnh, EQ nhảy, thanh tiến trình mượt,
   // nút Trước / Phát-Dừng / Sau. Co giãn theo `box` (khuyến nghị 916x268; cao tối thiểu ~160). dyOff_ lo phần cuộn.
   readNowPlaying();
   SDL_Renderer* rd=renderer_;if(!rd)return;
@@ -315,8 +315,6 @@ void UI::drawMusicCard(SDL_Rect box){
   const double k=std::clamp(r.h/268.0,0.6,1.0);                     // hệ số co theo chiều cao
   auto sc=[&](int v){return (int)std::lround(v*k);};
   const bool avail=nowAvail_,paused=avail&&nowState_=="pause",playing=avail&&!paused;
-  // góc xoay đĩa: chỉ tăng khi đang phát (dừng thì đứng yên)
-  {double dt=nowSpinT_?(now-nowSpinT_)/1000.0:0.0;if(dt>0.2)dt=0.2;if(playing)nowSpin_+=dt*1.6;nowSpinT_=now;}
   // màu chủ đạo sinh từ tên bài (ổn định giữa các lần mở)
   unsigned hsh=2166136261u;for(unsigned char ch:nowTitle_+nowArtist_)hsh=(hsh^ch)*16777619u;
   const double hue=avail?double(hsh%360):215.0;
@@ -329,48 +327,34 @@ void UI::drawMusicCard(SDL_Rect box){
   auto rect=[&](int x,int y,int w,int h,SDL_Color c){SDL_SetRenderDrawBlendMode(rd,SDL_BLENDMODE_BLEND);SDL_SetRenderDrawColor(rd,c.r,c.g,c.b,c.a);SDL_Rect q{x,y+oy,w,h};SDL_RenderFillRect(rd,&q);};
   auto circ=[&](int x,int y,int rr,SDL_Color c){fillCircleRaw(rd,x,y+oy,rr,c);};
 
-  // ---------------- đĩa than bên trái
-  const int R=sc(96),cx=r.x+36+R,cy=r.y+r.h/2;
-  for(int i=0;i<4;i++)circ(cx,cy,R+sc(22)-i*sc(5),SDL_Color{acc.r,acc.g,acc.b,(Uint8)(avail?9:4)}); // quầng sáng
-  circ(cx,cy,R+3,SDL_Color{0,0,0,90});
-  circ(cx,cy,R,SDL_Color{16,16,20,255});
-  SDL_SetRenderDrawBlendMode(rd,SDL_BLENDMODE_BLEND);
-  for(int i=0;i<7;i++)ringRaw(rd,cx,cy+oy,sc(50+i*7),SDL_Color{58,58,68,255});                // rãnh đĩa
-  for(int w=0;w<2;w++)for(int j=-12;j<=12;j++){                                               // vệt sáng xoay
-    double a=nowSpin_+w*3.14159265+j*0.022;int al=36-std::abs(j)*2;SDL_SetRenderDrawColor(rd,255,255,255,(Uint8)al);
-    SDL_RenderDrawLine(rd,cx+(int)(std::cos(a)*sc(46)),cy+oy+(int)(std::sin(a)*sc(46)),cx+(int)(std::cos(a)*(R-3)),cy+oy+(int)(std::sin(a)*(R-3)));}
-  // ảnh bìa lấy từ tag file nhạc (ID3/FLAC/M4A), ảnh cùng thư mục hoặc ảnh tải về: nạp 1 lần mỗi khi đổi bài, cắt tròn
+  // ---------------- ảnh bìa bên trái (tĩnh, không quay)
+  const int S=std::min(sc(192),r.h-24),ax=r.x+28,ay=r.y+(r.h-S)/2;
+  // ảnh bìa lấy từ tag file nhạc (ID3/FLAC/M4A), ảnh cùng thư mục hoặc ảnh tải về: nạp 1 lần mỗi khi đổi bài
   if(nowCover_!=coverLoaded_){
     coverLoaded_=nowCover_;
     if(coverTex_){SDL_DestroyTexture(coverTex_);coverTex_=nullptr;}
     if(!nowCover_.empty()){
       Image im;std::string err;
       if(loadBackgroundFile(musicDataDir()+"/cover.img",160,160,im,err)&&im.w==160&&im.h==160){
-        for(int y=0;y<160;y++)for(int x=0;x<160;x++){
-          double d=std::sqrt((x-79.5)*(x-79.5)+(y-79.5)*(y-79.5));
-          im.rgba[((size_t)y*160+x)*4+3]=(std::uint8_t)(std::clamp(80.0-d,0.0,1.0)*255);}
         coverTex_=textureFromImage(im);if(coverTex_)SDL_SetTextureBlendMode(coverTex_,SDL_BLENDMODE_BLEND);
       }
     }
   }
-  if(avail&&coverTex_){                                                                      // bìa album quay như đĩa
-    const int cs=sc(160);SDL_Rect dst{cx-cs/2,cy+oy-cs/2,cs,cs};
-    SDL_RenderCopyEx(rd,coverTex_,nullptr,&dst,std::fmod(nowSpin_*57.29578,360.0),nullptr,SDL_FLIP_NONE);
-    ringRaw(rd,cx,cy+oy,cs/2,SDL_Color{255,255,255,60});
-    circ(cx,cy,7,SDL_Color{10,10,12,255});ringRaw(rd,cx,cy+oy,7,SDL_Color{255,255,255,70});
+  circ(ax+S/2,ay+S/2,S/2+sc(14),SDL_Color{acc.r,acc.g,acc.b,(Uint8)(avail?10:4)});       // quầng sáng nhẹ
+  gradRoundRaw(rd,SDL_Rect{ax-2,ay-2+oy,S+4,S+4},14*TH.radiusPct/100,SDL_Color{0,0,0,90},SDL_Color{0,0,0,90}); // viền tối
+  if(avail&&coverTex_){
+    SDL_Rect dst{ax,ay+oy,S,S};SDL_RenderCopy(rd,coverTex_,nullptr,&dst);
   }else{
-    circ(cx,cy,sc(40),avail?hsvc(hue,0.62,0.88):SDL_Color{70,82,108,255});                   // nhãn giữa
-    ringRaw(rd,cx,cy+oy,sc(40),SDL_Color{255,255,255,70});
-    if(avail&&!nowTitle_.empty()){
+    gradRoundRaw(rd,SDL_Rect{ax,ay+oy,S,S},12*TH.radiusPct/100,avail?hsvc(hue,0.62,0.88):SDL_Color{70,82,108,255},avail?hsvc(hue+35,0.7,0.55):SDL_Color{44,52,72,255});
+    if(avail&&!nowTitle_.empty()){                                                         // chữ cái đầu của bài
       unsigned char c0=(unsigned char)nowTitle_[0];size_t n=c0<0x80?1:((c0>>5)==6?2:((c0>>4)==14?3:4));
       std::string letter=nowTitle_.substr(0,std::min(n,nowTitle_.size()));if(n==1)letter[0]=(char)std::toupper(c0);
-      int tw=textWidth(letter,28);text(letter,cx-tw/2,cy-18,hsvc(hue,0.65,0.22),28);
-    }
-    if(!avail)circ(cx,cy,5,SDL_Color{10,10,12,255});   // lỗ giữa đĩa (khi có bài thì để chữ cái đầu cho rõ)
+      int tw=textWidth(letter,56);text(letter,ax+S/2-tw/2,ay+S/2-34,hsvc(hue,0.65,0.20),56);
+    }else{int tw=textWidth("♪",56);text("♪",ax+S/2-tw/2,ay+S/2-34,SDL_Color{255,255,255,110},56);}
   }
 
   // ---------------- khu vực bên phải
-  const int x0=cx+R+32,x1=r.x+r.w-30,wR=std::max(60,x1-x0);
+  const int x0=ax+S+32,x1=r.x+r.w-30,wR=std::max(60,x1-x0);
   // nhãn trạng thái + EQ
   circ(x0+5,r.y+sc(34),5,playing?acc:faint);
   text(playing?"ĐANG PHÁT":(paused?"TẠM DỪNG":"NGHE NHẠC"),x0+20,r.y+sc(24),playing?acc:subtle,16);
@@ -428,7 +412,7 @@ void UI::drawMusicCard(SDL_Rect box){
 // File dashboard.layout (cạnh One All): mỗi dòng một widget, '#' là chú thích:
 //   music <x> <y> <w> <h>               dải Nghe nhạc
 //   app <thư_mục_app> <x> <y> <w> <h>   icon + tên + trạng thái của một app
-// Tọa độ theo màn hình 1024x768. Không có file -> dùng bố cục mặc định (dải Nghe nhạc như cũ).
+// Tọa độ theo màn hình 1024x768. Không có file -> chế độ ô tự động (Dashboard cuộn được, thẻ nhạc + thẻ mọi app).
 namespace {
 struct DashWidget{std::string kind,arg;SDL_Rect box;bool big{false};};
 constexpr int kScreenW=1024,kScreenH=768,kMaxWidgets=8,kMinW=120,kMinH=40;
@@ -458,7 +442,7 @@ std::vector<DashWidget> parseDashLayout(const std::string& text){
 }
 
 std::vector<DashWidget> defaultDashLayout(){
-  return {DashWidget{"music","",SDL_Rect{48,610,916,64}}};
+  return {DashWidget{"auto","",SDL_Rect{0,0,kScreenW,kScreenH}}};   // mac dinh: Dashboard cuon (the nhac lon + the he thong + the moi app)
 }
 }  // namespace
 
@@ -559,7 +543,7 @@ void UI::rebuildDashTiles(){
   for(const auto&a:relaxItems_){if(a.id=="Music"||!seen.insert(a.id).second)continue;dashTiles_.push_back(DashTile{a,true});}
   const size_t firstNormal=dashTiles_.size();
   for(const auto&a:cachedApps_){
-    if(dashTiles_.size()>=24)break;                       // giới hạn để máy 1 GB RAM không nặng
+    if(dashTiles_.size()>=36)break;                       // giới hạn để máy 1 GB RAM không nặng
     const std::string l=lowerA(a.id);if(a.hidden||l.rfind("oneall",0)==0||l.rfind("one_all",0)==0)continue;
     if(!seen.insert(a.id).second)continue;dashTiles_.push_back(DashTile{a,false});
   }

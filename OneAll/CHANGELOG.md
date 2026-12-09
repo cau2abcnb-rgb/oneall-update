@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.7.3
+Số phiên bản **1.7.3** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`.
+
+- **Dashboard cuộn được là mặc định** (không cần file `dashboard.layout`): thẻ Nghe nhạc lớn, thẻ hệ thống, rồi một thẻ cho mọi app (tăng tối đa từ 24 lên 36). Lên/Xuống cuộn, kéo xuống hết cỡ để chọn thẻ, A mở app, B về đầu. Ai đã có `dashboard.layout` thì giữ nguyên bố cục cũ (thêm dòng `auto` để dùng chế độ cuộn).
+- **Bỏ đĩa quay** ở thẻ Nghe nhạc: nay là ảnh bìa vuông tĩnh (hoặc ô màu theo bài kèm chữ cái đầu khi không có ảnh). Không còn tính góc xoay mỗi khung hình nên nhẹ CPU hơn.
+- Kiểm thử lại toàn bộ; đã dựng native bằng SDL2 và chụp ảnh Dashboard kiểm tra. Chưa thử trên máy thật.
+
 ## v1.7.2
 Số phiên bản **1.7.2** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`.
 
