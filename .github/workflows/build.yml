@@ -26,7 +26,7 @@ jobs:
       run:
         working-directory: OneAll
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Cài công cụ
         run: |
@@ -83,7 +83,7 @@ jobs:
       run:
         working-directory: OneAll
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Cài Zig + SDL2 (lấy header)
         run: |
@@ -141,10 +141,10 @@ jobs:
 
       - name: Ghi chú phát hành (lấy từ CHANGELOG)
         run: |
-          awk -v v="## v${VER}" '$0==v || index($0, v" ")==1 {p=1; next} p && /^## v/ {exit} p' OneAll/CHANGELOG.md > "$GITHUB_WORKSPACE/release_notes.md"
+          awk -v v="## v${VER}" '$0==v || index($0, v" ")==1 {p=1; next} p && /^## v/ {exit} p' CHANGELOG.md > "$GITHUB_WORKSPACE/release_notes.md"
           [ -s "$GITHUB_WORKSPACE/release_notes.md" ] || echo "One All v${VER}" > "$GITHUB_WORKSPACE/release_notes.md"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: oneall-${{ env.VER }}
           path: |
@@ -162,7 +162,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v5
         with:
           path: dist
           merge-multiple: true
