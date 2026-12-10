@@ -6,6 +6,7 @@
 #include <cmath>
 #include <string>
 #include <algorithm>
+#include <cstdint>
 namespace oneall {
 
 struct BirdPose{double cx{0}, cy{0}, scale{1}, angle{0}; bool flying{false};};
@@ -57,6 +58,77 @@ inline std::string clipChars(const std::string&s,size_t maxChars){
   if(i>=s.size())return s;
   return s.substr(0,i)+"...";
 }
+
+// ---------------------------------------------------------------- săn sâu khi rảnh (v1.8.2)
+// Chim rời ổ, lượn vòng qua vùng menu, lao xuống bắt một con sâu (= một lỗi nhỏ), rồi về ổ.
+namespace bf {
+constexpr double kHuntRoamStart=0.6;   // giây: hết cất cánh, bắt đầu lượn
+constexpr double kHuntSwoop=3.0;       // giây: bắt đầu lao xuống sâu
+constexpr double kHuntCatch=4.2;       // giây: bắt được sâu
+constexpr double kHuntBack=4.8;        // giây: hết giữ sâu, bắt đầu về ổ
+constexpr double kHuntEnd=6.0;         // giây: về đậu xong
+constexpr double kHuntRoamPeriod=2.5;  // giây: một vòng lượn
+}
+struct HuntPose{double cx{0}, cy{0}, scale{1}, angle{0}; bool flying{false}, caught{false};};
+
+// 64-bit -> 32-bit trộn bit (splitmix kiểu đơn giản), để chọn ngẫu nhiên có thể kiểm thử.
+inline uint32_t huntMix(uint32_t x){x+=0x9E3779B9u;x=(x^(x>>16))*0x85EBCA6Bu;x=(x^(x>>13))*0xC2B2AE35u;return x^(x>>16);}
+inline double huntUnit(uint32_t seed){return (huntMix(seed)>>8)/16777216.0;}   // [0,1)
+// Khoảng cách giữa hai lần săn: 5-10 giây.
+inline double huntDelaySec(uint32_t seed){return 5.0+5.0*huntUnit(seed);}
+// Vị trí con sâu: trong vùng menu, tránh mép và header.
+inline void huntTarget(uint32_t seed,double&bx,double&by){bx=120.0+780.0*huntUnit(seed*7u+1u);by=230.0+410.0*huntUnit(seed*13u+5u);}
+
+inline HuntPose huntPose(double t,double nx,double ny,double bx,double by){
+  using namespace bf;
+  auto ease=[](double u){u=std::clamp(u,0.0,1.0);return u*u*(3.0-2.0*u);};
+  auto roam=[&](double tau,double&x,double&y){
+    const double w=2.0*kPi/kHuntRoamPeriod;
+    x=512.0+300.0*std::sin(w*tau);
+    y=380.0+110.0*std::sin(2.0*w*tau+0.5);
+  };
+  HuntPose p;p.cx=nx;p.cy=ny;p.scale=1.15;
+  if(t<=0)return p;
+  double rx0,ry0;roam(0.0,rx0,ry0);
+  if(t<kHuntRoamStart){                       // cất cánh: từ ổ đến điểm bắt đầu lượn
+    const double u=ease(t/kHuntRoamStart);
+    p.cx=nx+(rx0-nx)*u;p.cy=ny+(ry0-ny)*u;p.scale=1.15-0.05*u;p.angle=0;p.flying=true;return p;
+  }
+  if(t<kHuntSwoop){                           // lượn vòng số 8 quanh vùng menu
+    const double tau=t-kHuntRoamStart;
+    roam(tau,p.cx,p.cy);
+    const double ramp=std::min(1.0,tau/0.4),settle=std::min(1.0,(kHuntSwoop-t)/0.4);   // nghiêng vào/ra êm, nối với cất cánh và lao xuống
+    p.scale=1.1;p.angle=10.0*std::cos(2.0*kPi*tau/kHuntRoamPeriod)*ramp*settle;p.flying=true;return p;
+  }
+  double sx,sy;roam(kHuntSwoop-kHuntRoamStart,sx,sy);   // điểm rời vòng lượn
+  if(t<kHuntCatch){                           // lao xuống con sâu
+    const double u=ease((t-kHuntSwoop)/(kHuntCatch-kHuntSwoop));
+    p.cx=sx+(bx-sx)*u;p.cy=sy+(by-sy)*u;p.scale=1.1-0.05*u;p.angle=-8.0*u;p.flying=true;return p;
+  }
+  if(t<kHuntBack){                            // ngoạm con sâu, lơ lửng tại chỗ
+    p.cx=bx;p.cy=by+2.0*std::sin((t-kHuntCatch)*8.0);p.scale=1.05;p.angle=-8.0;p.flying=true;p.caught=true;return p;
+  }
+  if(t<kHuntEnd){                             // về ổ
+    const double u=ease((t-kHuntBack)/(kHuntEnd-kHuntBack));
+    p.cx=bx+(nx-bx)*u;p.cy=by+(ny-by)*u;p.scale=1.05+0.1*u;p.angle=-8.0*(1.0-u);p.flying=true;p.caught=true;return p;
+  }
+  p.cx=nx;p.cy=ny;p.scale=1.15;p.flying=false;p.caught=true;return p;
+}
+
+// Câu nói "nhân sinh" khi bay; câu cuối khi bắt được sâu.
+inline const char* huntLine(uint32_t seed){
+  static const char* const kLines[]={
+    "Nhân sinh là gì nhỉ?",
+    "Chán quá, ai chơi với mình không?",
+    "Bay một vòng cho khỏe người.",
+    "Hôm nay menu yên ghê...",
+    "Mình có nên nghỉ hưu không ta?",
+    "Sống, bay, bắt sâu, rồi về tổ.",
+    "Ai để sâu ở menu thế này?",
+    "Đời chim mà, tìm sâu là vui."};
+  return kLines[huntMix(seed*3u+11u)%8u];
+}
+inline const char* huntCatchLine(){return "Bắt được con sâu! À, đây là một lỗi nhỏ.";}
 
 struct ExitInfo{bool alarming{false}; std::string text;};
 

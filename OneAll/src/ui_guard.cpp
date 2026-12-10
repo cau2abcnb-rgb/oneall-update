@@ -72,8 +72,9 @@ void UI::drawBirdHeader(){
   const int mood=birdMood();const Uint32 now=SDL_GetTicks();
   const double amp=mood==kBored?0.0:(mood==kSad?1.0:2.0),per=mood==kSad?700.0:(mood==kThink?180.0:340.0);
   SDL_Rect r=birdRect_;r.y+=(int)std::lround(std::sin(now/per)*amp);
+  {const int keepDy=dyOff_;dyOff_=0;drawNest();dyOff_=keepDy;}   // ổ luôn hiện, chim đậu trên ổ (bản vá: v1.8.1 thiếu ổ khi chim bình thường)
   if(birdFocus_)panel({birdRect_.x-8,birdRect_.y-4,birdRect_.w+16,birdRect_.h+8},16,TH.selStrong);
-  drawBird(r,mood);
+  if(huntStart_==0)drawBird(r,mood);   // đang đi săn thì chim không ở ổ (ổ vẫn hiện, trống)
   if(guardE_>0&&!chatOn_)drawBadge(birdRect_.x+birdRect_.w-4,birdRect_.y+6,6);
   if(birdFocus_)text("A  Chat với AI",birdRect_.x+birdRect_.w+14,birdRect_.y+18,TH.muted,14);
 }
@@ -264,6 +265,53 @@ void UI::drawBirdAlert(){
   text(thinking?std::string("Đang chờ AI...     B Đóng"):std::string(guardFile_.empty()?"":"A Xem báo cáo     ")+"X Hỏi AI giải thích     B Đóng",bx+20,hy,TH.muted,14);
   const double total=std::max(1.0,(double)(alertEnd_-alertStart_)),remain=std::max(0.0,(double)(alertEnd_-now));
   panel({bx+20,by+bh-10,std::max(2,(int)((bw-40)*std::min(1.0,remain/total))),3},2,TH.bad);   // thanh đếm ngược tự đóng
+}
+// ------------------------------------------------------------------ chim săn sâu khi rảnh (v1.8.2)
+// Rảnh tay >= 5 giây thì cứ 5-10 giây chim rời ổ, bắt một con sâu trong menu, rồi về ổ. Chỉ là hình vẽ: không chặn phím.
+void UI::drawHunt(){
+  if(!renderer_)return;
+  const Uint32 now=SDL_GetTicks()?SDL_GetTicks():1;
+  const bool busy=alertOn_||chatOn_||confirm_||detail_||menu_||oskOn_;
+  if(busy){huntStart_=0;huntNext_=0;return;}
+  if(huntStart_==0){
+    if(now-lastInputAt_<5000)return;                                   // đang bấm phím: chưa săn
+    if(huntNext_==0){huntNext_=now+(Uint32)(huntDelaySec(huntSeed_)*1000.0);return;}
+    if(now<huntNext_)return;
+    huntStart_=now;huntSeed_++;
+    huntTarget(huntSeed_,huntBx_,huntBy_);
+    huntSay_=huntLine(huntSeed_);
+    return;
+  }
+  const double t=(now-huntStart_)/1000.0;
+  if(t>=bf::kHuntEnd){                                                  // về ổ xong: đặt lịch lần sau
+    huntStart_=0;huntNext_=now+(Uint32)(huntDelaySec(huntSeed_)*1000.0);
+    return;
+  }
+  const SDL_Rect b=birdRect_;
+  const double nx=b.x+b.w/2.0,ny=b.y+b.h/2.0;
+  const HuntPose p=huntPose(t,nx,ny,huntBx_,huntBy_);
+  // con sâu: ngọ nguậy trên menu cho tới lúc bị bắt
+  if(!p.caught){
+    const int wig=(int)std::lround(std::sin(now/90.0)*2.0);
+    const int bx=(int)std::lround(huntBx_)-14+wig,by=(int)std::lround(huntBy_)-4;
+    panel({bx,by,28,10},5,C(110,200,90,255));
+    panel({bx+9,by-3,8,8},4,C(90,170,70,255));
+    panel({bx+19,by+1,6,6},3,C(90,170,70,255));
+  }
+  // chim
+  const int bw0=(int)std::lround(b.w*p.scale),bh0=(int)std::lround(b.h*p.scale);
+  const SDL_Rect br{(int)std::lround(p.cx-bw0/2.0),(int)std::lround(p.cy-bh0/2.0),bw0,bh0};
+  drawBird(br,t<bf::kHuntCatch?kTalk:kHappy,p.angle);   // đang bay tìm sâu thì nhép miệng nói
+  // bong bóng nói chuyện: hiện sau khi chim cất cánh
+  if(t<0.4)return;
+  const std::string msg=p.caught?std::string(huntCatchLine()):huntSay_;
+  const int tw=textWidth(msg,16);
+  const int w=std::min(440,tw+32),h=44;
+  const int bx=std::clamp((int)std::lround(p.cx)-w/2,40,1024-40-w);
+  const int by=std::clamp((int)std::lround(p.cy)-bh0/2-h-14,110,700);
+  panel({bx-2,by-2,w+4,h+4},16,TH.selStrong);
+  panel({bx,by,w,h},14,TH.modal);
+  text(msg,bx+16,by+12,TH.text,16);
 }
 // ------------------------------------------------------------------ chat
 std::vector<std::string> UI::wrapText(const std::string& s,int size,int maxW){

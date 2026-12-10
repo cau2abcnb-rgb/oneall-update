@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.8.2
+Số phiên bản **1.8.2** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`.
+
+- **Ổ chim luôn hiện**: v1.8.1 chỉ vẽ ổ khi chim bay báo lỗi, lúc bình thường ổ bị mất. Nay ổ vẽ trước chim, chim đậu trên ổ khi không có lỗi.
+- **Chim đi săn khi rảnh**: rảnh tay 5 giây thì cứ 5-10 giây chim rời ổ, lượn quanh menu, lao xuống bắt một con sâu (= một lỗi nhỏ), rồi về ổ. Vừa bay vừa nói chuyện trong bong bóng, và câu nói chỉ là hình vẽ, không chặn phím. Không chạy khi đang báo lỗi, chat, hộp thoại hoặc bàn phím ảo. Logic (đường bay, lịch, câu nói) nằm trong `src/birdflight.hpp`, kiểm thử ở `tests/bird_hunt_test.cpp` (15 kiểm tra).
+- **OTA bớt báo lỗi giả**: máy có chứng chỉ hệ thống không khớp sẽ tự thử `assets/cacert.pem` (kiểm tra chứng chỉ đầy đủ như cũ). Trước đây mỗi lần như vậy đều ghi lỗi curl (rc=60) vào `ota.log` dù tải đã thành công, làm báo cáo lỗi bị nhiễu. Nay chỉ ghi chi tiết lỗi khi tải thất bại hẳn.
+
 ## v1.8.1
 Số phiên bản **1.8.1** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`.
 

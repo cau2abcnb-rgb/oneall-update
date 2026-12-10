@@ -177,8 +177,7 @@ fetch_once(){ # $1 url $2 out $3 secure|insecure $4 keep|clean (clean = bỏ LD_
   while kill -0 "$fp" 2>/dev/null; do dl_prog "$2"; sleep 1; done
   wait "$fp"; FETCH_RC=$?
   [ "$FETCH_RC" -eq 0 ] && dl_prog "$2"
-  cat "$FERR" >> "$LOG" 2>/dev/null
-  [ "$FETCH_RC" -eq 0 ] && [ -s "$2" ]; }
+  [ "$FETCH_RC" -eq 0 ] && [ -s "$2" ]; }   # chi tiết lỗi curl chỉ ghi khi cả fetch() thất bại (xem fetch)
 err_has(){ grep -qi "$1" "$FERR" 2>/dev/null; }
 tls_err(){ case "$FETCH_RC" in 35|51|53|54|58|59|60|77|83|90|91) return 0;; esac
   err_has 'certif\|ssl\|tls\|verif\|handshake\|trust\|expired\|not yet valid'; }
@@ -197,7 +196,7 @@ fetch_why(){
 fetch(){ # $1 url $2 out ; thất bại thì đặt FETCH_WHY
   [ -n "$TOOL" ] || { fetch_why; log "không có curl/wget"; return 127; }
   if fetch_once "$1" "$2" secure keep; then return 0; fi
-  log "tải lỗi ($TOOL, secure, keep) rc=$FETCH_RC: $(tail -n1 "$FERR" 2>/dev/null)"
+  tls_err && log "chứng chỉ hệ thống không khớp (rc=$FETCH_RC), thử assets/cacert.pem"   # thông tin, không phải lỗi
   # Cách 1: thư viện One All (LD_LIBRARY_PATH) làm curl/wget của firmware nạp nhầm lib
   if [ "$FETCH_RC" -eq 127 ] || [ "$FETCH_RC" -eq 126 ] || err_has 'error while loading\|symbol\|GLIBC\|\.so'; then
     if fetch_once "$1" "$2" secure clean; then log "OK khi bỏ LD_LIBRARY_PATH"; return 0; fi
@@ -207,13 +206,12 @@ fetch(){ # $1 url $2 out ; thất bại thì đặt FETCH_WHY
   if tls_err && [ "$TOOL" = curl ] && [ -s "$CABUNDLE" ]; then
     USE_CA=1
     if fetch_once "$1" "$2" secure keep; then log "OK với assets/cacert.pem đi kèm"; return 0; fi
-    log "tải lỗi (curl, secure, cacert.pem) rc=$FETCH_RC: $(tail -n1 "$FERR" 2>/dev/null)"
   fi
   # Cách 2: thiếu CA / đồng hồ sai -> bỏ kiểm tra chứng chỉ, CHỈ khi đã có khóa ký (gói vẫn bắt buộc chữ ký Ed25519 + sha256)
   if tls_err; then
     if fetch_once "$1" "$2" insecure keep; then log "Tải không kiểm tra chứng chỉ TLS (máy thiếu CA)"; return 0; fi
-    log "tải lỗi ($TOOL, insecure) rc=$FETCH_RC: $(tail -n1 "$FERR" 2>/dev/null)"
   fi
+  cat "$FERR" >> "$LOG" 2>/dev/null   # chi tiết cuối cùng (chỉ khi thất bại hẳn)
   fetch_why; return 1; }
 
 do_online(){ # $1 = verbose

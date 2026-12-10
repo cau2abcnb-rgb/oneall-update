@@ -1,4 +1,4 @@
-# AThu - One All - v1.8.1
+# AThu - One All - v1.8.2
 
 ## Cài nhanh trên TrimUI Brick / Brick Pro (Stock OS)
 
@@ -7,7 +7,7 @@
 3. Nếu không lên hình hoặc nút không nhận: mở `ONE_ALL/oneall.log` (nó ghi lỗi SDL, font và tên tay cầm). Muốn chỉnh nút, đổi `joymap.conf.example` thành `joymap.conf` và sửa số nút.
 
 
-## Mới ở v1.8.1 (Chim AThu bay quanh ổ báo lỗi, nói lỗi trong bong bóng)
+## Mới ở v1.8.2 (Chim AThu bay quanh ổ báo lỗi, nói lỗi trong bong bóng)
 
 - **App lỗi hoặc crash** thì chim rời ổ (ổ để trống), **bay vòng số 8 quanh ổ** rồi đậu lại cạnh ổ và **nói lỗi** trong bong bóng thoại (chữ chạy từng chữ, chim nhép miệng). Có dấu **!** đỏ trên chim và thanh đếm ngược tự đóng.
 - Báo ngay khi app thoát lỗi: tín hiệu (SIGSEGV, SIGKILL = hết RAM, SIGABRT...), mã 126/127 (thiếu quyền/thiếu file), hoặc thoát mã lỗi chỉ vài giây sau khi mở. App thoát mã lỗi thường sau khi đã chạy lâu, hoặc do bạn tự tắt (SIGTERM), thì chỉ hiện thông báo chữ như cũ, chim không bay.
@@ -75,7 +75,7 @@ One All chạy trên nhiều firmware TrimUI Brick: **Stock OS, CrossMix-OS, Sto
 - Tìm kiếm khi tikwm.com chặn (403): thử **nguồn dự phòng**, báo lý do bằng tiếng Việt, rồi dùng video đã lưu; nút **Tải lại bằng cách khác** (Menu Y).
 - **Tiết kiệm pin** tự bật khi pin ≤ 30%, **gợi ý tìm kiếm** từ video đã thích, lưu 40/100/200 video để xem lại, tự nhờ One All bật WiFi khi mở.
 - Kèm pygame (giao diện nhanh hơn); không có thì dùng Pillow. Chi tiết: `CHANGELOG.md`.
-- Phát hành: đẩy tag `v1.8.1` lên GitHub, workflow tự build + tạo Release (xem `.github/workflows/build.yml`).
+- Phát hành: đẩy tag `v1.8.2` lên GitHub, workflow tự build + tạo Release (xem `.github/workflows/build.yml`).
 
 ## Yêu thích và ngôn ngữ (v1.4.0)
 
