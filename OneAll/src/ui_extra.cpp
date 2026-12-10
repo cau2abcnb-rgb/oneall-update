@@ -176,7 +176,7 @@ void UI::renderOverlays(){
   }
   if(oskOn_){
     panel({0,0,1024,768},0,C(0,0,0,185));SDL_Rect box{96,120,832,500};panel(box,20,TH.modal);
-    text(oskPurpose_==1?"TÌM APP":oskPurpose_==3?"HỎI CHIM ATHU  (gõ không dấu cũng được)":"ĐỔI TÊN HIỂN THỊ  (để trống = dùng tên gốc)",box.x+28,box.y+18,TH.accent,19);
+    text(oskPurpose_==1?"TÌM APP":oskPurpose_==3?"HỎI CHIM ATHU  (gõ không dấu cũng được)":oskPurpose_==4?"ĐẶT TÊN CHO CHIM  (để trống = Chim AThu)":"ĐỔI TÊN HIỂN THỊ  (để trống = dùng tên gốc)",box.x+28,box.y+18,TH.accent,19);
     panel({box.x+28,box.y+58,box.w-56,48},12,TH.key);text(shortName(osk_.text,52)+"_",box.x+44,box.y+70,TH.textHi,21);
     for(int rr=0;rr<5;rr++){auto k=osk_.row(rr);int n=(int)k.size();int kw=rr==4?96:70,gap=rr==4?4:6;int totalW=n*(kw+gap);int x0=box.x+(box.w-totalW)/2;
       for(int cc=0;cc<n;cc++){SDL_Rect kr{x0+cc*(kw+gap),box.y+126+rr*62,kw,54};bool cur=rr==osk_.r&&cc==osk_.c;panel(kr,10,cur?TH.selStrong:TH.key);text(k[cc],kr.x+(rr==4?10:24),kr.y+14,cur?TH.textHi:TH.text,rr==4?16:21);}}
@@ -238,12 +238,29 @@ bool UI::startMusicService(bool autoplay){
   int st=0;waitpid(c,&st,0);return true;
 }
 // A trên thẻ Nghe nhạc (Dashboard): không mở app. Đang phát -> tạm dừng, đang tạm dừng -> phát tiếp, chưa chạy -> bật dịch vụ nền phát bài gần nhất.
+// v1.8.3: có ít nhất một file nhạc trong thư mục Music trên thẻ (quét nông, có giới hạn để không treo máy).
+static bool musicRootHasAudio(){
+  static const char* const kExt[]={".mp3",".flac",".ogg",".m4a",".aac",".wav",".opus"};
+  std::error_code ec;
+  const std::filesystem::path root="/mnt/SDCARD/Music";
+  if(!std::filesystem::is_directory(root,ec))return false;
+  int seen=0;
+  std::filesystem::recursive_directory_iterator it(root,std::filesystem::directory_options::skip_permission_denied,ec),end;
+  for(;!ec&&it!=end;it.increment(ec)){
+    if(++seen>20000)break;
+    if(!it->is_regular_file(ec))continue;
+    std::string ext=it->path().extension().string();
+    for(auto& c:ext)c=(char)std::tolower((unsigned char)c);
+    for(const char* e:kExt)if(ext==e)return true;
+  }
+  return false;
+}
 void UI::playFromDash(AppManager& manager){
   (void)manager;nowRead_=0;readNowPlaying();
   if(nowAvail_){const bool wasPaused=nowState_=="pause";sendMusicCmd(wasPaused?"play":"toggle");setToast(wasPaused?"Phát tiếp":"Tạm dừng");return;}
-  std::error_code ec;
-  if(!std::filesystem::exists(musicDataDir()+"/last.json",ec)){setToast("Chưa có bài nào: bấm R3 để mở Nghe nhạc và chọn bài");return;}
-  setToast(startMusicService(true)?"Đang phát bài gần nhất...":"Không bật được trình phát nhạc nền");
+  // Chưa phát bao giờ (không có last.json) thì phát theo thứ tự từ thư mục Music; đã có bài thì tiếp tục bài gần nhất.
+  if(!musicRootHasAudio()){setToast("Không thấy nhạc trong thẻ Music. Bấm R3 để tìm nhạc trên mạng");return;}
+  setToast(startMusicService(true)?"Đang phát nhạc trong thẻ Music...":"Không bật được trình phát nhạc nền");
 }
 bool UI::openMusic(AppManager& manager){
   for(const auto& a:relaxItems_){

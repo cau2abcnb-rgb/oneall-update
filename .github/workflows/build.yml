@@ -75,6 +75,8 @@ jobs:
           sh tests/ota_test.sh
           sh tests/notify_test.sh
           sh tests/guard_test.sh
+          sh tests/guard_fresh_test.sh
+          python3 tests/music_skip_test.py
           sh tests/fw_test.sh
           sh tests/icons_ota_test.sh
           sh tests/music_bg_sh_test.sh
@@ -90,6 +92,8 @@ jobs:
           python3 tests/widget_status_test.py
           g++ -std=c++17 tests/dash_layout_test.cpp -o /tmp/dash_layout && /tmp/dash_layout
           g++ -std=c++17 tests/widget_kv_test.cpp -o /tmp/widget_kv && /tmp/widget_kv
+          g++ -std=c++17 -Isrc tests/bird_name_test.cpp -o /tmp/bird_name && /tmp/bird_name
+          g++ -std=c++17 -Isrc tests/bird_hunt_test.cpp -o /tmp/bird_hunt && /tmp/bird_hunt
           GIAITRI_BACKEND=pil python3 tests/giaitri_poster_test.py
           GIAITRI_BACKEND=pil python3 tests/giaitri_yt_test.py
           GIAITRI_BACKEND=pil python3 tests/giaitri_ytplay_test.py

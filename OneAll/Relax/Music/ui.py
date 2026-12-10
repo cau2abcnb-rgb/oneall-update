@@ -846,24 +846,47 @@ class App:
             log("ghi last.json loi: %r" % (e,))
 
     def resume_last(self, autoplay=True):
-        """Nap last.json va phat tiep bai gan nhat tu vi tri da luu. Tra True neu bat dau phat/nap duoc."""
+        """Nap last.json va phat tiep bai gan nhat tu vi tri da luu. Chua co last.json thi phat theo thu tu tu thu muc Music.
+        Tra True neu bat dau phat/nap duoc."""
         try:
             with open(LAST_PATH, encoding="utf-8") as f:
                 d = json.load(f)
             q, i = d["queue"], int(d["idx"])
             if not (isinstance(q, list) and 0 <= i < len(q) and isinstance(q[i], dict)):
-                return False
+                raise ValueError("last.json khong hop le")
         except (OSError, ValueError, KeyError, TypeError):
-            return False
+            if not autoplay:
+                return False
+            # Chua tung phat (hoac last.json hong): phat tu dau thu muc nhac, theo thu tu.
+            q = mc.scan_library(self.s.get("music_root", "/mnt/SDCARD/Music"))
+            if not q:
+                log("khong co bai nao trong thu muc nhac")
+                return False
+            self.player.set_queue(q, 0)
+            self._seek_on_load = 0.0
+            try:
+                self.player.play_index(0)
+            except Exception as e:
+                log("phat bai dau thu muc loi: %r" % (e,))
+                self.player.idx = 0
+                if not self.player.play_next():                # bai dau khong phat duoc: sang bai ke tiep
+                    return False
+            self.write_now()
+            return True
         pos = float(d.get("pos") or 0)
         self.player.set_queue(q, i)
         self._seek_on_load = pos if pos > 3 else 0.0
         try:
             self.player.play_index(i)
         except Exception as e:
-            log("phat tiep loi: %r" % (e,))
+            # Bai da luu khong phat duoc (link het han / mat mang): bo qua sang bai ke tiep, khong de dich vu chet.
+            log("phat tiep loi bai %d: %r" % (i, e))
             self._seek_on_load = 0.0
-            return False
+            self.player.idx = i
+            if not self.player.play_next():
+                return False
+            self.write_now()
+            return True
         if not autoplay and d.get("paused"):
             self.mpv.set("pause", True)
             self.paused = True

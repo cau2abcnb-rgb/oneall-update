@@ -253,7 +253,7 @@ void UI::drawBirdAlert(){
   const int tailX=std::clamp((int)std::lround(nx),bx+40,bx+bw-40);
   tri(tailX,by-19,16,fade(TH.bad));tri(tailX,by-15,16,fade(TH.modal));   // đuôi bong bóng chỉ lên chim/ổ
   if(a<250)return;
-  text(alertTitle_.empty()?std::string("Chim AThu báo lỗi"):alertTitle_,bx+20,by+12,TH.bad,18);
+  text(alertTitle_.empty()?birdTitle()+" báo lỗi":alertTitle_,bx+20,by+12,TH.bad,18);
   size_t left=shown;
   for(size_t k=0;k<lines.size();k++){
     const std::string&ln=lines[k];const size_t n=std::min(left,ln.size());size_t cut=n;
@@ -382,6 +382,7 @@ void UI::chatAction(int action){
     "Giải thích báo cáo lỗi mới nhất của Tổng quản và cách sửa từng bước.",
     "Cho mình vài mẹo tiết kiệm pin khi chơi game trên máy này."};
   if(action==6){closeChat();return;}
+  if(action==12){osk_.begin(birdName_);oskPurpose_=4;oskOn_=true;return;}   // START: đặt tên cho chim (lưu lại)
   if(action==1){chatScroll_+=72;return;}
   if(action==2){chatScroll_=std::max(0,chatScroll_-72);return;}
   if(action==3){chatFocus_=std::max(0,chatFocus_-1);return;}
@@ -390,6 +391,7 @@ void UI::chatAction(int action){
   if(action==7||(action==5&&chatFocus_==0)){osk_.begin("");oskPurpose_=3;oskOn_=true;return;}
   if(action==5){if(chatFocus_>=1&&chatFocus_<=4)sendChat(kQ[chatFocus_-1]);else if(chatFocus_==5)chatReset();return;}
 }
+std::string UI::birdTitle() const{return birdName_.empty()?std::string("Chim AThu"):birdName_;}
 void UI::drawChat(){
   if(!chatOn_||!renderer_)return;
   dyOff_=0;const Uint32 now=SDL_GetTicks();
@@ -397,7 +399,7 @@ void UI::drawChat(){
   const SDL_Rect box{48,106,928,568};panel(box,22,TH.modal);
   const int mood=birdMood();
   drawBird({box.x+14,box.y+8,126,100},mood);
-  text("Chim AThu",box.x+156,box.y+16,TH.accent,28);
+  text(birdTitle(),box.x+156,box.y+16,TH.accent,28);
   text(birdSays(mood),box.x+156,box.y+58,mood==kSad?TH.bad:TH.text2,17);
   text("Hỏi về lỗi, RAM, app... hoặc nói chuyện công việc",box.x+156,box.y+82,TH.muted,14);
   // vùng hội thoại
@@ -405,7 +407,7 @@ void UI::drawChat(){
   const int maxW=area.w-150,lineH=24;
   struct Blk{bool user;std::vector<std::string> lines;int h;};
   std::vector<Blk> blks;
-  if(chat_.empty())blks.push_back({false,wrapText("Chào bạn! Mình là Chim AThu. Hỏi mình về lỗi hệ thống, RAM, thẻ nhớ, app... hoặc bấm một câu hỏi nhanh bên dưới nhé. (Gõ không dấu cũng được.)",17,maxW),0});
+  if(chat_.empty())blks.push_back({false,wrapText(std::string("Chào bạn! Mình là ")+birdTitle()+". Hỏi mình về lỗi hệ thống, RAM, thẻ nhớ, app... hoặc bấm một câu hỏi nhanh bên dưới nhé. (Gõ không dấu cũng được.)",17,maxW),0});
   for(const auto&m:chat_)blks.push_back({m.user,wrapText(m.text,17,maxW),0});
   if(chatPid_>0){int dots=(int)((now/400)%4);blks.push_back({false,{std::string("Đang nghĩ")+std::string(dots,'.')},0});}
   int total=0;for(auto&b:blks){b.h=(int)b.lines.size()*lineH+16;total+=b.h+10;}
@@ -435,6 +437,6 @@ void UI::drawChat(){
     if(f)panel({cr.x-3,cr.y-3,cr.w+6,cr.h+6},14,TH.selStrong);
     panel(cr,11,f?TH.sel:TH.card2);int tw=textWidth(labels[i],16);text(labels[i],cr.x+std::max(6,(cr.w-tw)/2),cr.y+11,f?TH.textHi:TH.text,16);
   }
-  text("Trái/Phải Chọn     A Gõ / Gửi     X Gõ câu hỏi     Y Xóa chat     Lên/Xuống Cuộn     B Đóng chat",box.x+20,box.y+box.h-26,TH.muted,14);
+  text("Trái/Phải Chọn   A Gõ/Gửi   X Gõ câu hỏi   START Đổi tên chim   Y Xóa chat   Lên/Xuống Cuộn   B Đóng",box.x+20,box.y+box.h-26,TH.muted,14);
 }
 }

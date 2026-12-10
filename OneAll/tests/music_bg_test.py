@@ -78,12 +78,18 @@ app3.paused = False
 open(U.CONTROL_PATH, "w").write("play\n"); app3.poll_control()
 check("lenh play: dang phat -> khong lam gi them", len(mpv3.calls) == before)
 
-# 4) khong co last.json -> khong loi
+# 4) khong co last.json: v1.8.3 phat theo thu tu tu thu muc Music (bai dau tien), khong loi
 os.remove(U.LAST_PATH)
 app4, _ = fresh()
-check("khong co last.json: resume tra False, khong loi", app4.resume_last(True) is False)
+check("khong co last.json + autoplay: phat tu thu muc Music", app4.resume_last(True) is True)
+check("  -> bai dau theo thu tu la 'A - Mot.mp3'", app4.player.current() is not None and app4.player.current()["path"].endswith("A - Mot.mp3"))
+if os.path.exists(U.LAST_PATH): os.remove(U.LAST_PATH)   # app4 da tu ghi last.json moi
+app4b, _ = fresh()
+check("khong co last.json, autoplay=False (giu trang thai): khong tu phat", app4b.resume_last(False) is False)
 open(U.LAST_PATH, "w").write("{hong")
-check("last.json hong: resume tra False, khong loi", app4.resume_last(True) is False)
+app4c, _ = fresh()
+check("last.json hong + autoplay: phat tu thu muc Music", app4c.resume_last(True) is True)
+check("  -> bai dau theo thu tu la 'A - Mot.mp3'", app4c.player.current() is not None and app4c.player.current()["path"].endswith("A - Mot.mp3"))
 
 # 5) thoat app khi nhac dang phat -> de lai handover, khong xoa now.txt
 app5, mpv5 = fresh(FakeMpv(connect=False))

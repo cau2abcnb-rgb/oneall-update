@@ -35,7 +35,7 @@ void UI::applyThemeNow(){themeRef()=buildTheme(modeIdx_,accentIdx_,radiusIdx_);c
 void UI::loadSettings(){
   std::ifstream f(settingsPath());std::string line;
   while(std::getline(f,line)){auto eq=line.find('=');if(eq==std::string::npos||line[0]=='#')continue;
-    std::string k=trim(line.substr(0,eq));if(k=="lang"){gLang=trim(line.substr(eq+1))=="en"?kLangEn:kLangVi;continue;}if(k=="bg_path"){bgPath_=trim(line.substr(eq+1));continue;}int v=0;try{v=std::stoi(trim(line.substr(eq+1)));}catch(...){continue;}
+    std::string k=trim(line.substr(0,eq));if(k=="lang"){gLang=trim(line.substr(eq+1))=="en"?kLangEn:kLangVi;continue;}if(k=="bg_path"){bgPath_=trim(line.substr(eq+1));continue;}if(k=="bird_name"){birdName_=cleanBirdName(line.substr(eq+1));continue;}int v=0;try{v=std::stoi(trim(line.substr(eq+1)));}catch(...){continue;}
     if(k=="mode")modeIdx_=std::clamp(v,0,2);else if(k=="accent")accentIdx_=std::clamp(v,0,6);else if(k=="radius")radiusIdx_=std::clamp(v,0,2);
     else if(k=="hints")showHints_=v!=0;else if(k=="grid")grid_=v!=0;else if(k=="zoom")zoom_=std::clamp(v,-2,3);
      else if(k=="ring_style")ringStyle_=std::clamp(v,0,11);
@@ -48,7 +48,7 @@ void UI::loadSettings(){
 void UI::saveSettings(){
   std::string tmp=settingsPath()+".tmp";
   {std::ofstream o(tmp);if(!o)return;
-   o<<"# One All - cai dat chung (tu dong ghi)\nmode="<<modeIdx_<<"\naccent="<<accentIdx_<<"\nradius="<<radiusIdx_<<"\nhints="<<(showHints_?1:0)<<"\ngrid="<<(grid_?1:0)<<"\nzoom="<<zoom_<<"\nring_style="<<ringStyle_<<"\nring_color="<<ringColor_<<"\nring_speed2="<<ringSpeed_<<"\nring_bright2="<<ringBright_<<"\nring_thick="<<ringThick_<<"\nring_halo="<<ringHalo_<<"\nring_dir="<<ringDir_<<"\nring_frame="<<(ringFrame_?1:0)<<"\nring_tabs="<<(ringTabs_?1:0)<<"\nring_dialogs="<<(ringDialogs_?1:0)<<"\nicon_style="<<iconStyle_<<"\nicon_fallback="<<(iconFallback_?1:0)<<"\nbird_alert="<<(birdAlertOn_?1:0)<<"\nbg_dim="<<bgDim_<<"\nbg_path="<<bgPath_<<"\nlang="<<(gLang==kLangEn?"en":"vi")<<"\n";
+   o<<"# One All - cai dat chung (tu dong ghi)\nmode="<<modeIdx_<<"\naccent="<<accentIdx_<<"\nradius="<<radiusIdx_<<"\nhints="<<(showHints_?1:0)<<"\ngrid="<<(grid_?1:0)<<"\nzoom="<<zoom_<<"\nring_style="<<ringStyle_<<"\nring_color="<<ringColor_<<"\nring_speed2="<<ringSpeed_<<"\nring_bright2="<<ringBright_<<"\nring_thick="<<ringThick_<<"\nring_halo="<<ringHalo_<<"\nring_dir="<<ringDir_<<"\nring_frame="<<(ringFrame_?1:0)<<"\nring_tabs="<<(ringTabs_?1:0)<<"\nring_dialogs="<<(ringDialogs_?1:0)<<"\nicon_style="<<iconStyle_<<"\nicon_fallback="<<(iconFallback_?1:0)<<"\nbird_alert="<<(birdAlertOn_?1:0)<<"\nbg_dim="<<bgDim_<<"\nbird_name="<<birdName_<<"\nbg_path="<<bgPath_<<"\nlang="<<(gLang==kLangEn?"en":"vi")<<"\n";
    if(!o)return;}
   std::rename(tmp.c_str(),settingsPath().c_str());
 }

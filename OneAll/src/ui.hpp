@@ -138,6 +138,8 @@ class UI {
   // ---- Chim báo lỗi (v1.8.1): app lỗi/crash -> chim rời ổ, bay số 8 quanh ổ, rồi đậu cạnh ổ và "nói" lỗi trong bong bóng thoại ----
   struct AlertMsg{std::string title,text; bool fromApp{false};};
   bool birdAlertOn_{true};                              // Cài đặt -> Giao diện -> Chim báo lỗi
+  std::string birdName_;                                // tên chim do người dùng đặt trong chat (START); rỗng = "Chim AThu"; lưu settings.conf
+  std::string birdTitle() const;
   bool alertOn_{false}, alertFromApp_{false}, alertAsk_{false}; std::vector<AlertMsg> alertQ_;
   Uint32 alertStart_{0}, alertSpeak_{0}, alertEnd_{0}, lastAppAlertAt_{0}; std::string alertTitle_, alertText_, alertKeySeen_;
   void startAlert(const AlertMsg& m); void alertDismiss(); bool alertAction(int action); void startAlertAsk();

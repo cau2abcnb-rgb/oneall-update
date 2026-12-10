@@ -55,6 +55,7 @@ class Player:
         self.idx = -1
         self.sleep_end = None
         self.stopped = False
+        self.skipped = []                 # [(chi so bai, ly do)] cac bai khong phat duoc gan nhat
 
     # ---------------------------------------------------------- cai dat & hang doi
     def apply_settings(self):
@@ -111,17 +112,37 @@ class Player:
         self.mpv.set("pause", False)
         return True
 
-    def play_next(self):
-        nxt = next_index(len(self.queue), self.idx, self.s["repeat"], self.s["shuffle"])
-        if nxt is None:
-            self.stopped = True
+    def _play_seq(self, step):
+        """Phat bai do step() chon; bai nao khong phat duoc (link het han, mat mang) thi bo qua sang bai ke.
+        Khong bao gio nem loi ra ngoai (neu nem, vong lap chinh cua dich vu nen se thoat)."""
+        n = len(self.queue)
+        cur = self.idx
+        tried = set()
+        for _ in range(3 * n + 3):
+            nxt = step(cur)
+            if nxt is None:
+                break
+            if nxt in tried:
+                cur = nxt
+                continue
+            tried.add(nxt)
+            try:
+                return self.play_index(nxt)
+            except Exception as e:
+                self.skipped.append((nxt, str(e)))
+                cur = nxt
+        self.stopped = True
+        try:
             self.mpv.set("pause", True)
-            return False
-        return self.play_index(nxt)
+        except Exception:
+            pass
+        return False
+
+    def play_next(self):
+        return self._play_seq(lambda c: next_index(len(self.queue), c, self.s["repeat"], self.s["shuffle"]))
 
     def play_prev(self):
-        p = prev_index(len(self.queue), self.idx)
-        return self.play_index(p) if p is not None else False
+        return self._play_seq(lambda c: prev_index(len(self.queue), c))
 
     def on_eof(self):
         """mpv bao het bai: sang bai ke theo cai dat lap lai."""

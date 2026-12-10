@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.8.3
+Số phiên bản **1.8.3** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`.
+
+- **Nhạc trên Dashboard, bấm A là phát**: chưa từng phát (không có `last.json`) thì bấm A sẽ phát theo thứ tự từ thư mục `Music` trên thẻ, không còn báo "Chưa có bài nào". Trong thẻ không có nhạc thì báo đúng là không thấy nhạc và gợi ý R3 để tìm nhạc mạng.
+- **Bài không phát được không làm chết dịch vụ nhạc**: link mạng hết hạn hoặc mất mạng khi chuyển bài (Next/Prev, hết bài, hoặc khi tiếp tục phát) làm dịch vụ nền thoát và thẻ Nghe nhạc biến mất trên Dashboard. Nay bài đó được bỏ qua sang bài kế tiếp phát được; nếu không bài nào phát được thì dừng êm. Có kiểm thử `tests/music_skip_test.py`.
+- **Tổng quản báo lỗi thực tế**: chỉ báo dòng log MỚI kể từ lần quét trước (không báo lại lỗi cũ như 404 của mấy ngày trước). Dòng echo của curl, dòng thử lại OTA và tình trạng chưa có mạng không còn được tính là lỗi của app. Có kiểm thử `tests/guard_fresh_test.sh`; bản v1.8.1 không qua test này.
+- **Đặt tên cho chim AThu**: trong cửa sổ chat với chim, bấm **START** để đặt tên khác (tối đa 20 ký tự, để trống = "Chim AThu"). Tên lưu trong `settings.conf` (khóa `bird_name`), không đổi khi khởi động hay thoát app; OTA vẫn giữ file này. Tên mới hiện ở tiêu đề chat, lời chào và bong bóng báo lỗi. Kiểm thử `tests/bird_name_test.cpp`.
+- **Kiểm thử cập nhật**: `tests/music_bg_test.py` đổi kỳ vọng theo hành vi mới (không có `last.json` thì phát từ thư mục Music).
+- Chưa kiểm tra trên máy thật: cần thử trên Brick - bấm A khi chưa có bài, tìm nhạc mạng rồi thoát, bấm Next khi gặp bài hết hạn.
+
+
 ## v1.8.2
 Số phiên bản **1.8.2** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`.
 

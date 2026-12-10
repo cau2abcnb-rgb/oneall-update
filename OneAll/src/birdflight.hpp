@@ -130,6 +130,20 @@ inline const char* huntLine(uint32_t seed){
 }
 inline const char* huntCatchLine(){return "Bắt được con sâu! À, đây là một lỗi nhỏ.";}
 
+// Tên chim do người dùng đặt: bỏ khoảng trắng và ký tự điều khiển 2 đầu, tối đa 20 ký tự UTF-8. Rỗng = dùng tên gốc.
+inline std::string cleanBirdName(const std::string& in){
+  std::string s;
+  for(unsigned char c:in)s.push_back(c<32||c==127?' ':(char)c);
+  const size_t a=s.find_first_not_of(' ');
+  if(a==std::string::npos)return std::string();
+  s=s.substr(a,s.find_last_not_of(' ')-a+1);
+  size_t seen=0,i=0;
+  while(i<s.size()&&seen<20){unsigned char c=(unsigned char)s[i];size_t n=c<0x80?1:(c>>5)==6?2:(c>>4)==14?3:(c>>3)==30?4:1;i=std::min(s.size(),i+n);++seen;}
+  s=s.substr(0,i);
+  while(!s.empty()&&s.back()==' ')s.pop_back();
+  return s;
+}
+
 struct ExitInfo{bool alarming{false}; std::string text;};
 
 // code/sig: mã thoát và tín hiệu của app; secs: app chạy bao lâu. Quy ước giống scripts/guard.sh:

@@ -161,23 +161,34 @@ for root in "$APP_DIR:3" "$APPS:3"; do
   # shellcheck disable=SC2086
   find "$r" -maxdepth "$dpt" -type f -name '*.log' -mmin -4320 $NEWER -size -20000k 2>/dev/null | grep -v '/\.guard/\|/\.ota/\|/\.git/' >> "$LIST"
 done
+# v1.8.3: chỉ đọc PHẦN LOG MỚI từ lần quét trước (vị trí lưu trong logpos.tsv), để không báo lại lỗi cũ.
+# File bị ghi đè/cắt ngắn (kích thước nhỏ hơn lần trước) hoặc mới lần đầu: đọc 64 KB cuối (đã lọc theo 24 giờ ở trên).
+POS="$G/logpos.tsv"; POSN="$G/logpos.tsv.new"; : > "$POSN"
 sort -u "$LIST" | head -n 40 | while read -r lf; do
   [ -f "$lf" ] || continue
   rel="${lf#$APP_DIR/}"; [ "$rel" = "$lf" ] && rel="${lf#$APPS/}"
-  tail -c 65536 "$lf" 2>/dev/null | awk -v src="$rel" '
+  sz=$(wc -c < "$lf" 2>/dev/null | tr -d ' '); case "$sz" in ''|*[!0-9]*) sz=0;; esac
+  prev=$(awk -F'\t' -v p="$lf" '$1==p{print $2; exit}' "$POS" 2>/dev/null); case "$prev" in ''|*[!0-9]*) prev=-1;; esac
+  printf '%s\t%s\n' "$lf" "$sz" >> "$POSN"
+  if [ "$prev" -ge 0 ] && [ "$sz" -ge "$prev" ]; then
+    tail -c +$((prev+1)) "$lf" 2>/dev/null
+  else
+    tail -c 65536 "$lf" 2>/dev/null
+  fi | awk -v src="$rel" '
     function emit(lvl,msg,loc,   k){k=msg; gsub(/[0-9]+/,"#",k); if(!(k in cnt)){order[++no]=k; lv[k]=lvl; ms[k]=msg; lc[k]=loc} cnt[k]++; if(loc!="")lc[k]=loc; if(lvl=="E")lv[k]="E"}
     /ertificate|HTTPS-proxy|curl performs|bundle|--cacert|--insecure|Authority|More details here/ {next}
+    /curl: \(|tải lỗi \(|chứng chỉ hệ thống không khớp|không phân giải|chưa có mạng|Couldn.t resolve|Could not resolve/ {next}   # dòng thử lại/echo của curl và mất mạng: không phải lỗi của app
     /^Traceback \(most recent call last\)/ {tb=1; loc=""; next}
     tb==1 && /^  File "/ {loc=$0; sub(/^  File /,"",loc); gsub(/"/,"",loc); next}
     tb==1 && /^[ \t]/ {next}
     tb==1 {m=$0; tb=0; emit("E","Python: " substr(m,1,170), loc); next}
     /Segmentation fault|core dumped|undefined symbol|cannot open shared object|error while loading shared|Illegal instruction|Bus error|Out of memory|oom-kill/ {emit("E",substr($0,1,180),"dòng " NR); next}
     /FATAL|CRITICAL|Traceback/ {emit("E",substr($0,1,180),"dòng " NR); next}
-    /curl: \(6\)|Could not resolve|Couldn.t resolve/ {emit("W","Không có mạng / không phân giải được tên miền","dòng " NR); next}
     /Permission denied|No such file or directory|not found|Không tìm thấy|Thiếu |thiếu file|Từ chối|không tải được|không kiểm tra được|không thể|không ghi được|không mở được|không đọc được|không phát được|Không tạo được/ {emit("W",substr($0,1,180),"dòng " NR); next}
     /(^|[^A-Za-z])(ERROR|Error|error)([^A-Za-z]|$)|LỖI|[Ll]ỗi[: ]|(^|[^a-z])loi([^a-z]|$)|that bai|thất bại|failed|Failed/ {emit("W",substr($0,1,180),"dòng " NR); next}
     END{for(i=1;i<=no;i++){k=order[i]; m=ms[k]; if(cnt[k]>1)m=m "  (x" cnt[k] ")"; printf "%s\t%s\t%s\t%s\n", lv[k], "Log: " src, m, lc[k]}}' | head -n 6 | while IFS="$TAB" read -r a b c d; do add "$a" "$b" "$c" "$d"; done
 done
+mv -f "$POSN" "$POS" 2>/dev/null
 
 # (3) hệ thống
 MEMKB=$(sed -n 's/^MemAvailable:[ ]*\([0-9]*\) kB.*/\1/p' /proc/meminfo 2>/dev/null | head -n1)
