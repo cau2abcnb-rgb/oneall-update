@@ -9,6 +9,7 @@ sys.path.insert(0, HERE)            # HERE dung truoc: 'ui' la ui.py cua Nghe nh
 import gfx, ytapi, ytplay                     # noqa: E402  (module cua GiaiTri)
 import music_core as mc                       # noqa: E402
 import player as P                            # noqa: E402
+import telex                                   # noqa: E402  (v1.8.5: Telex cho ban phim tim bai)
 import music_archive as ia                    # noqa: E402
 
 LOG = os.environ.get("MUSIC_LOG") or os.path.join(HERE, "music.log")
@@ -225,7 +226,7 @@ def _tail_fit(cv, text, size, maxw, bold=False):
 def draw_keys(scr, app, cv):
     W, H = app.W, app.H
     backdrop(cv, W, H)
-    header(cv, W, scr.title, "Chọn phím bằng hướng · A nhập · Y xóa · START tìm · B hủy")
+    header(cv, W, scr.title, "Chọn phím bằng hướng · A nhập · Y xóa · L1 Telex %s · START tìm · B hủy" % ("BẬT" if scr.telex_on else "TẮT"))
     # o nhap
     cv.rect(40, HDR_H + 16, W - 80, 62, CARD + (255,), radius=14)
     shown = scr.text or ""
@@ -486,8 +487,37 @@ class KeyScreen:
 
     def __init__(self, title, on_submit):
         self.title, self.on_submit = title, on_submit
-        self.text = ""
+        self._base, self._raw = "", ""     # v1.8.5: phan da chot + cac phim chu dang go (Telex)
+        self.telex_on = True               # L1/R1 bat tat Telex
         self.cur = 0
+
+    @property
+    def text(self):
+        return self._base + (telex.compose(self._raw) if self._raw else "")
+
+    @text.setter
+    def text(self, v):
+        self._base, self._raw = v, ""
+
+    def type_char(self, ch):
+        """Them mot ky tu; Telex bat thi chu a-z duoc ghep dau, ky tu khac chot tu dang go."""
+        if len(self.text) >= self.MAXLEN:
+            return
+        if self.telex_on and ch.isascii() and ch.isalpha():
+            self._raw += ch
+        else:
+            self._base, self._raw = self.text, ""
+            self._base += ch
+
+    def backspace(self):
+        if self._raw:
+            self._raw = self._raw[:-1]
+        else:
+            self._base = self._base[:-1]
+
+    def toggle_telex(self):
+        self._base, self._raw = self.text, ""
+        self.telex_on = not self.telex_on
 
     def rc(self):
         """(hang, cot) cua phim dang chon."""
@@ -512,9 +542,9 @@ class KeyScreen:
         if k == "OK":
             return ("submit", self.text)
         if k == "XÓA":
-            self.text = self.text[:-1]
-        elif len(self.text) < self.MAXLEN:
-            self.text += k
+            self.backspace()
+        else:
+            self.type_char(k)
         return None
 
     def draw(self, app, cv):
@@ -692,6 +722,11 @@ class App:
         if len(self.stack) > 1:
             self.stack.pop()
         self.dirty = True
+
+    def push_keys(self, title, submit):
+        scr = KeyScreen(title, submit)
+        scr.telex_on = bool(self.s.get("telex", True))      # nho lua chon Telex giua cac lan mo
+        self.push(scr)
 
     def save(self):
         try:
@@ -1044,7 +1079,7 @@ class App:
             except ValueError as e:
                 self.toast(str(e))
             self.pop()
-        self.push(KeyScreen("Tên playlist", submit))
+        self.push_keys("Tên playlist", submit)
 
     def genres_items(self):
         return [Item(label, "mới nhất " + str(self.year()), act=(lambda k=key: self.search_genre(k)))
@@ -1065,7 +1100,7 @@ class App:
             if text.strip():
                 self.pop()
                 self.online_search(text, title="Kết quả: " + text)
-        self.push(KeyScreen("Tìm bài hát", submit))
+        self.push_keys("Tìm bài hát", submit)
 
     # --------------------------------------------------- tim tren 3 nguon
     def online_search(self, q, title):
@@ -1269,7 +1304,11 @@ class App:
                 if r and r[0] == "submit":
                     scr.on_submit(r[1])
             elif name == "y":
-                scr.text = scr.text[:-1]
+                scr.backspace()
+            elif name in ("l1", "r1"):
+                scr.toggle_telex()
+                self.s["telex"] = scr.telex_on
+                self.save()
             elif name == "start":
                 scr.on_submit(scr.text)
             self.dirty = True

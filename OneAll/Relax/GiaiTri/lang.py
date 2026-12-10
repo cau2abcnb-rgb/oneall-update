@@ -148,8 +148,10 @@ EN = {
     "Gõ tên cần tìm...": "Type a name to search...",
     "Hoạt động %d  ·  Lỗi %d  ·  Đang kiểm tra %d": "Working %d  ·  Errors %d  ·  Checking %d",
     # --- ban phim ao
-    "A Nhập    Y Xóa    X Dấu cách    START Tìm    SELECT Ngôn ngữ    B Hủy":
-        "A Type    Y Delete    X Space    START Search    SELECT Language    B Cancel",
+    "A Nhập    Y Xóa    X Dấu cách    L1 Telex    START Tìm    SELECT Ngôn ngữ    B Hủy":
+        "A Type    Y Delete    X Space    L1 Telex    START Search    SELECT Language    B Cancel",
+    "Telex BẬT": "Telex ON",
+    "Telex TẮT": "Telex OFF",
     "Xóa": "Delete",
     "Dấu cách": "Space",
     "Tìm": "Search",

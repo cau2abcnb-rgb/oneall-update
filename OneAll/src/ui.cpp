@@ -351,7 +351,7 @@ void UI::handleAction(int action,AppManager&manager,const std::vector<AppEntry>&
   if(otaModal_){if(otaDone_&&(action==5||action==6)){otaModal_=false;lastScan_=0;}return;} // đang chạy: giữ hộp, chưa cho thao tác
   if(bgPick_){bgPickerAction(action);return;} // hộp chọn ảnh nền (v1.3.0)
   if(oskOn_){
-    int r=osk_.handle(action);
+    const bool tx0=osk_.telex;int r=osk_.handle(action);if(osk_.telex!=tx0)saveSettings();
     if(r==1){std::string t=trim(osk_.text);oskOn_=false;
       if(oskPurpose_==1){search_=t;cursor_=0;scroll_=0;lastScan_=0;setToast(t.empty()?"Đã xóa tìm kiếm":"Tìm: "+t);}
       else if(oskPurpose_==3){if(!t.empty())sendChat(t);}

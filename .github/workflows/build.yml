@@ -95,6 +95,8 @@ jobs:
           g++ -std=c++17 -Isrc tests/bird_name_test.cpp -o /tmp/bird_name && /tmp/bird_name
           g++ -std=c++17 -Isrc tests/bird_hunt_test.cpp -o /tmp/bird_hunt && /tmp/bird_hunt
           g++ -std=c++17 -Isrc tests/bubble_palette_test.cpp -o /tmp/bubble_palette && /tmp/bubble_palette
+          g++ -std=c++17 -Wall -Wextra -Isrc tests/telex_test.cpp -o /tmp/telex_test && /tmp/telex_test tests/telex_cases.txt
+          python3 tests/telex_keyboard_test.py
           GIAITRI_BACKEND=pil python3 tests/giaitri_poster_test.py
           GIAITRI_BACKEND=pil python3 tests/giaitri_yt_test.py
           GIAITRI_BACKEND=pil python3 tests/giaitri_ytplay_test.py

@@ -75,11 +75,11 @@ void UI::scanRelax(){
 }
 void UI::rebuildView(){
   std::string key=followId_.empty()&&cursor_>=0&&cursor_<(int)viewApps_.size()?viewApps_[cursor_].id:followId_;
-  viewApps_.clear();std::string q=lowerA(search_);
+  viewApps_.clear();std::string q=telex::foldVi(search_);
   for(const auto&a:cachedApps_){
     if(groupFilter_==1&&!a.fav)continue;
     if(groupFilter_>=2&&a.group!=kGroups[groupFilter_-2])continue;
-    if(!q.empty()&&lowerA(a.name).find(q)==std::string::npos)continue;
+    if(!q.empty()&&telex::foldVi(a.name).find(q)==std::string::npos)continue;
     viewApps_.push_back(a);
   }
   if(page_==5)scanRelax();
@@ -176,11 +176,11 @@ void UI::renderOverlays(){
   }
   if(oskOn_){
     panel({0,0,1024,768},0,C(0,0,0,185));SDL_Rect box{96,120,832,500};panel(box,20,TH.modal);
-    text(oskPurpose_==1?"TÌM APP":oskPurpose_==3?"HỎI CHIM ATHU  (gõ không dấu cũng được)":oskPurpose_==4?"ĐẶT TÊN CHO CHIM  (để trống = Chim AThu)":"ĐỔI TÊN HIỂN THỊ  (để trống = dùng tên gốc)",box.x+28,box.y+18,TH.accent,19);
-    panel({box.x+28,box.y+58,box.w-56,48},12,TH.key);text(shortName(osk_.text,52)+"_",box.x+44,box.y+70,TH.textHi,21);
+    text(oskPurpose_==1?"TÌM APP":oskPurpose_==3?"HỎI CHIM ATHU  (gõ Telex để có dấu)":oskPurpose_==4?"ĐẶT TÊN CHO CHIM  (để trống = Chim AThu)":"ĐỔI TÊN HIỂN THỊ  (để trống = dùng tên gốc)",box.x+28,box.y+18,TH.accent,19);
+    panel({box.x+28,box.y+58,box.w-56,48},12,TH.key);text(shortName(osk_.text,52)+"_",box.x+44,box.y+70,TH.textHi,21);text(osk_.telex?"Telex: BẬT":"Telex: TẮT",box.x+box.w-196,box.y+73,osk_.telex?TH.accent:TH.muted,16);
     for(int rr=0;rr<5;rr++){auto k=osk_.row(rr);int n=(int)k.size();int kw=rr==4?96:70,gap=rr==4?4:6;int totalW=n*(kw+gap);int x0=box.x+(box.w-totalW)/2;
       for(int cc=0;cc<n;cc++){SDL_Rect kr{x0+cc*(kw+gap),box.y+126+rr*62,kw,54};bool cur=rr==osk_.r&&cc==osk_.c;panel(kr,10,cur?TH.selStrong:TH.key);text(k[cc],kr.x+(rr==4?10:24),kr.y+14,cur?TH.textHi:TH.text,rr==4?16:21);}}
-    text("A nhập   B xóa lùi (rỗng = hủy)   X Shift   Y Dấu cách   SELECT ký hiệu   START xong",box.x+28,box.y+box.h-34,TH.muted,14);
+    text("A nhập   B xóa lùi (rỗng = hủy)   X Shift   Y Dấu cách   L1 Telex   SELECT ký hiệu   START xong",box.x+28,box.y+box.h-34,TH.muted,14);
   }
 }
 

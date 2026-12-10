@@ -1,4 +1,4 @@
-# AThu - One All - v1.8.4
+# AThu - One All - v1.8.5
 
 ## Cài nhanh trên TrimUI Brick / Brick Pro (Stock OS)
 
@@ -75,7 +75,7 @@ One All chạy trên nhiều firmware TrimUI Brick: **Stock OS, CrossMix-OS, Sto
 - Tìm kiếm khi tikwm.com chặn (403): thử **nguồn dự phòng**, báo lý do bằng tiếng Việt, rồi dùng video đã lưu; nút **Tải lại bằng cách khác** (Menu Y).
 - **Tiết kiệm pin** tự bật khi pin ≤ 30%, **gợi ý tìm kiếm** từ video đã thích, lưu 40/100/200 video để xem lại, tự nhờ One All bật WiFi khi mở.
 - Kèm pygame (giao diện nhanh hơn); không có thì dùng Pillow. Chi tiết: `CHANGELOG.md`.
-- Phát hành: đẩy tag `v1.8.4` lên GitHub, workflow tự build + tạo Release (xem `.github/workflows/build.yml`).
+- Phát hành: đẩy tag `v1.8.5` lên GitHub, workflow tự build + tạo Release (xem `.github/workflows/build.yml`).
 
 ## Yêu thích và ngôn ngữ (v1.4.0)
 

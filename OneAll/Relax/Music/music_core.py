@@ -362,6 +362,7 @@ DEFAULTS = {
     "cover_dir": "",                                   # rong = <music_root>/covers
     "view": "led",                                     # led | disc | cover (kieu hien thi man Dang phat)
     "lyrics": True,                                    # hien loi bai hat (file .lrc cung ten)
+    "telex": True,                                     # go Telex tren ban phim ao (L1/R1 bat tat)
     "led_style": "wave",                               # wave | bars | rings | rain
     "led_palette": "xanh",                             # xem LED_PALETTES
     "led_density": "vua",                              # thua | vua | day (xem LED_DENSITY)
@@ -388,6 +389,7 @@ def clean_settings(raw):
     s["cover_dir"] = str(raw.get("cover_dir") or "")
     s["view"] = raw.get("view") if raw.get("view") in VIEW_CHOICES else DEFAULTS["view"]
     s["lyrics"] = bool(raw.get("lyrics", DEFAULTS["lyrics"]))
+    s["telex"] = bool(raw.get("telex", DEFAULTS["telex"]))
     s["led_style"] = raw.get("led_style") if raw.get("led_style") in LED_STYLES else DEFAULTS["led_style"]
     s["led_palette"] = raw.get("led_palette") if raw.get("led_palette") in LED_PALETTES else DEFAULTS["led_palette"]
     s["led_density"] = raw.get("led_density") if raw.get("led_density") in LED_DENSITY else DEFAULTS["led_density"]

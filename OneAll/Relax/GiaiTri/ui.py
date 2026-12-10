@@ -25,6 +25,7 @@ from pad import Pad             # noqa: E402
 from mpvipc import Mpv          # noqa: E402
 
 import lang                     # noqa: E402
+import telex                    # noqa: E402  (v1.8.5: Telex cho ban phim tim phim)
 from lang import T, L           # noqa: E402
 import archsearch               # noqa: E402
 import ytapi                    # noqa: E402
@@ -374,6 +375,7 @@ class Menu:
 class Keyboard:
     ROWS = ["1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm-."]
     SPECIAL = ["Xóa", "Dấu cách", "Tìm", "Ngôn ngữ"]
+    MAXLEN = 40
 
     @staticmethod
     def labels():
@@ -381,10 +383,39 @@ class Keyboard:
         other = "en" if lang.LANG == "vi" else "vi"
         return [T(x) for x in Keyboard.SPECIAL[:3]] + [lang.name_of(other)]
 
-    def __init__(self, title, on_submit, hint="A Nhập    Y Xóa    X Dấu cách    START Tìm    SELECT Ngôn ngữ    B Hủy"):
+    def __init__(self, title, on_submit, hint="A Nhập    Y Xóa    X Dấu cách    L1 Telex    START Tìm    SELECT Ngôn ngữ    B Hủy"):
         self.title, self.on_submit, self.hint = title, on_submit, hint
-        self.text = ""
+        self._base, self._raw = "", ""     # v1.8.5: phan da chot + cac phim chu dang go (Telex)
+        self.telex_on = True               # L1/R1 bat tat Telex: go a-z de co dau tieng Viet
         self.r, self.c = 1, 0
+
+    @property
+    def text(self):
+        return self._base + (telex.compose(self._raw) if self._raw else "")
+
+    @text.setter
+    def text(self, v):
+        self._base, self._raw = v, ""
+
+    def type_char(self, ch):
+        """Them mot ky tu. Telex bat: chu a-z duoc ghep dau; ky tu khac chot tu dang go."""
+        if len(self.text) >= self.MAXLEN:
+            return
+        if self.telex_on and ch.isascii() and ch.isalpha():
+            self._raw += ch
+        else:
+            self._base, self._raw = self.text, ""
+            self._base += ch
+
+    def backspace(self):
+        if self._raw:
+            self._raw = self._raw[:-1]
+        else:
+            self._base = self._base[:-1]
+
+    def toggle_telex(self):
+        self._base, self._raw = self.text, ""
+        self.telex_on = not self.telex_on
 
     def width(self, r):
         return len(self.SPECIAL) if r == len(self.ROWS) else len(self.ROWS[r])
@@ -401,12 +432,12 @@ class Keyboard:
     def press(self):
         """-> 'submit' khi bam Tim, nguoc lai None"""
         if self.r == len(self.ROWS):
-            if self.c == 0: self.text = self.text[:-1]
-            elif self.c == 1: self.text = (self.text + " ")[:40]
+            if self.c == 0: self.backspace()
+            elif self.c == 1: self.type_char(" ")
             elif self.c == 2: return "submit"
             else: return "lang"
         else:
-            self.text = (self.text + self.ROWS[self.r][self.c])[:40]
+            self.type_char(self.ROWS[self.r][self.c])
         return None
 
 
@@ -696,7 +727,9 @@ class App:
 
     # ---- tim kiem
     def open_kb(self, title, on_submit):
-        self.push(Keyboard(title, on_submit))
+        kb = Keyboard(title, on_submit)
+        kb.telex_on = bool(self.state.get("telex", True))     # nho lua chon Telex giua cac lan mo
+        self.push(kb)
 
     def toggle_lang(self):
         code = "en" if lang.LANG == "vi" else "vi"
@@ -1647,8 +1680,12 @@ class App:
                 self.kb_submit(kb); return
             if act == "lang":
                 self.toggle_lang()
-        elif name == "y": kb.text = kb.text[:-1]
-        elif name == "x" and not rep: kb.text = (kb.text + " ")[:40]
+        elif name == "y": kb.backspace()
+        elif name == "x" and not rep: kb.type_char(" ")
+        elif name in ("l1", "r1") and not rep:
+            kb.toggle_telex()
+            self.state["telex"] = kb.telex_on
+            self.save_state()
         elif name == "start" and not rep:
             self.kb_submit(kb); return
         elif name == "select" and not rep:
@@ -1808,8 +1845,10 @@ class App:
         fy = self.px(110)
         cv.rect(pad, fy, W - 2 * pad, self.px(64), COL["panel"], self.px(12))
         shown = kb.text + ("|" if int(time.time() * 2) % 2 == 0 else " ")
-        cv.text(pad + self.px(18), fy + self.px(14), cv.fit(shown if kb.text else T("Gõ tên cần tìm..."), self.fs(30), W - 2 * pad - self.px(40)),
+        cv.text(pad + self.px(18), fy + self.px(14), cv.fit(shown if kb.text else T("Gõ tên cần tìm..."), self.fs(30), W - 2 * pad - self.px(40) - self.px(170)),
                 self.fs(30), COL["fg"] if kb.text else COL["sub"])
+        cv.text(W - pad - self.px(18), fy + self.px(22), T("Telex BẬT") if kb.telex_on else T("Telex TẮT"), self.fs(20),
+                COL["fg"] if kb.telex_on else COL["sub"], anchor="r")
         cell, gap = self.px(72), self.px(8)
         top = fy + self.px(92)
         for r, row in enumerate(Keyboard.ROWS):

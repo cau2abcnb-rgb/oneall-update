@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.8.5
+Số phiên bản **1.8.5** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`.
+
+- **Gõ dấu tiếng Việt trên mọi bàn phím ảo (Telex)**: bàn phím ảo của One All (tìm app, đổi tên app, chat với chim, đặt tên chim), Nghe nhạc (tìm bài hát, tên playlist), Giải trí (tìm phim, tìm kênh, tên nguồn) đều gõ được dấu. Kiểu gõ Telex: `s f r x j` = sắc, huyền, hỏi, ngã, nặng; `aa ee oo` = â ê ô; `aw ow uw` = ă ơ ư; `dd` = đ; `z` = bỏ dấu. Chỉ dùng các phím a–z, nên bố cục bàn phím không đổi.
+- **Bật/tắt Telex**: One All và Nghe nhạc, Giải trí dùng **L1** (khi bàn phím đang mở). TikTok Lite dùng **R1** như trước. Mặc định bật. Trạng thái hiện ngay trên màn hình. Tắt Telex khi cần gõ tên tiếng Anh hoặc địa chỉ web.
+- **Cụm cố định không bị ghép dấu**: `www.`, `.com`, `https://` trên bàn phím C++ được chèn nguyên văn, và chữ gõ tiếp (ví dụ `google`) cũng giữ nguyên cho đến khi bấm dấu cách, nên không cần tắt Telex khi gõ địa chỉ web.
+- **Nhớ lựa chọn Telex**: bật/tắt Telex được lưu và dùng lại ở lần mở sau (One All: khóa `telex` trong `settings.conf`; Nghe nhạc: `telex` trong cài đặt; Giải trí: `telex` trong state).
+- **Tìm app không phân biệt dấu** (One All): gõ `tro choi` tìm ra "Trò chơi", `duong` ra "Đường". Tìm kiếm của Nghe nhạc và Giải trí vốn đã bỏ dấu.
+- **Gõ giữa chừng không mất chữ**: tắt Telex khi đang ghép dở thì chữ đã ghép vẫn được giữ.
+- Kiểm thử: `tests/telex_test.cpp` (C++, 385 kiểm tra; kết quả khớp với `telex.py`) và `tests/telex_keyboard_test.py` (27 kiểm tra cho Nghe nhạc và Giải trí, có kiểm tra ba bản `telex.py` giống nhau). Đã thêm cả hai vào CI.
+- Chưa kiểm tra trên máy thật: cần thử trên Brick, gõ thử tên tiếng Việt trong từng bàn phím, và kiểm tra hiển thị dấu với font của từng app.
+
 ## v1.8.4
 Số phiên bản **1.8.4** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`.
 

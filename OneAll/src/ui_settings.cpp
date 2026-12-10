@@ -42,13 +42,13 @@ void UI::loadSettings(){
      else if(k=="ring_speed")ringSpeed_=std::clamp(v+1,1,3);else if(k=="ring_bright")ringBright_=std::clamp(v+1,1,3); // file cũ (v1.2.7: 3 mức) → đổi sang thang mới
      else if(k=="ring_speed2")ringSpeed_=std::clamp(v,0,4);else if(k=="ring_bright2")ringBright_=std::clamp(v,0,3);
      else if(k=="ring_color")ringColor_=std::clamp(v,0,10);else if(k=="ring_thick")ringThick_=std::clamp(v,0,2);else if(k=="ring_halo")ringHalo_=std::clamp(v,0,2);else if(k=="ring_dir")ringDir_=v!=0?1:0;
-     else if(k=="ring_frame")ringFrame_=v!=0;else if(k=="ring_tabs")ringTabs_=v!=0;else if(k=="ring_dialogs")ringDialogs_=v!=0;else if(k=="icon_style")iconStyle_=std::clamp(v,0,kIconStyleCount-1);else if(k=="icon_fallback")iconFallback_=v!=0;else if(k=="bubble_color")bubbleColor_=std::clamp(v,0,kBubblePalCount-1);else if(k=="bird_alert")birdAlertOn_=v!=0;else if(k=="bg_dim")bgDim_=std::clamp(v,0,3);}
+     else if(k=="telex")osk_.telex=v!=0;else if(k=="ring_frame")ringFrame_=v!=0;else if(k=="ring_tabs")ringTabs_=v!=0;else if(k=="ring_dialogs")ringDialogs_=v!=0;else if(k=="icon_style")iconStyle_=std::clamp(v,0,kIconStyleCount-1);else if(k=="icon_fallback")iconFallback_=v!=0;else if(k=="bubble_color")bubbleColor_=std::clamp(v,0,kBubblePalCount-1);else if(k=="bird_alert")birdAlertOn_=v!=0;else if(k=="bg_dim")bgDim_=std::clamp(v,0,3);}
   themeRef()=buildTheme(modeIdx_,accentIdx_,radiusIdx_);
 }
 void UI::saveSettings(){
   std::string tmp=settingsPath()+".tmp";
   {std::ofstream o(tmp);if(!o)return;
-   o<<"# One All - cai dat chung (tu dong ghi)\nmode="<<modeIdx_<<"\naccent="<<accentIdx_<<"\nradius="<<radiusIdx_<<"\nhints="<<(showHints_?1:0)<<"\ngrid="<<(grid_?1:0)<<"\nzoom="<<zoom_<<"\nring_style="<<ringStyle_<<"\nring_color="<<ringColor_<<"\nring_speed2="<<ringSpeed_<<"\nring_bright2="<<ringBright_<<"\nring_thick="<<ringThick_<<"\nring_halo="<<ringHalo_<<"\nring_dir="<<ringDir_<<"\nring_frame="<<(ringFrame_?1:0)<<"\nring_tabs="<<(ringTabs_?1:0)<<"\nring_dialogs="<<(ringDialogs_?1:0)<<"\nicon_style="<<iconStyle_<<"\nicon_fallback="<<(iconFallback_?1:0)<<"\nbird_alert="<<(birdAlertOn_?1:0)<<"\nbg_dim="<<bgDim_<<"\nbubble_color="<<bubbleColor_<<"\nbird_name="<<birdName_<<"\nbg_path="<<bgPath_<<"\nlang="<<(gLang==kLangEn?"en":"vi")<<"\n";
+   o<<"# One All - cai dat chung (tu dong ghi)\nmode="<<modeIdx_<<"\naccent="<<accentIdx_<<"\nradius="<<radiusIdx_<<"\ntelex="<<(osk_.telex?1:0)<<"\nhints="<<(showHints_?1:0)<<"\ngrid="<<(grid_?1:0)<<"\nzoom="<<zoom_<<"\nring_style="<<ringStyle_<<"\nring_color="<<ringColor_<<"\nring_speed2="<<ringSpeed_<<"\nring_bright2="<<ringBright_<<"\nring_thick="<<ringThick_<<"\nring_halo="<<ringHalo_<<"\nring_dir="<<ringDir_<<"\nring_frame="<<(ringFrame_?1:0)<<"\nring_tabs="<<(ringTabs_?1:0)<<"\nring_dialogs="<<(ringDialogs_?1:0)<<"\nicon_style="<<iconStyle_<<"\nicon_fallback="<<(iconFallback_?1:0)<<"\nbird_alert="<<(birdAlertOn_?1:0)<<"\nbg_dim="<<bgDim_<<"\nbubble_color="<<bubbleColor_<<"\nbird_name="<<birdName_<<"\nbg_path="<<bgPath_<<"\nlang="<<(gLang==kLangEn?"en":"vi")<<"\n";
    if(!o)return;}
   std::rename(tmp.c_str(),settingsPath().c_str());
 }
