@@ -1,4 +1,4 @@
-# AThu - One All - v1.7.4
+# AThu - One All - v1.8.0
 
 ## Cài nhanh trên TrimUI Brick / Brick Pro (Stock OS)
 
@@ -66,7 +66,7 @@ One All chạy trên nhiều firmware TrimUI Brick: **Stock OS, CrossMix-OS, Sto
 - Tìm kiếm khi tikwm.com chặn (403): thử **nguồn dự phòng**, báo lý do bằng tiếng Việt, rồi dùng video đã lưu; nút **Tải lại bằng cách khác** (Menu Y).
 - **Tiết kiệm pin** tự bật khi pin ≤ 30%, **gợi ý tìm kiếm** từ video đã thích, lưu 40/100/200 video để xem lại, tự nhờ One All bật WiFi khi mở.
 - Kèm pygame (giao diện nhanh hơn); không có thì dùng Pillow. Chi tiết: `CHANGELOG.md`.
-- Phát hành: đẩy tag `v1.7.4` lên GitHub, workflow tự build + tạo Release (xem `.github/workflows/build.yml`).
+- Phát hành: đẩy tag `v1.8.0` lên GitHub, workflow tự build + tạo Release (xem `.github/workflows/build.yml`).
 
 ## Yêu thích và ngôn ngữ (v1.4.0)
 
@@ -267,3 +267,8 @@ Lệnh: `sh build_zig.sh` (cần `pip install ziglang` và gói `libsdl2-dev` đ
 
 ## Vòng sáng quanh khung (v1.2.8)
 **Cài đặt → Vòng sáng.** Vòng sáng đi đúng theo viền bo góc (đổi theo *Giao diện → Bo góc*). Tùy chọn: 12 kiểu (ánh sáng chạy, lửa, băng, nước, cầu vồng, tia điện, neon thở, sao chổi, đèn LED chạy, cực quang, viền tĩnh), màu, tốc độ (5 mức), độ sáng (Mờ/Vừa/Rực/Rực rỡ), độ dày, tỏa sáng, hướng chạy, và bật/tắt riêng cho khung chính, tab, hộp thoại. Tùy chọn không áp dụng cho kiểu đang chọn sẽ hiện "Không áp dụng". Lưu trong `settings.conf`.
+
+## Chim AThu và Tổng quản (v1.8.0)
+- Chim ở giữa thanh trên cùng đổi tâm trạng: vui / buồn (có lỗi) / chán (lâu không bấm) / đang nghĩ. **Lên** ở hàng trên cùng rồi **A** (hoặc **SELECT**) để mở chat với AI.
+- Thẻ **Tổng quản** là thẻ đầu tiên trên Dashboard, hiện số lỗi và tên file báo cáo (`.guard/BaoCaoLoi_*.txt`). A mở báo cáo, X hỏi AI giải thích, Y đã xem.
+- Muốn dùng chat/hỏi AI: chép `guard.conf.example` thành `guard.conf`, điền `GUARD_AI_KEY`. **Quyền riêng tư:** khi bạn hỏi, câu hỏi và trích đoạn báo cáo (đã che key/token/mật khẩu), RAM/thẻ nhớ trống, tên app được gửi tới địa chỉ AI trong `guard.conf`. Không hỏi thì không gửi gì.

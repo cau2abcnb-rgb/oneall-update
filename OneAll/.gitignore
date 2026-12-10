@@ -27,3 +27,11 @@ starts.json
 # Danh sach app da an (One All), dung de an lai sau khi app cap nhat
 hidden_apps.txt
 hidden_apps.txt.tmp
+guard.conf
+.guard/
+
+# Nhac nen (v1.8.0): trang thai chay, khong dua len repo / goi phat hanh
+Relax/Music/data/last.json
+Relax/Music/data/player.pid
+Relax/Music/data/handover
+Relax/Music/data/control.txt

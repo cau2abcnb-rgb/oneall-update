@@ -7,11 +7,43 @@ cd "$APPDIR" || exit 1
 TT="$APPDIR"
 RUN="$APPDIR/../../runtime/giaitri"   # runtime rieng (GiaiTri_runtime.zip giai nen vao One All)
 RT="$APPDIR/../TikTokLite"   # du phong cuoi: runtime cua TikTok
+MODE="${1:-app}"      # app = mo giao dien Nghe nhac | bg = dich vu nen (khong giao dien, nhac van chay khi thoat app) | stop = dung dich vu nen
 LOG="$APPDIR/music.log"
+[ "$MODE" = bg ] && LOG="$APPDIR/music_bg.log"
 DBG=/mnt/SDCARD/music_debug.log
+PIDF="$APPDIR/data/player.pid"
 PORT=8810
 SOCK=/tmp/music_mpv.sock
 SHIM=/tmp/music_bin
+
+# Tien trinh dang giu mpv (giao dien hoac dich vu nen) con song khong? Chi tin pid neu dung la ui.py cua Nghe nhac.
+player_alive() {
+    [ -f "$PIDF" ] || return 1
+    P="$(cat "$PIDF" 2>/dev/null)"
+    case "$P" in ""|*[!0-9]*) return 1 ;; esac
+    kill -0 "$P" 2>/dev/null || return 1
+    tr '\0' ' ' < "/proc/$P/cmdline" 2>/dev/null | grep -q 'ui.py' || return 1
+    return 0
+}
+# Yeu cau tien trinh cu thoat (no tu luu bai + vi tri vao data/last.json), doi toi da ~5 giay.
+stop_player() {
+    player_alive || return 0
+    kill -TERM "$P" 2>/dev/null
+    n=0; while [ $n -lt 50 ] && { kill -0 "$P" 2>/dev/null || [ -S "$SOCK" ]; }; do sleep 0.1; n=$((n+1)); done
+    kill -0 "$P" 2>/dev/null && kill -KILL "$P" 2>/dev/null
+    return 0
+}
+if [ "$MODE" = stop ]; then stop_player; exit 0; fi
+rm -f "$APPDIR/data/handover"
+LK=/tmp/music_bg.pid     # khoa: chi 1 dich vu nen (bam A hai lan van chi bat mot)
+if [ "$MODE" = bg ]; then
+    if [ -f "$LK" ] && kill -0 "$(cat "$LK" 2>/dev/null)" 2>/dev/null; then exit 0; fi
+    echo $$ > "$LK"
+fi
+if [ "$MODE" = app ] && player_alive; then   # dang co nhac chay nen: tiep quan, phat tiep ngay trong app
+    stop_player
+    export MUSIC_RESUME=1
+fi
 
 : > "$LOG"
 say() { echo "$*" >> "$LOG"; }
@@ -101,16 +133,26 @@ export MPV_HOME="$STAGE"
 
 ###### 4. don dep ######
 cleanup() {
-    [ -n "$MPVPID" ]   && kill "$MPVPID"   2>/dev/null
+    [ -n "$MPVPID" ]   && { kill "$MPVPID" 2>/dev/null; wait "$MPVPID" 2>/dev/null; }
     [ -n "$RELAYPID" ] && kill "$RELAYPID" 2>/dev/null
+    [ "$MODE" = bg ] && rm -f "$LK"
     rm -f "$SOCK" /tmp/music_ov*.bgra
-    cp "$LOG" "$DBG" 2>/dev/null
+    [ "$MODE" = app ] && cp "$LOG" "$DBG" 2>/dev/null
+    # Thoat app khi nhac dang phat: ui.py de lai data/handover -> bat dich vu nen phat tiep dung bai/vi tri, Dashboard van thay thẻ nhac.
+    if [ "$MODE" = app ] && [ -f "$APPDIR/data/handover" ]; then
+        rm -f "$APPDIR/data/handover"
+        if command -v setsid >/dev/null 2>&1; then
+            MUSIC_AUTOPLAY=0 setsid sh "$APPDIR/launch.sh" bg </dev/null >/dev/null 2>&1 &
+        else
+            MUSIC_AUTOPLAY=0 nohup sh "$APPDIR/launch.sh" bg </dev/null >/dev/null 2>&1 &
+        fi
+    fi
 }
 trap cleanup EXIT INT TERM
 
 ###### 4b. mang: neu chua co thi nho One All bat WiFi (toi da ~30s) ######
 net_up() { awk 'NR>1 && $2=="00000000" {f=1} END{exit f?0:1}' /proc/net/route 2>/dev/null; }
-if ! net_up; then
+if [ "$MODE" = app ] && ! net_up; then
     say "chua co mang -> thu bat WiFi qua One All"
     for w in "$APPDIR/../../scripts/wifi.sh" /mnt/SDCARD/Apps/ONE_ALL/scripts/wifi.sh /mnt/SDCARD/Apps/OneAll/scripts/wifi.sh; do
         if [ -f "$w" ]; then
@@ -138,6 +180,19 @@ fi
     done
 ) &
 RELAYPID=$!
+
+###### 5b. dich vu nen: mpv khong cua so + ui.py --daemon (khong giao dien) ######
+if [ "$MODE" = bg ]; then
+    rm -f "$SOCK"
+    env LD_LIBRARY_PATH="$MPVLD:$BASE_LD" "$MPV" --vo=null --ao=alsa --idle=yes --force-window=no \
+        --input-ipc-server="$SOCK" --msg-level=all=error >>"$LOG" 2>&1 &
+    MPVPID=$!
+    n=0; while [ $n -lt 40 ] && [ ! -S "$SOCK" ] && kill -0 "$MPVPID" 2>/dev/null; do sleep 0.1; n=$((n+1)); done
+    kill -0 "$MPVPID" 2>/dev/null || { say "LOI: mpv nen khong chay"; MPVPID=""; exit 1; }
+    "$SHIM/python3" "$APPDIR/ui.py" --daemon "$SOCK" >>"$LOG" 2>&1
+    say "dich vu nen thoat=$?"
+    exit 0
+fi
 
 ###### 6. chon vo (xuat hinh) ######
 VOS=""

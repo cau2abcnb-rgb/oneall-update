@@ -1,15 +1,22 @@
 # Changelog
 
-## v1.7.4
-Số phiên bản **1.7.4** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`.
+## v1.8.0
+Số phiên bản **1.8.0** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`.
 
-**Sửa lỗi build/CI:**
-- **Thiếu `.github/workflows/build.yml`** trong gói: viết lại workflow (kiểm tra bản phát hành, test C++/Python/shell, build thử native, build ARM64 bằng Zig, đóng gói OTA, kiểm tra gói, tạo Release khi đẩy tag `vX.Y.Z`). Đặt ở gốc repo, ngang hàng thư mục `OneAll/`. Có thể ký gói qua secret `ONEALL_SIGNING_KEY`.
-- **`build_zig.sh` thiếu 4 file nguồn** (`ui_bird`, `ui_ai`, `bird_logic`, `guard`) nên bước link báo `undefined symbol` (`UI::renderChat`, `UI::chatAction`, `UI::chatSend`, `UI::birdFocusAction`...). Đã thêm đủ, khớp với `Makefile`.
-- `VERSION` và `Relax/GiaiTri/VERSION` còn ghi 1.7.3 trong khi `src/common.hpp` là 1.7.4 (`tools/check_release.sh` báo lỗi); đã đồng bộ, thêm mục CHANGELOG này.
-- `tests/tiktok_settings_render_test.py` thiếu `widget_status.py` khi chạy trên bản sao TikTokLite; đã chép kèm. (Lỗi nằm ở test, app thật không ảnh hưởng vì `ui.py` nạp module từ thư mục `Relax/`.)
+- **Nghe nhạc chạy nền, điều khiển ngay trên Dashboard**:
+  - Thẻ Nghe nhạc nhận **focus D-pad** (vòng sáng) khi chưa chọn thẻ app; Lên từ hàng thẻ app đầu tiên là quay về thẻ nhạc.
+  - **A trên thẻ nhạc = phát/dừng ngay, không vào app**: đang phát thì tạm dừng, đang tạm dừng thì phát tiếp, chưa chạy thì tự bật trình phát nền và phát bài gần nhất từ đúng vị trí. **X** vẫn phát/dừng, **Trái/Phải** bài trước/sau. **R3** mở app Nghe nhạc.
+  - **Thoát app Nghe nhạc thì nhạc vẫn chạy nền** (`Relax/Music/launch.sh bg`: mpv không cửa sổ + `ui.py --daemon`), thẻ Dashboard tiếp tục hiện bài, thanh tiến trình và EQ. Mở lại app thì app tiếp quản và phát tiếp đúng bài/vị trí. Khi bàn giao nhạc có thể ngắt khoảng 1-3 giây.
+  - Thẻ chỉ hiện bài khi trình phát còn sống (`data/player.pid`), không còn hiện bài cũ sau khi app tắt/chết. Trạng thái lưu ở `data/last.json`.
+  - EQ nhảy trên thẻ vẫn là hiệu ứng vẽ sẵn theo trạng thái phát/dừng (chưa đọc mức âm thanh thật); LED sóng thật của mpv vẫn chỉ hiện trong màn hình app Nghe nhạc.
+  - Kiểm thử mới `tests/music_bg_test.py` (20 kiểm tra) và `tests/music_bg_sh_test.sh` (8 kiểm tra). Chưa thử trên máy thật: cần thử trên Brick việc phát nền, tiếp quản khi mở lại app và âm thanh khi mở game.
 
-**Kiểm tra:** build Zig ra ELF AArch64, glibc tối đa 2.27, không phụ thuộc libstdc++; build native g++ + SDL2 không lỗi; toàn bộ test đạt. Chưa thử trên máy thật.
+- **Chim AThu** (hình theo ảnh bạn chọn) nằm giữa thanh trên cùng, có tâm trạng: **vui** (nháy mắt, nhún nhẹ), **buồn** (có lỗi cần xem, kèm chấm đỏ), **chán** (90 giây không bấm gì, ngủ gật "zZ"), **đang nghĩ** (chờ AI trả lời). Sprite ở `assets/bird/`.
+- **Bấm chim để chat với AI**: ở hàng trên cùng của tab, bấm **Lên** để chọn chim rồi **A**; hoặc **SELECT** (tab Dashboard, Chẩn đoán, Công cụ, Thư giãn). Gõ bằng bàn phím ảo (gõ không dấu cũng được) hoặc bấm câu hỏi nhanh. Chat nhớ lịch sử, **Y** xóa, **B** đóng. Cần `guard.conf` (xem `guard.conf.example`).
+- **Tổng quản** (`scripts/guard.sh`): quét nền (10 giây sau khi mở, rồi mỗi 10 phút, và ngay sau khi một app thoát) các lỗi: app/game thoát lỗi hoặc crash (ghi `.guard/events.log`), lỗi trong log của app (Traceback, FATAL, ERROR...), hệ thống (hết RAM, đầy thẻ, quá nhiệt) và app cài sai (thiếu launch script). Ghi `BaoCaoLoi_<ngày>_<giờ>.txt`, chỉ tạo file mới khi danh sách lỗi thay đổi, giữ 5 file mới nhất.
+- **Thẻ Tổng quản** trên Dashboard (thẻ đầu tiên, cùng cấp thẻ app): số lỗi/cảnh báo và **tên file báo cáo**. **A** mở báo cáo; trong báo cáo: **X** hỏi AI giải thích cách sửa, **Y** đánh dấu đã xem (chỉ báo lỗi mới).
+- OTA không ghi đè `guard.conf` và thư mục `.guard`.
+- Kiểm thử mới `tests/guard_test.sh` (29 kiểm tra, gồm máy chủ AI giả). Chưa thử trên máy thật.
 
 ## v1.7.3
 Số phiên bản **1.7.3** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`.

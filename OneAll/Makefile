@@ -2,8 +2,8 @@ CROSS_COMPILE ?= aarch64-linux-gnu-
 CXX = $(CROSS_COMPILE)g++
 SYSROOT ?=
 TARGET := oneall
-SRC := src/main.cpp src/ui.cpp src/ui_extra.cpp src/ui_settings.cpp src/verify.cpp src/app_manager.cpp src/system_monitor.cpp src/wifi.cpp src/ui_wifi.cpp src/pngdec.cpp \
-      src/jpegdec.cpp src/imagefile.cpp src/iconstyle.cpp src/ui_bg.cpp src/i18n.cpp src/ui_bird.cpp src/bird_logic.cpp src/guard.cpp src/ui_ai.cpp
+SRC := src/main.cpp src/ui.cpp src/ui_extra.cpp src/ui_guard.cpp src/ui_settings.cpp src/verify.cpp src/app_manager.cpp src/system_monitor.cpp src/wifi.cpp src/ui_wifi.cpp src/pngdec.cpp \
+      src/jpegdec.cpp src/imagefile.cpp src/iconstyle.cpp src/ui_bg.cpp src/i18n.cpp
 CSRC := src/third_party/monocypher.c src/third_party/monocypher-ed25519.c
 CC = $(CROSS_COMPILE)gcc
 OBJ := $(SRC:.cpp=.o) $(CSRC:.c=.o)

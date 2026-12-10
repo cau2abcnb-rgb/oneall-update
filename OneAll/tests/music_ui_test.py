@@ -34,6 +34,7 @@ U.LOG = os.path.join(tmp, "music.log")
 # Moi duong dan ghi ra deu tro vao thu muc tam: truoc day test ghi de data/now.txt that va dong goi "bai ma" vao ban phat hanh
 U.DATA = tmp
 U.NOW_PATH = os.path.join(tmp, "now.txt"); U.CONTROL_PATH = os.path.join(tmp, "control.txt")
+U.LAST_PATH = os.path.join(tmp, "last.json"); U.PID_PATH = os.path.join(tmp, "player.pid"); U.HANDOVER_PATH = os.path.join(tmp, "handover")
 U.ART_DIR = os.path.join(tmp, "art"); U.LYR_DIR = os.path.join(tmp, "lyrics")
 gfx.init_backend(prefer="pil", probe=False)
 

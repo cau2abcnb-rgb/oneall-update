@@ -49,7 +49,7 @@ UNZIP=""; for c in unzip "busybox unzip"; do $c >/dev/null 2>&1; [ $? -ne 127 ] 
 hex_at(){ dd if="$1" bs=1 skip="$2" count="$3" 2>/dev/null | od -An -tx1 | tr -d ' \n'; }
 
 # Các mục người dùng tự tạo: KHÔNG bao giờ bị cập nhật ghi đè
-is_userdata(){ case "$1" in swap.cfg|joymap.conf|ota.conf|apps_update.conf|wifi.conf|settings.conf|meta.tsv|*.log|ota.result|swap.result|wifi.result|.ota) return 0;; esac; return 1; }
+is_userdata(){ case "$1" in swap.cfg|joymap.conf|ota.conf|apps_update.conf|wifi.conf|settings.conf|meta.tsv|*.log|ota.result|swap.result|wifi.result|.ota|guard.conf|.guard) return 0;; esac; return 1; }
 
 copy_items(){ # $1 nguồn, $2 đích ; chép từng mục theo kiểu "chép tạm rồi đổi tên" (an toàn khi binary đang chạy)
   SRCD="$1"; DST="$2"

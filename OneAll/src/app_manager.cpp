@@ -134,16 +134,19 @@ bool AppManager::toggleHidden(const AppEntry&a,std::string&msg)const{
 }
 std::pair<int,int> AppManager::hideAll(){int changed=0,skipped=0;for(const auto&a:scan()){if(a.hidden)continue;std::string m;if(toggleHidden(a,m))++changed;else ++skipped;}return {changed,skipped};}
 std::pair<int,int> AppManager::restoreAll(){int changed=0,skipped=0;for(const auto&a:scan()){if(!a.hidden)continue;std::string m;if(toggleHidden(a,m))++changed;else ++skipped;}return {changed,skipped};}
+namespace { LastLaunch g_last; }
+void setLastLaunch(const AppEntry& a){ g_last.id=a.id; g_last.name=a.alias.empty()?a.name:a.alias; g_last.path=a.path; }
+const LastLaunch& lastLaunch(){ return g_last; }
 pid_t AppManager::launch(const AppEntry&a,std::string&msg)const{
   std::error_code ec;fs::path root=fs::weakly_canonical(appsRoot(),ec),dir=fs::weakly_canonical(a.path,ec);if(ec||(!inside(root,dir)&&!insideAnyRoot(dir))||dir==fs::weakly_canonical(appHome(),ec)){msg="Đường dẫn ứng dụng không hợp lệ";return -1;}
   fs::path rel=a.launchPath;if(rel.empty()||rel.is_absolute()) {msg="Đường dẫn launch không hợp lệ";return -1;}for(const auto& part:rel)if(part=="..") {msg="Từ chối đường dẫn launch có ..";return -1;}
   fs::path script=fs::weakly_canonical(dir/rel,ec);if(ec||!inside(dir,script)||!fs::is_regular_file(script)){msg="Không tìm thấy launch script trong thư mục ứng dụng";return -1;}
-  pid_t p=fork();if(p<0){msg="Không tạo được tiến trình ứng dụng";return -1;}if(p==0){setsid();if(chdir(dir.c_str())!=0)_exit(126);execl("/bin/sh","sh",script.c_str(),(char*)nullptr);_exit(127);}msg="Đã khởi chạy "+a.name;return p;
+  pid_t p=fork();if(p<0){msg="Không tạo được tiến trình ứng dụng";return -1;}if(p==0){setsid();if(chdir(dir.c_str())!=0)_exit(126);execl("/bin/sh","sh",script.c_str(),(char*)nullptr);_exit(127);}setLastLaunch(a);msg="Đã khởi chạy "+a.name;return p;
 }
 pid_t AppManager::launchBuiltin(const AppEntry&a,std::string&msg)const{
   std::error_code ec;fs::path root=fs::weakly_canonical(fs::path(appHome())/"Relax",ec),dir=fs::weakly_canonical(a.path,ec);if(ec||!inside(root,dir)||dir==root){msg="Đường dẫn ứng dụng không hợp lệ";return -1;}
   fs::path script=fs::weakly_canonical(dir/"launch.sh",ec);if(ec||!inside(dir,script)||!fs::is_regular_file(script)){msg="Không tìm thấy launch.sh trong thư mục Relax";return -1;}
-  pid_t p=fork();if(p<0){msg="Không tạo được tiến trình ứng dụng";return -1;}if(p==0){setsid();if(chdir(dir.c_str())!=0)_exit(126);execl("/bin/sh","sh",script.c_str(),(char*)nullptr);_exit(127);}msg="Đã khởi chạy "+a.name;return p;
+  pid_t p=fork();if(p<0){msg="Không tạo được tiến trình ứng dụng";return -1;}if(p==0){setsid();if(chdir(dir.c_str())!=0)_exit(126);execl("/bin/sh","sh",script.c_str(),(char*)nullptr);_exit(127);}setLastLaunch(a);msg="Đã khởi chạy "+a.name;return p;
 }
 std::map<std::string,Meta> AppManager::loadMeta()const{
   std::map<std::string,Meta> m;std::ifstream f(appHome()+"/meta.tsv");std::string line;

@@ -8,7 +8,6 @@ SRC = os.path.join(HERE, "..", "Relax", "TikTokLite")
 tmp = tempfile.mkdtemp()
 dst = os.path.join(tmp, "TikTokLite")
 shutil.copytree(SRC, dst, ignore=shutil.ignore_patterns("data", "__pycache__", "*.log"))
-shutil.copy(os.path.join(SRC, "..", "widget_status.py"), tmp)  # ui.py nap widget_status tu thu muc cha (Relax/)
 os.makedirs(os.path.join(dst, "data"), exist_ok=True)
 sys.path.insert(0, dst); os.chdir(dst)
 import gfx

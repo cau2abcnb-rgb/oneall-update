@@ -10,8 +10,6 @@
 #include "osk.hpp"
 #include "pngdec.hpp"
 #include "i18n.hpp"
-#include "bird_logic.hpp"
-#include "guard.hpp"
 namespace oneall {
 class UI {
  public:
@@ -21,6 +19,7 @@ class UI {
   pid_t takeLaunchPid() { pid_t p=launchPid_; launchPid_=-1; return p; }
   int takePowerAction() { int p=powerAction_; powerAction_=0; return p; } // 1 tắt máy, 2 khởi động lại
   void showToast(const std::string& s, Uint32 ms=3000) { setToast(s,ms); }
+  void guardRescanSoon() { nextGuard_=1; }   // Tổng quản: quét lại ngay (gọi sau khi một app thoát)
  private:
   void text(const std::string& s,int x,int y,SDL_Color c,int size=20);
   void panel(SDL_Rect r, int radius, SDL_Color color);
@@ -53,22 +52,6 @@ class UI {
   void openBgPicker(); void drawBgPicker(); void bgPickerAction(int action);
   SDL_Color winColor() const;
   void drawWifiBar(int x,int yBottom,const SystemSnapshot& s);
-  void drawBird(int cx,int cy,const SystemSnapshot& s);  // chim tổng quản (ui_bird.cpp)
-  void drawBirdBubble();
-  oneall::BirdBrain bird_;
-  // Bước 2–4 (ui_ai.cpp): quét lỗi, chat AI qua proxy, lối vào chim bằng nút
-  Guard guard_; Uint32 guardAt_{0};
-  bool birdFocus_{false};
-  struct ChatLine { std::string role, text; };  // role: me (bạn), bot (chim), sys (thông báo)
-  std::vector<ChatLine> chat_; bool chatOn_{false}; int chatScroll_{0};
-  pid_t aiPid_{-1}; Uint32 aiStart_{0};
-  void guardTick(); void pollAi(); std::string errTagText(const AppEntry& a) const;
-  void openChat(); void closeChat(); void chatAction(int action); void chatSend(const std::string& raw);
-  void trimChat(); void renderChat(); std::vector<std::string> wrapText(const std::string& s, int maxW, int size);
-  void birdFocusAction(int action, const std::vector<AppEntry>& apps); void showErrorReportFor(const std::vector<AppEntry>& apps);
-  std::string aiConf(const std::string& key) const; int aiMaxTurns() const;
-  void aiUsage(std::string& day, int& used) const; void bumpAiUsage(const std::string& day, int used);
-  std::string aiSystemPrompt() const;
   void drawBattery(int xRight,int yCenter,const SystemSnapshot& s); // v1.2.9: icon pin + % ở đầu màn hình, cạnh thanh Wi-Fi
   void drawBadge(int cx,int cy,int r);                               // v1.2.9: chấm đỏ "có bản cập nhật mới"
   // Thông báo cập nhật (v1.2.9): scripts/ota.sh notify ghi .ota/available (One All) và .ota/apps_available (app khác)
@@ -105,6 +88,7 @@ class UI {
   // Widget Nghe nhạc trên Dashboard: đọc Relax/Music/data/now.txt (app Nghe nhạc ghi), ghi control.txt (app đọc)
   std::string nowTitle_, nowArtist_, nowState_; bool nowAvail_{false}; Uint32 nowRead_{0}; int nowPos_{0}, nowDur_{0};
   void readNowPlaying(); void sendMusicCmd(const std::string& cmd); void drawMusicStrip(SDL_Rect box); void drawMusicCard(SDL_Rect box); bool openMusic(AppManager& manager);
+  bool musicAlive(); bool startMusicService(bool autoplay); void playFromDash(AppManager& manager);   // v1.8.0: phát nhạc nền từ Dashboard
   // Trạng thái thẻ Nghe nhạc lớn (v1.7.2, gộp từ 1.6.6): đĩa quay, ảnh bìa (data/cover.img), thanh tiến trình mượt, nháy nút
   double nowSpin_{0}; Uint32 nowSpinT_{0}, nowTickAt_{0}, ctlFlashAt_{0}; int nowPosPrev_{-1}, ctlKind_{0}; std::string nowPrevState_;
   std::string fitTitleSrc_, fitTitle_, fitArtistSrc_, fitArtist_;
@@ -113,7 +97,7 @@ class UI {
   void drawDashWidgets(const std::vector<AppEntry>& apps); void drawAppWidget(const AppEntry& a, SDL_Rect box);
   // Chế độ ô tự động (dòng 'auto' trong dashboard.layout, gộp từ 1.6.6): thẻ nhạc lớn + thẻ hệ thống + một thẻ cho mọi app, cuộn được.
   bool dashAuto(); bool dashHasMusic();
-  struct DashTile{AppEntry app; bool relax{false};};
+  struct DashTile{AppEntry app; bool relax{false}; bool guard{false};};
   struct LiveW{std::string title,sub,value; int p{0},d{0}; Uint32 at{0}; bool ok{false};};
   std::vector<DashTile> dashTiles_; int dashCur_{-1}; std::map<std::string,LiveW> dashLive_; std::unordered_map<std::string,std::string> dashFit_;
   void rebuildDashTiles(); void drawDashTiles(); void dashFollow(); int dashLimit() const;
@@ -131,6 +115,24 @@ class UI {
   bool settingsAction(int action, AppManager& manager); void settingsApply(int id,int delta,AppManager& manager);
   void renderSettings(const SystemSnapshot& s); void loadSettings(); void saveSettings(); void applyThemeNow();
   int textWidth(const std::string& s,int size);
+  // ---- Tổng quản + chim AThu (v1.8.0): quét lỗi nền, thẻ Tổng quản trên Dashboard, chim ở header, cửa sổ chat AI ----
+  enum Mood{kHappy=0,kBlink=1,kSad=2,kBored=3,kThink=4};
+  SDL_Texture* birdTex_[5]{nullptr,nullptr,nullptr,nullptr,nullptr}; int birdW_[5]{0,0,0,0,0}, birdH_[5]{0,0,0,0,0}; Uint32 birdTried_[5]{0,0,0,0,0};
+  Uint32 lastInputAt_{0}; bool birdFocus_{false}; SDL_Rect birdRect_{528,35,68,54};
+  int guardE_{0}, guardW_{0}; std::string guardFile_; Uint32 guardRead_{0}; bool guardHave_{false}; int guardPrevE_{-1};
+  pid_t guardPid_{-1}, askPid_{-1}; Uint32 nextGuard_{0}; std::string guardRep_;
+  struct ChatMsg{bool user{false}; std::string text;};
+  std::vector<ChatMsg> chat_; bool chatOn_{false}, chatLoaded_{false}; int chatFocus_{0}, chatScroll_{0}; pid_t chatPid_{-1}; Uint32 chatStart_{0};
+  SDL_Texture* birdTexFor(int mood); void dropBird();
+  int birdMood(); std::string birdSays(int mood);
+  void drawBird(SDL_Rect box,int mood);                // vẽ chim vào khung (giữ tỉ lệ, căn giữa)
+  void drawBirdHeader(); void drawGuardTile(SDL_Rect r,bool cur);
+  void pollGuard(); void startGuardJob(); void readGuardSummary(); void openGuardReport(); void guardAck();
+  void startAskJob(); void pollAsk();
+  bool birdAtTop() const;                              // đang ở hàng trên cùng của tab hiện tại (Lên -> chọn chim)
+  void openChat(); void closeChat(); void chatAction(int action); void drawChat(); void sendChat(const std::string& q);
+  void startChatJob(const std::string& q); void pollChat(); void loadChatHistory(); void chatReset();
+  std::vector<std::string> wrapText(const std::string& s,int size,int maxW);
   pid_t launchPid_{-1}; int powerAction_{0}; std::string toast_; Uint32 toastUntil_{0};
 };
 }

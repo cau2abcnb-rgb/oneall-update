@@ -1,0 +1,253 @@
+#!/bin/sh
+# One All - TỔNG QUẢN: quản lý lỗi của hệ thống và mọi app/game, báo đúng lỗi nào, ở file nào, dòng nào.
+#   guard.sh scan         quét và ghi báo cáo .guard/BaoCaoLoi_<ngày>_<giờ>.txt + .guard/summary (loi|canhbao|tên_file|epoch)
+#   guard.sh ack          đánh dấu "đã xem": chỉ báo lại lỗi MỚI phát sinh sau thời điểm này
+#   guard.sh ask <file>   gửi báo cáo cho AI online (guard.conf) để giải thích nguyên nhân + cách sửa -> <file>.ai.txt
+#   guard.sh chat         trò chuyện với chim AThu (AI online): hỏi .guard/chat_in.txt -> trả lời .guard/chat_out.txt
+#   guard.sh chatreset    xóa lịch sử trò chuyện
+# Nguồn lỗi: (1) app/game thoát lỗi hoặc crash (events.log do One All ghi khi app đóng),
+#            (2) lỗi trong log các app (Traceback, FATAL, ERROR, lỗi...), (3) hệ thống: hết RAM, đầy thẻ, quá nhiệt,
+#            (4) app cài sai: thiếu launch script. Không cần mạng (trừ lệnh ask). Không sửa/xóa gì của app.
+# Mã thoát của ask: 0 xong | 4 chưa cấu hình AI | 5 lỗi mạng | 6 AI trả lỗi (chi tiết .guard/ai_error)
+APP_DIR="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+G="$APP_DIR/.guard"; mkdir -p "$G" 2>/dev/null || exit 1
+SD="${ONEALL_SD:-/mnt/SDCARD}"
+APPS="${ONEALL_APPS_ROOT:-$SD/Apps}"
+MODE="${1:-scan}"
+TAB="$(printf '\t')"
+NOW=$(date +%s 2>/dev/null || echo 0)
+VER=$(head -n1 "$APP_DIR/VERSION" 2>/dev/null | tr -d ' \r\n'); VER="${VER:-?}"
+
+# ---------------------------------------------------------------- ack
+if [ "$MODE" = ack ]; then
+  echo "$NOW" > "$G/ack"
+  f=$(sed -n 's/^[^|]*|[^|]*|\([^|]*\)|.*/\1/p' "$G/summary" 2>/dev/null | head -n1)
+  echo "0|0|${f}|$NOW" > "$G/summary"
+  exit 0
+fi
+
+# ---------------------------------------------------------------- AI online (dùng chung cho ask và chat)
+# Cấu hình trong guard.conf: GUARD_AI_KEY, GUARD_AI_URL, GUARD_AI_MODEL, GUARD_AI_FORMAT (anthropic|openai)
+jesc(){ awk 'function esc(s){gsub(/\\/,"\\\\",s);gsub(/"/,"\\\"",s);gsub(/\t/,"\\t",s);gsub(/\r/,"",s);return s} {printf "%s%s",(NR>1?"\\n":""),esc($0)}'; }
+scrub(){ sed -E 's/((key|token|password|passwd|secret|psk|authorization|api[_-]?key)[=: ]+)[^ ]+/\1***/Ig'; }
+ai_init(){
+  CONF="$APP_DIR/guard.conf"
+  cget(){ sed -n "s/^$1=[ ]*//p" "$CONF" 2>/dev/null | head -n1 | tr -d '\r'; }
+  KEY=$(cget GUARD_AI_KEY); URL=$(cget GUARD_AI_URL); MODEL=$(cget GUARD_AI_MODEL); FMT=$(cget GUARD_AI_FORMAT)
+  [ -n "$URL" ] || URL="https://api.anthropic.com/v1/messages"; [ -n "$MODEL" ] || MODEL="claude-sonnet-5-5"; [ -n "$FMT" ] || FMT=anthropic
+  if [ -z "$KEY" ]; then echo "Chưa có GUARD_AI_KEY trong guard.conf (xem guard.conf.example)" > "$G/ai_error"; return 4; fi
+  rm -f "$G/ai_error"; return 0
+}
+# ai_call <file_body_json> : đặt TEXT; trả 0 ok | 5 lỗi mạng | 6 AI trả lỗi (chi tiết .guard/ai_error)
+ai_call(){
+  BODYF="$1"; RESP="$G/ai_response.json"; CA="$APP_DIR/assets/cacert.pem"
+  if [ "$FMT" = openai ]; then set -- -H "Authorization: Bearer $KEY"; else set -- -H "x-api-key: $KEY" -H "anthropic-version: 2023-06-01"; fi
+  call(){ curl -sS -m "${AI_TIMEOUT:-90}" -X POST "$URL" -H "content-type: application/json" "$@" --data-binary "@$BODYF" -o "$RESP" -w '%{http_code}' 2>"$G/ai_curl.err"; }
+  HTTP=$(call "$@"); RC=$?
+  if [ "$RC" = 60 ] && [ -f "$CA" ]; then HTTP=$(call --cacert "$CA" "$@"); RC=$?; fi
+  if [ "$RC" != 0 ]; then echo "Không gọi được AI (curl mã $RC): $(tr '\n' ' ' < "$G/ai_curl.err" | cut -c1-200)" > "$G/ai_error"; return 5; fi
+  TEXT=$(tr '\n' ' ' < "$RESP" | sed 's/"\(text\|content\)"[ ]*:[ ]*"/"\1":"/' | LC_ALL=C awk -v fmt="$FMT" '
+    function hex(h,  k,v,d){v=0;for(k=1;k<=length(h);k++){d=index("0123456789abcdef",tolower(substr(h,k,1)))-1;if(d<0)d=0;v=v*16+d}return v}
+    function u8(n){if(n<128)return sprintf("%c",n);if(n<2048)return sprintf("%c%c",192+int(n/64),128+n%64);if(n<65536)return sprintf("%c%c%c",224+int(n/4096),128+int(n/64)%64,128+n%64);return sprintf("%c%c%c%c",240+int(n/262144),128+int(n/4096)%64,128+int(n/64)%64,128+n%64)}
+    function dec(s,   i,c,n,o,cp,lo){o="";n=length(s);for(i=1;i<=n;i++){c=substr(s,i,1)
+      if(c=="\\"){i++;c=substr(s,i,1);if(c=="n")o=o "\n";else if(c=="t")o=o "\t";else if(c=="r"){}else if(c=="u"){cp=hex(substr(s,i+1,4));i+=4
+        if(cp>=55296&&cp<56320&&substr(s,i+1,2)=="\\u"){lo=hex(substr(s,i+3,4));if(lo>=56320&&lo<57344){cp=65536+(cp-55296)*1024+(lo-56320);i+=6}}
+        o=o u8(cp)}else o=o c}
+      else if(c=="\""){return o}else o=o c}
+      return o}
+    {key=(fmt=="openai")?"\"content\":\"":"\"text\":\"";p=index($0,key);if(p>0)print dec(substr($0,p+length(key)))}')
+  if [ "$HTTP" != 200 ] || [ -z "$TEXT" ]; then
+    MSG=$(tr '\n' ' ' < "$RESP" | sed -n 's/.*"message"[ ]*:[ ]*"\([^"]*\)".*/\1/p' | head -n1)
+    echo "AI trả lỗi HTTP $HTTP: ${MSG:-không có nội dung}" > "$G/ai_error"; return 6
+  fi
+  rm -f "$RESP"; return 0
+}
+
+# ---------------------------------------------------------------- ask (giải thích một báo cáo lỗi)
+if [ "$MODE" = ask ]; then
+  REP="${2:-}"; [ -n "$REP" ] && [ -f "$REP" ] || { echo "thiếu file báo cáo" > "$G/ai_error"; exit 6; }
+  ai_init || exit $?
+  # Gửi báo cáo đã lọc thông tin nhạy cảm (khóa, mật khẩu, token), tối đa 8000 byte.
+  PROMPT="Bạn là kỹ sư hỗ trợ cho máy chơi game cầm tay TrimUI Brick chạy trình quản lý One All v$VER. Dưới đây là BÁO CÁO LỖI TỰ ĐỘNG. Với từng mục lỗi: giải thích nguyên nhân có khả năng nhất và cách sửa cụ thể, từng bước, ngắn gọn, bằng tiếng Việt. Không bịa thông tin; nếu báo cáo chưa đủ để kết luận thì nói rõ cần xem thêm file/log nào. Cuối cùng nêu việc nên làm trước tiên."
+  BODY="$G/ai_request.json"; OUT="$REP.ai.txt"
+  { printf '%s\n\n' "$PROMPT"; head -c 8000 "$REP" | scrub; } | awk -v model="$MODEL" '
+    function esc(s){gsub(/\\/,"\\\\",s);gsub(/"/,"\\\"",s);gsub(/\t/,"\\t",s);gsub(/\r/,"",s);return s}
+    BEGIN{printf "{\"model\":\"%s\",\"max_tokens\":1800,\"messages\":[{\"role\":\"user\",\"content\":\"",esc(model)}
+    {printf "%s\\n",esc($0)}
+    END{printf "\"}]}"}' > "$BODY"
+  ai_call "$BODY"; RC=$?; rm -f "$BODY"; [ "$RC" = 0 ] || exit "$RC"
+  { echo "AI GIẢI THÍCH BÁO CÁO: $(basename "$REP")"; echo "Mô hình: $MODEL. Đây chỉ là GỢI Ý, hãy kiểm tra trước khi làm theo."; echo "------------------------------------------------------------"; echo "$TEXT"; } > "$OUT"
+  echo "$OUT" > "$G/ai_last"; exit 0
+fi
+
+# ---------------------------------------------------------------- chat (hội thoại với chim AThu)
+#   guard.sh chat         đọc câu hỏi ở .guard/chat_in.txt, trả lời vào .guard/chat_out.txt, nhớ lịch sử ở .guard/chat.tsv
+#   guard.sh chatreset    xóa lịch sử trò chuyện
+if [ "$MODE" = chatreset ]; then rm -f "$G/chat.tsv" "$G/chat_out.txt" "$G/chat_in.txt"; exit 0; fi
+if [ "$MODE" = chat ]; then
+  [ -s "$G/chat_in.txt" ] || { echo "câu hỏi trống" > "$G/ai_error"; exit 6; }
+  ai_init || exit $?
+  rm -f "$G/chat_out.txt"
+  Q=$(head -c 1500 "$G/chat_in.txt" | scrub)
+  MEM=$(awk '/^MemAvailable:/{printf "%d",$2/1024}' /proc/meminfo 2>/dev/null)
+  SDF=$(df -k "$SD" 2>/dev/null | awk 'NR>1{v=$4} END{if(v!="")printf "%d",v/1024}')
+  APPL=$(for d in "$APPS"/*/; do [ -f "${d}config.json" ] && basename "$d"; done 2>/dev/null | head -n 40 | tr '\n' ',' )
+  LASTREP=$(cat "$G/last_report" 2>/dev/null); REPTXT=""; [ -n "$LASTREP" ] && [ -f "$G/$LASTREP" ] && REPTXT=$(head -c 2500 "$G/$LASTREP" | scrub)
+  SYS="Bạn là Chim AThu, trợ lý vui tính, thân thiện trong trình quản lý One All v$VER trên máy chơi game cầm tay TrimUI Brick (màn 1024x768, không có bàn phím, người dùng gõ bằng bàn phím ảo nên câu hỏi thường ngắn). Trả lời bằng tiếng Việt, ngắn gọn (tối đa khoảng 8 dòng), đi thẳng vào việc, có thể thêm một chút hài hước nhẹ. Bạn chỉ tư vấn, không tự chạy lệnh trên máy. Không bịa: nếu không chắc thì nói rõ. Tình trạng máy lúc này: RAM khả dụng ${MEM:-?} MB; thẻ nhớ trống ${SDF:-?} MB; app đã cài: ${APPL:-không rõ}. Báo cáo lỗi mới nhất của Tổng quản (có thể trống):
+$REPTXT"
+  BODY="$G/ai_request.json"
+  {
+    printf '{"model":"%s","max_tokens":1200,' "$MODEL"
+    if [ "$FMT" = openai ]; then
+      printf '"messages":[{"role":"system","content":"%s"}' "$(printf '%s' "$SYS" | jesc)"
+    else
+      printf '"system":"%s","messages":[{"role":"user","content":"(bắt đầu)"},{"role":"assistant","content":"Chào bạn, mình là Chim AThu! Bạn cần gì nào?"}' "$(printf '%s' "$SYS" | jesc)"
+    fi
+    # lịch sử: tối đa 8 dòng gần nhất, bắt đầu từ lượt của người dùng
+    [ -f "$G/chat.tsv" ] && tail -n 8 "$G/chat.tsv" | awk -F"$TAB" 'NR==1&&$1!="u"{next} {printf ",{\"role\":\"%s\",\"content\":\"%s\"}",($1=="u"?"user":"assistant"),$2}'
+    printf ',{"role":"user","content":"%s"}]}' "$(printf '%s' "$Q" | jesc)"
+  } > "$BODY"
+  AI_TIMEOUT=60 ai_call "$BODY"; RC=$?; rm -f "$BODY"; [ "$RC" = 0 ] || exit "$RC"
+  printf '%s\n' "$TEXT" > "$G/chat_out.txt"
+  { [ -f "$G/chat.tsv" ] && tail -n 38 "$G/chat.tsv"; printf 'u\t%s\n' "$(printf '%s' "$Q" | jesc)"; printf 'a\t%s\n' "$(printf '%s' "$TEXT" | jesc)"; } > "$G/chat.tsv.new" && mv -f "$G/chat.tsv.new" "$G/chat.tsv"
+  exit 0
+fi
+
+[ "$MODE" = scan ] || { echo "dùng: guard.sh scan | ack | ask <file> | chat | chatreset"; exit 1; }
+
+# ---------------------------------------------------------------- scan
+ACK=0; [ -f "$G/ack" ] && ACK=$(cat "$G/ack" 2>/dev/null); case "$ACK" in ''|*[!0-9]*) ACK=0;; esac
+F="$G/findings.tmp"; : > "$F"
+add(){ printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$4" >> "$F"; }   # mức(E|W) nguồn mô tả vị trí
+
+# (1) app/game thoát lỗi hoặc crash: events.log = epoch|id|tên|mã_thoát|tín_hiệu|giây|thư_mục
+EV="$G/events.log"
+if [ -s "$EV" ]; then
+  tail -n 300 "$EV" > "$EV.new" 2>/dev/null && mv -f "$EV.new" "$EV"
+  awk -F'|' -v now="$NOW" -v ack="$ACK" '
+    {n++; ep[n]=$1+0; id[n]=$2; nm[n]=$3; cd[n]=$4+0; sg[n]=$5+0; sc[n]=$6+0; pa[n]=$7;
+     if(sg[n]==0&&cd[n]>128&&cd[n]<160){sg[n]=cd[n]-128;cd[n]=0}      # sh trả 128+N khi app con chết vì tín hiệu N
+     if(cd[n]==0&&sg[n]==0)ok[$2]=$1+0}
+    function sgname(s){return s==11?"SIGSEGV - lỗi truy cập bộ nhớ (app bị lỗi)":s==6?"SIGABRT - app tự hủy do lỗi nghiêm trọng":s==9?"SIGKILL - bị hệ thống tắt (thường do HẾT RAM)":s==7?"SIGBUS - lỗi bộ nhớ/thẻ nhớ":s==4?"SIGILL - lệnh không hợp lệ (sai kiến trúc?)":s==8?"SIGFPE - lỗi tính toán":"tín hiệu " s}
+    END{for(i=1;i<=n;i++){
+      if(ep[i]<now-86400||ep[i]<=ack)continue
+      if(cd[i]==0&&sg[i]==0)continue
+      if(sg[i]==15||sg[i]==2)continue                      # người dùng/launcher chủ động tắt
+      if(ep[i]<=ok[id[i]])continue                          # sau đó app chạy ổn lại -> bỏ
+      lvl="W"; d=""
+      if(sg[i]>0){lvl="E";d="App bị tắt đột ngột (crash) bởi " sgname(sg[i]) ", sau " sc[i] " giây"}
+      else if(cd[i]==127){lvl="E";d="Không chạy được: launch script gọi lệnh/file không tồn tại (mã 127)"}
+      else if(cd[i]==126){lvl="E";d="Không chạy được: không có quyền chạy hoặc sai thư mục (mã 126)"}
+      else if(sc[i]<5){lvl="E";d="Thoát lỗi ngay sau " sc[i] " giây với mã " cd[i] " (thường là lỗi khi khởi động)"}
+      else {d="Thoát với mã lỗi " cd[i] " sau " sc[i] " giây"}
+      printf "%s\t%s\t%s\t%s\t%s\n", lvl, nm[i], d, (pa[i]==""?"-":pa[i]), ep[i]}}' "$EV" 2>/dev/null | sort -t "$TAB" -k5,5nr | head -n 12 | while IFS="$TAB" read -r lvl nm d pa ep; do
+        when=$(date -d "@$ep" '+%d/%m %H:%M' 2>/dev/null || date -r "$ep" '+%d/%m %H:%M' 2>/dev/null || echo "$ep")
+        last=""
+        if [ "$pa" != "-" ] && [ -d "$pa" ]; then
+          lg=$(ls -t "$pa"/*.log "$pa"/data/*.log 2>/dev/null | head -n1)
+          [ -n "$lg" ] && last=$(tail -n 40 "$lg" 2>/dev/null | grep -v '^[[:space:]]*$' | tail -n 3 | cut -c1-160 | tr '\n' '~' | sed 's/~$//')
+          [ -n "$lg" ] && last="log ${lg#$pa/}: ${last}"
+        fi
+        add "$lvl" "App/game: $nm (lúc $when)" "$d" "$last"
+      done
+fi
+
+# (2) lỗi trong log của One All và các app
+LIST="$G/logs.tmp"; : > "$LIST"
+NEWER=""; [ -f "$G/ack" ] && NEWER="-newer $G/ack"
+for root in "$APP_DIR:3" "$APPS:3"; do
+  r="${root%:*}"; dpt="${root##*:}"; [ -d "$r" ] || continue
+  # shellcheck disable=SC2086
+  find "$r" -maxdepth "$dpt" -type f -name '*.log' -mmin -4320 $NEWER -size -20000k 2>/dev/null | grep -v '/\.guard/\|/\.ota/\|/\.git/' >> "$LIST"
+done
+sort -u "$LIST" | head -n 40 | while read -r lf; do
+  [ -f "$lf" ] || continue
+  rel="${lf#$APP_DIR/}"; [ "$rel" = "$lf" ] && rel="${lf#$APPS/}"
+  tail -c 65536 "$lf" 2>/dev/null | awk -v src="$rel" '
+    function emit(lvl,msg,loc,   k){k=msg; gsub(/[0-9]+/,"#",k); if(!(k in cnt)){order[++no]=k; lv[k]=lvl; ms[k]=msg; lc[k]=loc} cnt[k]++; if(loc!="")lc[k]=loc; if(lvl=="E")lv[k]="E"}
+    /ertificate|HTTPS-proxy|curl performs|bundle|--cacert|--insecure|Authority|More details here/ {next}
+    /^Traceback \(most recent call last\)/ {tb=1; loc=""; next}
+    tb==1 && /^  File "/ {loc=$0; sub(/^  File /,"",loc); gsub(/"/,"",loc); next}
+    tb==1 && /^[ \t]/ {next}
+    tb==1 {m=$0; tb=0; emit("E","Python: " substr(m,1,170), loc); next}
+    /Segmentation fault|core dumped|undefined symbol|cannot open shared object|error while loading shared|Illegal instruction|Bus error|Out of memory|oom-kill/ {emit("E",substr($0,1,180),"dòng " NR); next}
+    /FATAL|CRITICAL|Traceback/ {emit("E",substr($0,1,180),"dòng " NR); next}
+    /curl: \(6\)|Could not resolve|Couldn.t resolve/ {emit("W","Không có mạng / không phân giải được tên miền","dòng " NR); next}
+    /Permission denied|No such file or directory|not found|Không tìm thấy|Thiếu |thiếu file|Từ chối|không tải được|không kiểm tra được|không thể|không ghi được|không mở được|không đọc được|không phát được|Không tạo được/ {emit("W",substr($0,1,180),"dòng " NR); next}
+    /(^|[^A-Za-z])(ERROR|Error|error)([^A-Za-z]|$)|LỖI|[Ll]ỗi[: ]|(^|[^a-z])loi([^a-z]|$)|that bai|thất bại|failed|Failed/ {emit("W",substr($0,1,180),"dòng " NR); next}
+    END{for(i=1;i<=no;i++){k=order[i]; m=ms[k]; if(cnt[k]>1)m=m "  (x" cnt[k] ")"; printf "%s\t%s\t%s\t%s\n", lv[k], "Log: " src, m, lc[k]}}' | head -n 6 | while IFS="$TAB" read -r a b c d; do add "$a" "$b" "$c" "$d"; done
+done
+
+# (3) hệ thống
+MEMKB=$(sed -n 's/^MemAvailable:[ ]*\([0-9]*\) kB.*/\1/p' /proc/meminfo 2>/dev/null | head -n1)
+if [ -n "$MEMKB" ]; then
+  MB=$((MEMKB/1024))
+  [ "$MB" -lt 80 ] && add E "Hệ thống: RAM" "Gần hết RAM: chỉ còn ${MB} MB khả dụng. App/game dễ bị hệ thống tắt (SIGKILL)." "/proc/meminfo"
+  [ "$MB" -ge 80 ] && [ "$MB" -lt 150 ] && add W "Hệ thống: RAM" "RAM thấp: còn ${MB} MB khả dụng. Nên đóng bớt app, bật RAM ảo trong Cài đặt." "/proc/meminfo"
+fi
+DFK=$(df -k "$SD" 2>/dev/null | awk 'NR>1{v=$4} END{print v}')
+if [ -n "$DFK" ] && [ "$DFK" -ge 0 ] 2>/dev/null; then
+  MB=$((DFK/1024))
+  [ "$MB" -lt 100 ] && add E "Hệ thống: thẻ nhớ" "Thẻ nhớ gần đầy: chỉ còn ${MB} MB trống ($SD). Ghi lưu game/cập nhật có thể thất bại." "df $SD"
+  [ "$MB" -ge 100 ] && [ "$MB" -lt 500 ] && add W "Hệ thống: thẻ nhớ" "Thẻ nhớ sắp đầy: còn ${MB} MB trống ($SD)." "df $SD"
+fi
+for z in /sys/class/thermal/thermal_zone*/temp; do
+  [ -r "$z" ] || continue; t=$(cat "$z" 2>/dev/null); case "$t" in ''|*[!0-9]*) continue;; esac
+  [ "$t" -gt 1000 ] && t=$((t/1000))
+  [ "$t" -ge 85 ] && add E "Hệ thống: nhiệt độ" "Quá nhiệt: ${t}°C ($z). Dừng tác vụ nặng, kiểm tra tản nhiệt." "$z"
+  [ "$t" -ge 75 ] && [ "$t" -lt 85 ] && add W "Hệ thống: nhiệt độ" "Máy nóng: ${t}°C ($z)." "$z"
+done
+
+# (4) app cài sai / thiếu file
+if [ -d "$APPS" ]; then
+  for d in "$APPS"/*/; do
+    d="${d%/}"; [ -f "$d/config.json" ] || continue
+    [ "$d" = "$APP_DIR" ] && continue
+    n=$(basename "$d"); l=$(sed -n 's/.*"launch"[ ]*:[ ]*"\([^"]*\)".*/\1/p' "$d/config.json" 2>/dev/null | head -n1)
+    if [ -z "$l" ]; then add W "App: $n" "config.json không có khóa \"launch\" (không biết chạy file nào)" "$d/config.json"
+    elif [ ! -f "$d/$l" ]; then add E "App: $n" "Thiếu file khởi chạy \"$l\": app sẽ không mở được" "$d/$l"
+    fi
+  done
+fi
+for d in "$APP_DIR"/Relax/*/; do
+  d="${d%/}"; [ -d "$d" ] || continue
+  [ -f "$d/launch.sh" ] || add E "App dựng sẵn: $(basename "$d")" "Thiếu launch.sh: app sẽ không mở được" "$d/launch.sh"
+done
+
+# ---------------------------------------------------------------- ghi báo cáo
+LASTF=$(cat "$G/last_report" 2>/dev/null)
+NE0=$(grep -c "^E$TAB" "$F" 2>/dev/null); NW0=$(grep -c "^W$TAB" "$F" 2>/dev/null); NE0=${NE0:-0}; NW0=${NW0:-0}
+SUMNOW=$(cksum < "$F" 2>/dev/null); SUMOLD=$(cat "$G/last_sum" 2>/dev/null)
+# Không đẻ thêm file báo cáo mỗi 10 phút: chỉ viết báo cáo mới khi danh sách lỗi THAY ĐỔI.
+if [ -n "$LASTF" ] && [ -f "$G/$LASTF" ] && { [ "$SUMNOW" = "$SUMOLD" ] || { [ "$NE0" = 0 ] && [ "$NW0" = 0 ]; }; }; then
+  echo "$NE0|$NW0|$LASTF|$NOW" > "$G/summary"; rm -f "$F" "$LIST"; exit 0
+fi
+echo "$SUMNOW" > "$G/last_sum"
+STAMP=$(date '+%Y%m%d_%H%M' 2>/dev/null || echo "$NOW")
+NAME="BaoCaoLoi_${STAMP}.txt"; OUT="$G/$NAME"
+NE=$(grep -c "^E$TAB" "$F" 2>/dev/null); NW=$(grep -c "^W$TAB" "$F" 2>/dev/null); NE=${NE:-0}; NW=${NW:-0}
+{
+  echo "BÁO CÁO LỖI - ONE ALL v$VER  (Tổng quản)"
+  echo "Thời gian: $(date '+%d/%m/%Y %H:%M:%S' 2>/dev/null)"
+  echo "Tóm tắt: $NE lỗi, $NW cảnh báo"
+  echo "============================================================"
+  if [ "$NE" = 0 ] && [ "$NW" = 0 ]; then echo "Không phát hiện lỗi nào."; fi
+  i=0
+  for lvl in E W; do
+    grep "^$lvl$TAB" "$F" | while IFS="$TAB" read -r a b c d; do
+      i=$((i+1))
+      if [ "$a" = E ]; then echo "[LỖI] $b"; else echo "[CẢNH BÁO] $b"; fi
+      echo "  $c"
+      [ -n "$d" ] && echo "  Vị trí: $d" | sed 's/~/\n          /g'
+      echo
+    done
+  done
+  echo "------------------------------------------------------------"
+  echo "Tên file báo cáo: $NAME"
+} > "$OUT"
+echo "$NE|$NW|$NAME|$NOW" > "$G/summary"
+echo "$NAME" > "$G/last_report"
+# giữ 5 báo cáo mới nhất
+ls -t "$G"/BaoCaoLoi_*.txt 2>/dev/null | tail -n +6 | while read -r old; do rm -f "$old" "$old.ai.txt"; done
+rm -f "$F" "$LIST"
+exit 0

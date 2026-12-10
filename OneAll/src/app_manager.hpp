@@ -4,6 +4,10 @@
 #include <map>
 #include <functional>
 namespace oneall {
+// App vừa được khởi chạy (để Tổng quản ghi lại app nào thoát lỗi/crash).
+struct LastLaunch { std::string id, name, path; };
+void setLastLaunch(const AppEntry& a);
+const LastLaunch& lastLaunch();
 class AppManager {
  public:
   std::vector<AppEntry> scan() const;

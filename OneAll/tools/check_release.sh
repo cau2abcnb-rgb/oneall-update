@@ -25,7 +25,7 @@ if [ -z "$ZIP" ]; then
   if [ -n "$TAG" ]; then [ "${TAG#v}" = "$VER" ] && ok "tag $TAG khớp VERSION" || bad "tag $TAG khác VERSION ($VER)"; fi
 
   echo "== File cần có"
-  for f in launch.sh config.json icon.png build_zig.sh build/sdl_symbols.txt src/main.cpp scripts/ota.sh scripts/relax.sh scripts/fw.sh \
+  for f in launch.sh config.json icon.png build_zig.sh build/sdl_symbols.txt src/main.cpp src/ui_guard.cpp scripts/ota.sh scripts/guard.sh guard.conf.example assets/bird/bird_happy.png assets/bird/bird_sad.png assets/bird/bird_bored.png assets/bird/bird_think.png assets/bird/bird_blink.png scripts/relax.sh scripts/fw.sh \
            Relax/TikTokLite/launch.sh Relax/TikTokLite/api.py Relax/TikTokLite/ui.py Relax/TikTokLite/.relax_stamp Relax/TikTokLite/VERSION \
            Relax/TikTokLite/bin/mpv Relax/TikTokLite/pylib/pygame/__init__.py Relax/TikTokLite/pylib/PIL/__init__.py \
            Relax/TikTokLite/fonts/Roboto-Regular.ttf Relax/GiaiTri/launch.sh Relax/GiaiTri/ui.py Relax/GiaiTri/lang.py Relax/GiaiTri/archsearch.py Relax/GiaiTri/ytapi.py Relax/GiaiTri/ytplay.py Relax/GiaiTri/relay.py Relax/GiaiTri/sources.json Relax/GiaiTri/mpv.conf; do
@@ -57,7 +57,7 @@ else
   grep -aq "One All - v$VER" "$P/oneall" && ok "binary ghi đúng 'One All - v$VER'" || bad "binary KHÔNG chứa 'One All - v$VER' (binary cũ, chưa build lại?)"
   [ -x "$P/oneall" ] && ok "oneall có quyền chạy" || bad "oneall thiếu quyền chạy"
   [ -x "$P/Relax/TikTokLite/bin/mpv" ] && ok "mpv có quyền chạy" || bad "bin/mpv thiếu quyền chạy"
-  if find "$P" \( -name __pycache__ -o -name '*.pyc' -o -name '*.log' -o -name .zigbuild -o -name 'ota.conf' -o -name 'wifi.conf' -o -name 'settings.conf' -o -name '*.key' \) | grep -q .; then
+  if find "$P" \( -name __pycache__ -o -name '*.pyc' -o -name '*.log' -o -name .zigbuild -o -name 'ota.conf' -o -name 'guard.conf' -o -name '.guard' -o -name 'wifi.conf' -o -name 'settings.conf' -o -name '*.key' \) | grep -q .; then
     bad "gói chứa file không nên có (pycache/log/cấu hình riêng/khóa)"; find "$P" \( -name __pycache__ -o -name '*.pyc' -o -name '*.log' -o -name '*.key' \) | head -5
   else ok "không có file rác/khóa/cấu hình riêng"; fi
   [ -d "$P/Relax/TikTokLite/cache" ] && bad "gói chứa Relax/TikTokLite/cache" || ok "không có cache TikTok"

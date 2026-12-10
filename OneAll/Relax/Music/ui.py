@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Nghe nhac (Thu gian) - giao dien tay cam. Ve bang gfx cua GiaiTri, phat bang mpv, logic trong player/music_core."""
-import os, sys, time, json, math, select, queue, threading, traceback, hashlib
+import os, sys, time, json, math, select, queue, threading, traceback, hashlib, signal
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GT = os.path.join(HERE, "..", "GiaiTri")
@@ -26,7 +26,10 @@ VIEW_CHOICES = mc.VIEW_CHOICES
 EQ_ORDER = list(mc.EQ_PRESETS.keys())          # chi preset: chua co trinh chinh tung dai nen khong cho chon "tu chinh"
 SLEEP_ORDER = list(mc.SLEEP_CHOICES)
 NOW_PATH = os.path.join(DATA, "now.txt")          # trang thai cho widget Dashboard (C++ doc)
-CONTROL_PATH = os.path.join(DATA, "control.txt")  # lenh tu Dashboard (C++ ghi): "toggle" | "next" | "prev"
+CONTROL_PATH = os.path.join(DATA, "control.txt")  # lenh tu Dashboard (C++ ghi): "toggle" | "next" | "prev" | "play"
+LAST_PATH = os.path.join(DATA, "last.json")         # bai + hang doi + vi tri gan nhat (de phat tiep tu Dashboard / khi thoat app)
+PID_PATH = os.path.join(DATA, "player.pid")         # pid tien trinh dang giu mpv (app hoac dich vu nen); C++ kiem tra con song khong
+HANDOVER_PATH = os.path.join(DATA, "handover")      # app ghi khi thoat ma nhac dang phat: launch.sh se bat dich vu nen phat tiep
 ART_DIR = os.path.join(DATA, "art")               # anh bia tai ve (IA / YouTube), cho widget Dashboard
 LYR_DIR = os.path.join(DATA, "lyrics")            # loi bai hat tai tu lrclib.net
 PAD_PRESS = ("down", "rep")                       # rep = giu nut de lap
@@ -556,6 +559,10 @@ class App:
         self._art_pending, self._art_fail = set(), set()
         self._wcover_key, self._wcover_val = None, ""
         self.last_now = 0.0
+        self.headless = False                       # True = dich vu nen (khong ve giao dien, khong tay cam)
+        self.resume_mode = None                     # None | "keep" (giu trang thai tam dung) | "play" (luon phat)
+        self._seek_on_load = 0.0
+        self._last_key = None
         self.stack = [self.home()]
 
     # --------------------------------------------------- tien ich
@@ -816,6 +823,67 @@ class App:
         self._wcover_key, self._wcover_val = key, val
         return val
 
+    # --------------------------------------------------- phat nen: luu / phuc hoi bai gan nhat
+    def save_last(self, final=False):
+        """Ghi data/last.json (hang doi, bai hien tai, vi tri, tam dung). Chi ghi khi doi bai, hoac final=True."""
+        q, i = self.player.queue, self.player.idx
+        if not (0 <= i < len(q)):
+            return
+        key = (i, len(q), self.tkey(q[i]))
+        if not final and key == self._last_key:
+            return
+        self._last_key = key
+        if len(q) > 300:                                 # gioi han de file nho (the SD)
+            q, i = q[i:i + 300], 0
+        data = {"queue": q, "idx": i, "pos": float(self.pos or 0), "paused": bool(self.paused)}
+        try:
+            os.makedirs(DATA, exist_ok=True)
+            tmp = LAST_PATH + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, default=str)
+            os.replace(tmp, LAST_PATH)
+        except (OSError, TypeError, ValueError) as e:
+            log("ghi last.json loi: %r" % (e,))
+
+    def resume_last(self, autoplay=True):
+        """Nap last.json va phat tiep bai gan nhat tu vi tri da luu. Tra True neu bat dau phat/nap duoc."""
+        try:
+            with open(LAST_PATH, encoding="utf-8") as f:
+                d = json.load(f)
+            q, i = d["queue"], int(d["idx"])
+            if not (isinstance(q, list) and 0 <= i < len(q) and isinstance(q[i], dict)):
+                return False
+        except (OSError, ValueError, KeyError, TypeError):
+            return False
+        pos = float(d.get("pos") or 0)
+        self.player.set_queue(q, i)
+        self._seek_on_load = pos if pos > 3 else 0.0
+        try:
+            self.player.play_index(i)
+        except Exception as e:
+            log("phat tiep loi: %r" % (e,))
+            self._seek_on_load = 0.0
+            return False
+        if not autoplay and d.get("paused"):
+            self.mpv.set("pause", True)
+            self.paused = True
+        self.write_now()
+        return True
+
+    def _write_pid(self):
+        try:
+            os.makedirs(DATA, exist_ok=True)
+            with open(PID_PATH, "w") as f:
+                f.write(str(os.getpid()))
+        except OSError:
+            pass
+
+    def _rm(self, path):
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
     def write_now(self):
         tr = self.player.current()
         state = "none" if not tr else ("pause" if self.paused else "play")
@@ -823,6 +891,7 @@ class App:
         lines = [(tr.get("title", "") if tr else "").replace("\n", " "),
                  (tr.get("artist", "") if tr else "").replace("\n", " "), state,
                  "%d" % int(self.pos or 0), "%d" % int(self.dur or 0), self._widget_cover(tr)]
+        self.save_last()
         content = "\n".join(lines) + "\n"
         if content == getattr(self, "_now_written", None):
             return                       # khong doi thi khong ghi the SD
@@ -848,6 +917,11 @@ class App:
             pass
         if cmd == "toggle":
             self.toggle_pause()
+        elif cmd == "play":                                  # Dashboard: A tren the nhac
+            if not self.player.current():
+                self.resume_last(True)
+            elif self.paused:
+                self.toggle_pause()
         elif cmd in ("next", "prev"):
             if self.mpv and self.player.current():
                 if cmd == "next":                      # Dashboard: Phai = bai sau, Trai = bai truoc (giong phim o man Dang phat)
@@ -870,6 +944,12 @@ class App:
             self.pos = float(val); self.dirty = True
         elif nm == "duration" and val:
             self.dur = float(val)
+            if self._seek_on_load:                     # phat tiep: nhay toi vi tri da luu khi mpv biet thoi luong
+                try:
+                    self.mpv.cmd("seek", self._seek_on_load, "absolute")
+                except Exception as e:
+                    log("seek loi: %r" % (e,))
+                self._seek_on_load = 0.0
         elif nm == "pause":
             self.paused = bool(val); self.dirty = True
         elif nm == "eof-reached" and val:
@@ -1239,7 +1319,18 @@ class App:
         try:
             return self._run()
         finally:
-            self.clear_now()
+            self.save_last(final=True)
+            keep = (not self.headless and self.player.current() is not None and self.mpv.alive
+                    and not self.player.stopped and os.environ.get("MUSIC_HANDOVER", "1") != "0")
+            self._rm(PID_PATH)
+            if keep:                                   # thoat app nhung nhac dang phat: de launch.sh phat tiep o nen
+                try:
+                    with open(HANDOVER_PATH, "w") as f:
+                        f.write("1")
+                except OSError:
+                    pass
+            else:
+                self.clear_now()
 
     def _run(self):
         if not self.mpv.connect(20):
@@ -1248,6 +1339,9 @@ class App:
         for i, n in enumerate(("time-pos", "duration", "pause", "eof-reached"), 1):
             self.mpv.observe(i, n)
         self.player.apply_settings()
+        self._write_pid()
+        if self.resume_mode:
+            self.resume_last(autoplay=(self.resume_mode == "play"))
         while self.running:
             rl = [self.mpv.fileno()] if self.mpv.alive else []
             pf = self.pad.fileno() if self.pad else -1
@@ -1280,7 +1374,7 @@ class App:
                 self.last_now = now
                 self.poll_control()
                 self.write_now()
-            if self.dirty and now - self.last_flush >= 0.2:
+            if self.dirty and now - self.last_flush >= 0.2 and not self.headless:
                 self.last_flush = now
                 self.flush()
         self.save()
@@ -1288,12 +1382,26 @@ class App:
 
 
 def main():
-    sock = sys.argv[1] if len(sys.argv) > 1 else "/tmp/music_mpv.sock"
-    gfx.init_backend()
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    daemon = "--daemon" in sys.argv[1:]                # dich vu nen: khong ve giao dien, khong tay cam
+    sock = args[0] if args else "/tmp/music_mpv.sock"
     from mpvipc import Mpv
-    from pad import Pad
     mpv = Mpv(sock)
-    app = App(sock, mpv=mpv, pad=Pad())
+    if daemon:
+        app = App(sock, mpv=mpv, pad=None)
+        app.headless = True
+        app.player.viz = False                          # mpv chay vo=null: khong dung bo loc ve LED
+        app.resume_mode = "play" if os.environ.get("MUSIC_AUTOPLAY") == "1" else "keep"
+    else:
+        gfx.init_backend()
+        from pad import Pad
+        app = App(sock, mpv=mpv, pad=Pad())
+        if os.environ.get("MUSIC_RESUME") == "1":     # vua tiep quan tu dich vu nen: phat tiep bai dang nghe
+            app.resume_mode = "keep"
+
+    def _term(*_):
+        app.running = False
+    signal.signal(signal.SIGTERM, _term)
     try:
         rc = app.run()
     except KeyboardInterrupt:

@@ -176,7 +176,7 @@ void UI::renderOverlays(){
   }
   if(oskOn_){
     panel({0,0,1024,768},0,C(0,0,0,185));SDL_Rect box{96,120,832,500};panel(box,20,TH.modal);
-    text(oskPurpose_==1?"TÌM APP":oskPurpose_==3?"NHẮN CHO CHIM TỔNG QUÁN":"ĐỔI TÊN HIỂN THỊ  (để trống = dùng tên gốc)",box.x+28,box.y+18,TH.accent,19);
+    text(oskPurpose_==1?"TÌM APP":oskPurpose_==3?"HỎI CHIM ATHU  (gõ không dấu cũng được)":"ĐỔI TÊN HIỂN THỊ  (để trống = dùng tên gốc)",box.x+28,box.y+18,TH.accent,19);
     panel({box.x+28,box.y+58,box.w-56,48},12,TH.key);text(shortName(osk_.text,52)+"_",box.x+44,box.y+70,TH.textHi,21);
     for(int rr=0;rr<5;rr++){auto k=osk_.row(rr);int n=(int)k.size();int kw=rr==4?96:70,gap=rr==4?4:6;int totalW=n*(kw+gap);int x0=box.x+(box.w-totalW)/2;
       for(int cc=0;cc<n;cc++){SDL_Rect kr{x0+cc*(kw+gap),box.y+126+rr*62,kw,54};bool cur=rr==osk_.r&&cc==osk_.c;panel(kr,10,cur?TH.selStrong:TH.key);text(k[cc],kr.x+(rr==4?10:24),kr.y+14,cur?TH.textHi:TH.text,rr==4?16:21);}}
@@ -199,6 +199,7 @@ static std::string clipUtf8(const std::string&s,std::size_t maxBytes){
 void UI::readNowPlaying(){
   Uint32 t=SDL_GetTicks();if(nowRead_&&t-nowRead_<400)return;nowRead_=t;
   nowAvail_=false;
+  if(!musicAlive())return;                       // v1.8.0: không có tiến trình giữ mpv (đã thoát/chết) thì bỏ qua now.txt cũ
   std::ifstream f(musicDataDir()+"/now.txt");if(!f)return;
   std::string title,artist,state,pos,dur,cover;
   std::getline(f,title);std::getline(f,artist);std::getline(f,state);std::getline(f,pos);std::getline(f,dur);std::getline(f,cover);
@@ -218,6 +219,32 @@ void UI::sendMusicCmd(const std::string& cmd){
   std::filesystem::rename(tmp,musicDataDir()+"/control.txt",ec);   // ghi xong mới đổi tên: app không đọc file dở
 }
 
+// v1.8.0: app Nghe nhạc / dịch vụ nền ghi data/player.pid; còn sống khi /proc/<pid> tồn tại.
+bool UI::musicAlive(){
+  std::ifstream f(musicDataDir()+"/player.pid");long pid=0;if(!(f>>pid)||pid<=1)return false;
+  std::error_code ec;return std::filesystem::exists("/proc/"+std::to_string(pid),ec);
+}
+// Bật dịch vụ phát nhạc nền (Relax/Music/launch.sh bg): mpv không cửa sổ + ui.py --daemon, phát tiếp bài gần nhất (data/last.json).
+bool UI::startMusicService(bool autoplay){
+  const std::string dir=appHome()+"/Relax/Music",script=dir+"/launch.sh";
+  std::error_code ec;if(!std::filesystem::is_regular_file(script,ec))return false;
+  pid_t c=fork();if(c<0)return false;
+  if(c==0){ // fork đôi: tiến trình nền không còn là con của One All (không thành zombie), sống tiếp khi mở app khác
+    pid_t g=fork();if(g<0)_exit(1);if(g>0)_exit(0);
+    setsid();int nul=::open("/dev/null",O_RDWR);if(nul>=0){dup2(nul,0);dup2(nul,1);dup2(nul,2);}
+    if(chdir(dir.c_str())!=0)_exit(126);
+    setenv("MUSIC_AUTOPLAY",autoplay?"1":"0",1);
+    execl("/bin/sh","sh",script.c_str(),"bg",(char*)nullptr);_exit(127);}
+  int st=0;waitpid(c,&st,0);return true;
+}
+// A trên thẻ Nghe nhạc (Dashboard): không mở app. Đang phát -> tạm dừng, đang tạm dừng -> phát tiếp, chưa chạy -> bật dịch vụ nền phát bài gần nhất.
+void UI::playFromDash(AppManager& manager){
+  (void)manager;nowRead_=0;readNowPlaying();
+  if(nowAvail_){const bool wasPaused=nowState_=="pause";sendMusicCmd(wasPaused?"play":"toggle");setToast(wasPaused?"Phát tiếp":"Tạm dừng");return;}
+  std::error_code ec;
+  if(!std::filesystem::exists(musicDataDir()+"/last.json",ec)){setToast("Chưa có bài nào: bấm R3 để mở Nghe nhạc và chọn bài");return;}
+  setToast(startMusicService(true)?"Đang phát bài gần nhất...":"Không bật được trình phát nhạc nền");
+}
 bool UI::openMusic(AppManager& manager){
   for(const auto& a:relaxItems_){
     if(a.id=="Music"){std::string msg;launchPid_=manager.launchBuiltin(a,msg);setToast(msg);return true;}
@@ -235,7 +262,7 @@ void UI::drawMusicStrip(SDL_Rect box){
   if(!nowAvail_){
     SDL_Rect av{r.x+14,r.y+10,44,44};panel(av,22,TH.muted);
     text("Nghe nhạc: chưa phát bài nào",r.x+72,r.y+22,TH.text2,18);
-    text("A Mở Nghe nhạc",r.x+r.w-170,r.y+22,TH.muted,16);
+    text("A Phát nhạc",r.x+r.w-170,r.y+22,TH.muted,16);
     return;
   }
   const bool paused=(nowState_=="pause");
@@ -258,7 +285,7 @@ void UI::drawMusicStrip(SDL_Rect box){
   }
   // goi y nut (widget cho X va A)
   text("X Phát/Dừng",r.x+r.w-170,r.y+30,TH.muted,14);
-  text("A Mở app",r.x+r.w-170+2,r.y+46,TH.muted,14);
+  text("A Phát/Dừng",r.x+r.w-170+2,r.y+46,TH.muted,14);
 }
 
 // ---- Hàm vẽ phụ cho widget Nghe nhạc (v1.6.6). Toạ độ truyền vào đã gồm độ lệch cuộn.
@@ -403,8 +430,8 @@ void UI::drawMusicCard(SDL_Rect box){
     double t=double(now-ctlFlashAt_)/280.0;int bx=ctlKind_<0?cp:(ctlKind_>0?cn:xc);int base=ctlKind_==0?27:20;
     SDL_Color fc=acc;fc.a=(Uint8)(220*(1.0-t));ringRaw(rd,bx,cyc+oy,base+(int)(10*t),fc);ringRaw(rd,bx,cyc+oy,base+1+(int)(10*t),fc);
   }
-  {const std::string full="Trái  Bài trước        X  Phát/Dừng        Phải  Bài sau        A  Mở Nghe nhạc";
-   const std::string shortH="X Phát/Dừng   A Mở Nghe nhạc";
+  {const std::string full="Trái  Bài trước        A / X  Phát/Dừng        Phải  Bài sau        R3  Mở app Nghe nhạc";
+   const std::string shortH="A/X Phát/Dừng   R3 Mở app";
    text(textWidth(full,14)<=wR?full:shortH,x0,r.y+sc(246),faint,14);}
 }
 
@@ -540,6 +567,7 @@ int UI::dashLimit() const{
 void UI::rebuildDashTiles(){
   std::string curId=dashCur_>=0&&dashCur_<(int)dashTiles_.size()?dashTiles_[dashCur_].app.id:std::string();
   dashTiles_.clear();std::set<std::string> seen;
+  {DashTile gt;gt.app.id="__guard__";gt.app.name="Tổng quản";gt.guard=true;dashTiles_.push_back(gt);}   // thẻ Tổng quản: luôn là thẻ đầu, cùng cấp thẻ app
   for(const auto&a:relaxItems_){if(a.id=="Music"||!seen.insert(a.id).second)continue;dashTiles_.push_back(DashTile{a,true});}
   const size_t firstNormal=dashTiles_.size();
   for(const auto&a:cachedApps_){
@@ -574,6 +602,7 @@ void UI::drawDashTiles(){
     const bool cur=i==dashCur_;
     if(cur)panel({r.x-3,r.y-3,r.w+6,r.h+6},18,TH.selStrong);
     panel(r,16,cur?TH.sel:TH.card);
+    if(dt.guard){drawGuardTile(r,cur);continue;}
     drawIcon(a,r.x+14,r.y+(th-64)/2,64,cur);
     if(appUpd_.count(a.id))drawBadge(r.x+14+61,r.y+(th-64)/2+3,7);
     const int tx=r.x+90,mw=tw-90-14;

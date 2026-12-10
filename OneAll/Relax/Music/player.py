@@ -61,7 +61,7 @@ class Player:
         self.mpv.set("volume", int(self.s["volume"]))
         self.mpv.set("speed", float(self.s["speed"]))
         self.mpv.set("af", mc.eq_af(mc.eq_gains(self.s)))   # chuoi rong = tat bo loc
-        kind = mc.viz_kind(self.s)
+        kind = mc.viz_kind(self.s) if getattr(self, "viz", True) else ""
         if kind:
             # LED mpv: mpv tu ve pho/song bang bo loc video (khong doc du lieu ve Python, nhay theo am thanh that)
             den = self.s.get("led_density", "vua")

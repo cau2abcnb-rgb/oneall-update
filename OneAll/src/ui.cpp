@@ -49,7 +49,7 @@ bool UI::open(){
   ensureBackground(); // ảnh nền (nếu đã đặt trong Cài đặt)
   page_=0;cursor_=0;nextNotify_=SDL_GetTicks()+6000;return true; // kiểm tra bản mới ~6 giây sau khi mở (cần Wi-Fi)
 }
-void UI::close(){if(coverTex_){SDL_DestroyTexture(coverTex_);coverTex_=nullptr;coverLoaded_.clear();}if(glowTex_){SDL_DestroyTexture(glowTex_);glowTex_=nullptr;}clearIconCache();clearTextCache();dropBackgroundTexture();closePads();if(renderer_){SDL_DestroyRenderer(renderer_);renderer_=nullptr;}if(window_){SDL_DestroyWindow(window_);window_=nullptr;}SDL_QuitSubSystem(SDL_INIT_VIDEO|SDL_INIT_JOYSTICK|SDL_INIT_GAMECONTROLLER|SDL_INIT_EVENTS);}
+void UI::close(){dropBird();if(coverTex_){SDL_DestroyTexture(coverTex_);coverTex_=nullptr;coverLoaded_.clear();}if(glowTex_){SDL_DestroyTexture(glowTex_);glowTex_=nullptr;}clearIconCache();clearTextCache();dropBackgroundTexture();closePads();if(renderer_){SDL_DestroyRenderer(renderer_);renderer_=nullptr;}if(window_){SDL_DestroyWindow(window_);window_=nullptr;}SDL_QuitSubSystem(SDL_INIT_VIDEO|SDL_INIT_JOYSTICK|SDL_INIT_GAMECONTROLLER|SDL_INIT_EVENTS);}
 void UI::setToast(const std::string&s,Uint32 ms){toast_=s;toastUntil_=SDL_GetTicks()+ms;}
 void UI::startOtaJob(){
   if(otaPid_>0){setToast("Đang kiểm tra cập nhật, đợi xong đã");return;}
@@ -238,7 +238,7 @@ void UI::text(const std::string&s0,int x,int y,SDL_Color color,int size){const s
   if(it->second.tex){SDL_Rect r{x,y+dyOff_,it->second.w,it->second.h};SDL_RenderCopy(renderer_,it->second.tex,nullptr,&r);}
 }
 void UI::panel(SDL_Rect r,int rad,SDL_Color color){if(!renderer_||r.w<=0||r.h<=0)return;r.y+=dyOff_;rad=rad*TH.radiusPct/100;rad=std::clamp(rad,0,std::min(r.w/2,r.h/2));SDL_SetRenderDrawColor(renderer_,color.r,color.g,color.b,color.a);if(rad==0){SDL_RenderFillRect(renderer_,&r);return;}SDL_Rect middle{r.x,r.y+rad,r.w,r.h-2*rad};SDL_RenderFillRect(renderer_,&middle);for(int y=0;y<rad;y++){int d=rad-y;int inset=rad-(int)std::sqrt((double)rad*rad-(double)d*d);SDL_RenderDrawLine(renderer_,r.x+inset,r.y+y,r.x+r.w-1-inset,r.y+y);SDL_RenderDrawLine(renderer_,r.x+inset,r.y+r.h-1-y,r.x+r.w-1-inset,r.y+r.h-1-y);}}
-bool UI::draw(AppManager&manager,SystemMonitor&monitor){if(!window_&&!open())return false;pollSwapJob();pollWifiJob();pollOtaProgress();pollNotify();Uint32 now=SDL_GetTicks();if(!lastScan_||now-lastScan_>=2000){cachedApps_=manager.scan();lastScan_=now;pollOta();refreshAutostart();pollUpdates();rebuildView();}pollTool();if(!hasSnapshot_||now-lastSnapshot_>=1000){cachedSnapshot_=monitor.snapshot();lastSnapshot_=now;hasSnapshot_=true;}guardTick();pollAi();input(manager,viewApps_);if(!window_)return false;renderPage(manager,viewApps_,cachedSnapshot_);return window_!=nullptr;}
+bool UI::draw(AppManager&manager,SystemMonitor&monitor){if(!window_&&!open())return false;pollSwapJob();pollWifiJob();pollOtaProgress();pollNotify();pollGuard();Uint32 now=SDL_GetTicks();if(!lastScan_||now-lastScan_>=2000){cachedApps_=manager.scan();lastScan_=now;pollOta();refreshAutostart();pollUpdates();rebuildView();}pollTool();if(!hasSnapshot_||now-lastSnapshot_>=1000){cachedSnapshot_=monitor.snapshot();lastSnapshot_=now;hasSnapshot_=true;}input(manager,viewApps_);if(!window_)return false;renderPage(manager,viewApps_,cachedSnapshot_);return window_!=nullptr;}
 void UI::startSwapJob(const std::string&what,const std::string&arg){
   if(swapPid_>0){setToast("RAM ảo đang được áp dụng, đợi xong đã");return;}
   std::string script=appHome()+"/scripts/swap.sh";
@@ -315,6 +315,7 @@ void UI::input(AppManager&manager,const std::vector<AppEntry>&apps){
   }
   while(window_&&SDL_PollEvent(&e)){
     if(e.type==SDL_QUIT){close();return;}
+    if(e.type==SDL_MOUSEBUTTONDOWN&&!chatOn_&&!oskOn_&&e.button.x>=birdRect_.x-6&&e.button.x<=birdRect_.x+birdRect_.w+6&&e.button.y>=birdRect_.y-4&&e.button.y<=birdRect_.y+birdRect_.h+4){openChat();continue;}
     int action=0;
     if(e.type==SDL_KEYDOWN){
       if(e.key.repeat){int k=e.key.keysym.sym;if(k==SDLK_UP)action=1;else if(k==SDLK_DOWN)action=2;else if(k==SDLK_LEFT)action=3;else if(k==SDLK_RIGHT)action=4;}
@@ -345,24 +346,19 @@ void UI::input(AppManager&manager,const std::vector<AppEntry>&apps){
   if(window_&&(page_==1||page_==2)){int rowH=zoom_>=2?80:(zoom_<=-1?46:62);int visible=page_==2?7:(page_==1&&grid_?(zoom_>=2?6:(zoom_<=-1?12:9)):std::max(1,466/rowH));if(cursor_<scroll_)scroll_=cursor_;if(cursor_>=scroll_+visible)scroll_=cursor_-visible+1;}
 }
 void UI::handleAction(int action,AppManager&manager,const std::vector<AppEntry>&apps){
-  bird_.touch(SDL_GetTicks());
-  if(chatOn_&&!oskOn_){chatAction(action);return;}  // màn hình chat chim (ui_ai.cpp)
-  if(birdFocus_){
-    if(action==1)return;
-    if(action==5||action==6||action==7||action==2||action==3||action==4){birdFocusAction(action,apps);return;}
-    birdFocus_=false;  // thao tác khác: thoát chọn chim rồi xử lý bình thường
-  }
+  lastInputAt_=SDL_GetTicks();
   if(otaModal_){if(otaDone_&&(action==5||action==6)){otaModal_=false;lastScan_=0;}return;} // đang chạy: giữ hộp, chưa cho thao tác
   if(bgPick_){bgPickerAction(action);return;} // hộp chọn ảnh nền (v1.3.0)
   if(oskOn_){
     int r=osk_.handle(action);
     if(r==1){std::string t=trim(osk_.text);oskOn_=false;
       if(oskPurpose_==1){search_=t;cursor_=0;scroll_=0;lastScan_=0;setToast(t.empty()?"Đã xóa tìm kiếm":"Tìm: "+t);}
-      else if(oskPurpose_==2){manager.updateMeta(renameId_,[&](Meta&m){m.alias=t;});lastScan_=0;setToast(t.empty()?"Đã bỏ tên riêng":"Đã đổi tên: "+t);}
-      else if(oskPurpose_==3){chatSend(t);}}
+      else if(oskPurpose_==3){if(!t.empty())sendChat(t);}
+      else if(oskPurpose_==2){manager.updateMeta(renameId_,[&](Meta&m){m.alias=t;});lastScan_=0;setToast(t.empty()?"Đã bỏ tên riêng":"Đã đổi tên: "+t);}}
     else if(r==2){oskOn_=false;setToast("Đã hủy");}
     return;
   }
+  if(chatOn_){chatAction(action);return;}   // cửa sổ chat với chim AThu
   // Hộp xác nhận phải được xử lý TRƯỚC báo cáo chẩn đoán (bản cũ bị kẹt vì kiểm tra detail_ trước).
   if(confirm_){
     if(action==3||action==4)confirmYes_=!confirmYes_;
@@ -389,8 +385,10 @@ void UI::handleAction(int action,AppManager&manager,const std::vector<AppEntry>&
     if(action==6){detail_=false;reportScroll_=0;detailKind_=0;}
     else if(action==1)reportScroll_=std::max(0,reportScroll_-1);
     else if(action==2)reportScroll_=std::min(reportScroll_+1,maxScroll);
-    else if(detailKind_==1&&action==3)reportScroll_=std::max(0,reportScroll_-12);
-    else if(detailKind_==1&&action==4)reportScroll_=std::min(reportScroll_+12,maxScroll);
+    else if(detailKind_>=1&&action==3)reportScroll_=std::max(0,reportScroll_-12);
+    else if(detailKind_>=1&&action==4)reportScroll_=std::min(reportScroll_+12,maxScroll);
+    else if(detailKind_==2&&action==7)startAskJob();   // Tổng quản: X = hỏi AI giải thích báo cáo
+    else if(detailKind_==2&&action==8)guardAck();      // Tổng quản: Y = đã xem, chỉ báo lỗi mới
     else if(action==5&&detailKind_==0){repairPrompt_=true;confirm_=true;confirmKind_=3;confirmYes_=false;}
     return;
   }
@@ -408,17 +406,20 @@ void UI::handleAction(int action,AppManager&manager,const std::vector<AppEntry>&
     if(action==13){if(sel_.empty()){setToast("Chưa chọn app nào (A để chọn, X chọn tất cả)");return;}confirm_=true;confirmKind_=6;confirmYes_=false;return;}
     if(action==8||action==9)return;
   }
-  if(action==1&&!selMode_&&page_!=3){  // trang Cài đặt tự xử lý phím Lên (settingsAction)
-    const int cols=(page_==1&&grid_)?(zoom_>=2?2:(zoom_<=-1?4:3)):1;
-    const bool top=page_==0?(!dashAuto()||dashCur_<0):cursor_<cols;
-    if(top){birdFocus_=true;setToast("Chim tổng quản: A nói chuyện · X báo cáo lỗi · B thoát",4000);return;}
-  }
-  if(action==10||action==11){page_=(page_+(action==11?1:5))%6;cursor_=0;scroll_=0;dashScroll_=0;dashShown_=0;dashCur_=-1;setFocus_=0;detail_=false;selMode_=false;sel_.clear();return;}
+  if(action==10||action==11){birdFocus_=false;page_=(page_+(action==11?1:5))%6;cursor_=0;scroll_=0;dashScroll_=0;dashShown_=0;dashCur_=-1;setFocus_=0;detail_=false;selMode_=false;sel_.clear();return;}
   if(action==12){page_=3;cursor_=0;scroll_=0;setFocus_=0;selMode_=false;sel_.clear();return;}
+  if(action==14&&page_==0&&dashCur_<0&&!birdFocus_&&dashHasMusic()){openMusic(manager);return;}   // R3 trên thẻ nhạc: mở app Nghe nhạc (v1.8.0)
   if(action==14){ // R3 / F: ghim hoặc bỏ yêu thích app đang chọn (v1.4.0)
     if(page_!=1){setToast("Mở tab Ứng dụng để ghim yêu thích");return;}
     if(cursor_>=0&&cursor_<(int)apps.size()){std::string id=apps[cursor_].id;bool v=!apps[cursor_].fav;manager.updateMeta(id,[&](Meta&m){m.fav=v;});followId_=id;lastScan_=0;setToast(v?"★ Đã ghim yêu thích":"Đã bỏ yêu thích");}
     return;}
+  if(birdFocus_){ // chim AThu ở header đang được chọn: A mở chat, Xuống/B thả ra
+    if(action==5||action==13){openChat();return;}
+    if(action==2||action==6||action==1){birdFocus_=false;return;}
+    return;
+  }
+  if(action==1&&birdAtTop()){birdFocus_=true;return;}                                   // Lên ở hàng trên cùng -> chọn chim
+  if(action==13&&(page_==0||page_==2||page_==4||page_==5)){openChat();return;}          // SELECT mở nhanh chat
   if(page_==0&&dashAuto()){ // chế độ ô tự động (dòng 'auto' trong dashboard.layout): cuộn Dashboard + chọn thẻ app
     const int n=(int)dashTiles_.size();
     if(dashCur_>=0){
@@ -428,7 +429,7 @@ void UI::handleAction(int action,AppManager&manager,const std::vector<AppEntry>&
         if(action==2){if(dashCur_+3<n)dashCur_+=3;else if(dashCur_/3<(n-1)/3)dashCur_=n-1;dashFollow();return;}
         if(action==3){if(dashCur_>0)--dashCur_;dashFollow();return;}
         if(action==4){if(dashCur_+1<n)++dashCur_;dashFollow();return;}
-        if(action==5){const DashTile&t=dashTiles_[dashCur_];std::string msg;launchPid_=t.relax?manager.launchBuiltin(t.app,msg):manager.launch(t.app,msg);setToast(msg);return;}
+        if(action==5){const DashTile&t=dashTiles_[dashCur_];if(t.guard){openGuardReport();return;}std::string msg;launchPid_=t.relax?manager.launchBuiltin(t.app,msg):manager.launch(t.app,msg);setToast(msg);return;}
         if(action==6){dashCur_=-1;dashScroll_=0;return;}
       }
     }
@@ -437,7 +438,7 @@ void UI::handleAction(int action,AppManager&manager,const std::vector<AppEntry>&
   }
   if(page_==0&&(action==3||action==4)&&dashHasMusic()){readNowPlaying();if(nowAvail_)sendMusicCmd(action==3?"prev":"next");else setToast("Nghe nhạc chưa phát bài nào");return;} // Trái/Phải: bài trước/sau
   if(page_==0&&action==7){readNowPlaying();if(nowAvail_)sendMusicCmd("toggle");else setToast("Nghe nhạc chưa phát bài nào");return;} // X: phát/dừng (widget)
-  if(page_==0&&action==5){openMusic(manager);return;}                                                                              // A: mở Nghe nhạc
+  if(page_==0&&action==5){if(dashHasMusic())playFromDash(manager);else openMusic(manager);return;}                                  // A: phát/dừng nhạc ngay trên Dashboard (v1.8.0, không vào app)
   if(page_==3&&settingsAction(action,manager))return;
   if(action==6){if(page_!=0){page_=0;cursor_=0;dashScroll_=0;dashShown_=0;dashCur_=-1;}else{close();}return;}
   int count=page_==5?(int)relaxItems_.size():page_==1||page_==2?(int)apps.size():page_==3?1:page_==4?(int)toolRows().size():4;if(count<1)count=1;
@@ -648,7 +649,8 @@ void UI::renderPage(AppManager&,const std::vector<AppEntry>&apps,const SystemSna
   panel({22,18,980,732},22,winColor());
   panel({42,32,940,62},16,TH.card2);{std::string ttl=std::string("ATHU  ·  ONE ALL  ·  v")+ONEALL_VERSION;text(ttl,62,49,TH.accent,22);
     if(!otaAvail_.empty()){int cx=62+textWidth(ttl,22)+24;drawBadge(cx,63,6);text("Có bản mới v"+otaAvail_,cx+14,53,TH.warn,16);}}
-  text(s.timeText,892,52,TH.text,17);drawWifiBar(834,77,s);drawBattery(816,64,s);drawBird(590,63,s);
+  drawBirdHeader();
+  text(s.timeText,892,52,TH.text,17);drawWifiBar(834,77,s);drawBattery(816,64,s);
   const char* tabs[]={"Dashboard","Ứng dụng","Chẩn đoán","Cài đặt","Công cụ","Thư giãn"};for(int i=0;i<6;i++){SDL_Rect r{48+i*155,112,147,48};panel(r,12,page_==i?TH.tabOn:TH.card2);drawTabGlow(r,page_==i,i);text(tabs[i],r.x+10,r.y+13,page_==i?TH.accent:TH.text,19);if((i==1&&!appUpd_.empty())||(i==3&&!otaAvail_.empty()))drawBadge(r.x+r.w-16,r.y+15,6);}
   if(page_==0){
     std::uint64_t total=s.memTotalKb*1024,avail=s.memAvailableKb*1024,used=total>avail?total-avail:0;unsigned mPct=total?(unsigned)std::min<std::uint64_t>(100,used*100/total):0;
@@ -658,7 +660,8 @@ void UI::renderPage(AppManager&,const std::vector<AppEntry>&apps,const SystemSna
       dashShown_+=(dashScroll_-dashShown_)*0.35;if(std::fabs(dashScroll_-dashShown_)<0.5)dashShown_=dashScroll_;
       dashSo=(int)std::lround(dashShown_);
       SDL_Rect clip{40,168,944,510};SDL_RenderSetClipRect(renderer_,&clip);
-      dyOff_=-dashSo;drawMusicCard(SDL_Rect{48,180,916,268});
+      dyOff_=-dashSo;if(dashCur_<0&&!birdFocus_)panel({44,176,924,276},24,TH.selStrong);   // v1.8.0: thẻ nhạc nhận focus D-pad (vòng sáng) khi chưa chọn thẻ app
+      drawMusicCard(SDL_Rect{48,180,916,268});
       dyOff_=-dashSo+282;
     }
     auto card=[&](SDL_Rect r,const std::string&title){panel(r,18,TH.card);text(title,r.x+22,r.y+17,TH.text2,17);};
@@ -682,8 +685,8 @@ void UI::renderPage(AppManager&,const std::vector<AppEntry>&apps,const SystemSna
     }else drawDashWidgets(apps);
   }else if(page_==1){
     if(selMode_)text("CHỌN NHIỀU  ·  đã chọn "+std::to_string(sel_.size())+"/"+std::to_string(apps.size())+"  ·  A chọn  ·  X tất cả  ·  SELECT áp dụng  ·  B thoát",56,174,TH.warn,16);else {static const char* gn[]={"Tất cả","★ Yêu thích","Game","Công cụ","Fix","Khác"};text("Ứng dụng: "+std::to_string(apps.size())+"  ·  Nhóm: "+gn[groupFilter_]+(search_.empty()?std::string():"  ·  Tìm: \""+shortName(search_,16)+"\"")+"  ·  A mở  ·  X tùy chọn",56,174,TH.text2,16);}
-    int base=194;if(grid_){int cols=zoom_>=2?2:(zoom_<=-1?4:3);int visible=cols*3;int cardW=(916-(cols-1)*12)/cols;int start=std::min(scroll_,std::max(0,(int)apps.size()-visible));int shown=0;for(int i=start;i<(int)apps.size()&&shown<visible;i++,shown++){int col=shown%cols,row=shown/cols;SDL_Rect r{50+col*(cardW+12),base+row*145,cardW,128};panel(r,16,i==cursor_?TH.sel:TH.card);int titleSize=cols==2?21:16;int S=cols==2?72:(cols==3?60:44);int ix=r.x+r.w-S-12;drawIcon(apps[i],ix,r.y+(r.h-S)/2,S,i==cursor_);const bool upd=appUpd_.count(apps[i].id)>0;if(upd)drawBadge(ix+S-3,r.y+(r.h-S)/2+3,cols==2?9:8);size_t maxTitle=(size_t)std::max(6,(int)((ix-(r.x+38)-6)/(titleSize*0.56)));text(selMode_?(sel_.count(apps[i].id)?"[x]":"[ ]"):(i==cursor_?"●":"○"),r.x+13,r.y+18,i==cursor_?TH.accent:TH.muted,16);text(shortName((apps[i].fav?"★ ":"")+apps[i].name,maxTitle),r.x+38,r.y+17,TH.text,titleSize);{std::string et=errTagText(apps[i]);if(!et.empty())text(et,r.x+38,r.y+r.h-20,TH.warn,14);}text(shortName(std::string(upd?"Có bản mới · ":"")+std::string(apps[i].hidden?"Đã ẩn":"Đang hiện")+(apps[i].prot?" · Bảo vệ":"")+(apps[i].group.empty()?std::string():" · "+apps[i].group),(size_t)std::max(8,(int)((ix-(r.x+17)-6)/8.2))),r.x+17,r.y+60,upd?TH.warn:(apps[i].hidden?TH.good:TH.text2),15);text("A  Mở",r.x+17,r.y+91,TH.muted,15);}}
-    else{int rowH=zoom_>=2?80:(zoom_<=-1?46:62);int visible=std::max(1,466/rowH);int start=std::min(scroll_,std::max(0,(int)apps.size()-visible));for(int i=start;i<(int)apps.size()&&i<start+visible;i++){SDL_Rect r{52,base+(i-start)*rowH,916,rowH-8};panel(r,12,i==cursor_?TH.sel:TH.card);int fs=zoom_>=2?21:(zoom_<=-1?16:18);int S=rowH-16;drawIcon(apps[i],r.x+46,r.y+(rowH-8-S)/2,S,i==cursor_);const bool upd=appUpd_.count(apps[i].id)>0;if(upd)drawBadge(r.x+46+S-2,r.y+(rowH-8-S)/2+3,zoom_<=-1?6:7);text(selMode_?(sel_.count(apps[i].id)?"[x]":"[ ]"):(i==cursor_?"›":"·"),r.x+12,r.y+std::max(8,(rowH-30)/2),i==cursor_?TH.accent:TH.muted,fs);text(shortName((apps[i].fav?"★ ":"")+apps[i].name+(apps[i].prot?"  [bảo vệ]":"")),r.x+46+S+12,r.y+std::max(8,(rowH-30)/2),TH.text,fs);if(upd)text("Có bản mới",r.x+520,r.y+std::max(8,(rowH-24)/2),TH.warn,14);else{std::string et=errTagText(apps[i]);if(!et.empty())text(et,r.x+520,r.y+std::max(8,(rowH-24)/2),TH.warn,14);}text(apps[i].group,r.x+640,r.y+std::max(8,(rowH-24)/2),TH.muted,14);text(apps[i].hidden?"ẨN":"HIỆN",r.x+820,r.y+std::max(8,(rowH-24)/2),apps[i].hidden?TH.good:TH.text2,14);}}
+    int base=194;if(grid_){int cols=zoom_>=2?2:(zoom_<=-1?4:3);int visible=cols*3;int cardW=(916-(cols-1)*12)/cols;int start=std::min(scroll_,std::max(0,(int)apps.size()-visible));int shown=0;for(int i=start;i<(int)apps.size()&&shown<visible;i++,shown++){int col=shown%cols,row=shown/cols;SDL_Rect r{50+col*(cardW+12),base+row*145,cardW,128};panel(r,16,i==cursor_?TH.sel:TH.card);int titleSize=cols==2?21:16;int S=cols==2?72:(cols==3?60:44);int ix=r.x+r.w-S-12;drawIcon(apps[i],ix,r.y+(r.h-S)/2,S,i==cursor_);const bool upd=appUpd_.count(apps[i].id)>0;if(upd)drawBadge(ix+S-3,r.y+(r.h-S)/2+3,cols==2?9:8);size_t maxTitle=(size_t)std::max(6,(int)((ix-(r.x+38)-6)/(titleSize*0.56)));text(selMode_?(sel_.count(apps[i].id)?"[x]":"[ ]"):(i==cursor_?"●":"○"),r.x+13,r.y+18,i==cursor_?TH.accent:TH.muted,16);text(shortName((apps[i].fav?"★ ":"")+apps[i].name,maxTitle),r.x+38,r.y+17,TH.text,titleSize);text(shortName(std::string(upd?"Có bản mới · ":"")+std::string(apps[i].hidden?"Đã ẩn":"Đang hiện")+(apps[i].prot?" · Bảo vệ":"")+(apps[i].group.empty()?std::string():" · "+apps[i].group),(size_t)std::max(8,(int)((ix-(r.x+17)-6)/8.2))),r.x+17,r.y+60,upd?TH.warn:(apps[i].hidden?TH.good:TH.text2),15);text("A  Mở",r.x+17,r.y+91,TH.muted,15);}}
+    else{int rowH=zoom_>=2?80:(zoom_<=-1?46:62);int visible=std::max(1,466/rowH);int start=std::min(scroll_,std::max(0,(int)apps.size()-visible));for(int i=start;i<(int)apps.size()&&i<start+visible;i++){SDL_Rect r{52,base+(i-start)*rowH,916,rowH-8};panel(r,12,i==cursor_?TH.sel:TH.card);int fs=zoom_>=2?21:(zoom_<=-1?16:18);int S=rowH-16;drawIcon(apps[i],r.x+46,r.y+(rowH-8-S)/2,S,i==cursor_);const bool upd=appUpd_.count(apps[i].id)>0;if(upd)drawBadge(r.x+46+S-2,r.y+(rowH-8-S)/2+3,zoom_<=-1?6:7);text(selMode_?(sel_.count(apps[i].id)?"[x]":"[ ]"):(i==cursor_?"›":"·"),r.x+12,r.y+std::max(8,(rowH-30)/2),i==cursor_?TH.accent:TH.muted,fs);text(shortName((apps[i].fav?"★ ":"")+apps[i].name+(apps[i].prot?"  [bảo vệ]":"")),r.x+46+S+12,r.y+std::max(8,(rowH-30)/2),TH.text,fs);if(upd)text("Có bản mới",r.x+520,r.y+std::max(8,(rowH-24)/2),TH.warn,14);text(apps[i].group,r.x+640,r.y+std::max(8,(rowH-24)/2),TH.muted,14);text(apps[i].hidden?"ẨN":"HIỆN",r.x+820,r.y+std::max(8,(rowH-24)/2),apps[i].hidden?TH.good:TH.text2,14);}}
     if(apps.empty())text("Không tìm thấy app: config.json trong Apps/ (Stock, SpruceOS) hoặc .pak trong Tools/<máy>/ (NextUI).",64,230,TH.text2,20);
   }else if(page_==2){text("Chẩn đoán tĩnh — không tự chạy app, không khẳng định sửa được mọi lỗi.",56,174,TH.text2,16);int start=std::min(scroll_,std::max(0,(int)apps.size()-7));for(int i=start;i<(int)apps.size()&&i<start+7;i++){SDL_Rect r{52,198+(i-start)*62,916,54};panel(r,12,i==cursor_?TH.sel:TH.card);text(i==cursor_?"›":"·",r.x+18,r.y+14,i==cursor_?TH.accent:TH.muted,21);text(shortName(apps[i].name),r.x+54,r.y+14,TH.text,18);text("A  Kiểm tra",r.x+790,r.y+16,TH.text2,14);}if(apps.empty())text("Không có ứng dụng để kiểm tra.",64,230,TH.text2,20);
   }else if(page_==5){
@@ -695,13 +698,12 @@ void UI::renderPage(AppManager&,const std::vector<AppEntry>&apps,const SystemSna
     renderSettings(s);
   }
   // Physical controls guide, always visible.
-  if(showHints_){panel({48,681,924,38},12,TH.card2);if(page_==1&&selMode_)text("A Chọn/Bỏ chọn     X Chọn tất cả / Bỏ hết     SELECT Áp dụng (ẩn↔hiện)     B Thoát chế độ chọn",62,691,TH.text2,14);else if(page_==1)text("A Mở    X Tùy chọn    R3 ★ Yêu thích    Y Chọn nhiều    SELECT Ẩn/Hiện    L1/R1 Tab    START Cài đặt",62,691,TH.text2,14);else if(page_==5)text("D-pad Di chuyển     A Mở app     B Quay lại     L1/R1 Tab     START Cài đặt",62,691,TH.text2,14);else if(page_==4)text("D-pad Di chuyển     A Chạy / Mở     B Quay lại     L1/R1 Tab     START Cài đặt",62,691,TH.text2,14);else if(page_==3)text(setFocus_==0?"Lên/Xuống Chọn mục     A / Phải Vào mục     B Về Dashboard     L1/R1 Tab":"Lên/Xuống Chọn     Trái/Phải Đổi giá trị     A Áp dụng / Đổi     B Về danh mục",62,691,TH.text2,14);else if(page_==0&&dashAuto())text(dashCur_>=0?std::string("Lên/Xuống/Trái/Phải Chọn widget    A Mở app    B Về đầu Dashboard    X Phát/Dừng nhạc    Y Wi-Fi"):std::string("Lên/Xuống Cuộn (kéo xuống để chọn widget app)    Trái/Phải Bài trước/sau    X Phát/Dừng    A Mở nhạc    Y Wi-Fi"),62,691,TH.text2,14);else if(page_==0)text("Y Bật/Tắt Wi-Fi     B Thoát     L1/R1 Tab     START Cài đặt",62,691,TH.text2,14);else text("D-pad Di chuyển     A Kiểm tra     B Quay lại     L1/R1 Tab     START Cài đặt",62,691,TH.text2,14);}
-  drawBirdBubble();
+  if(showHints_){panel({48,681,924,38},12,TH.card2);if(page_==1&&selMode_)text("A Chọn/Bỏ chọn     X Chọn tất cả / Bỏ hết     SELECT Áp dụng (ẩn↔hiện)     B Thoát chế độ chọn",62,691,TH.text2,14);else if(page_==1)text("A Mở    X Tùy chọn    R3 ★ Yêu thích    Y Chọn nhiều    SELECT Ẩn/Hiện    L1/R1 Tab    START Cài đặt",62,691,TH.text2,14);else if(page_==5)text("D-pad Di chuyển     A Mở app     B Quay lại     L1/R1 Tab     START Cài đặt",62,691,TH.text2,14);else if(page_==4)text("D-pad Di chuyển     A Chạy / Mở     B Quay lại     L1/R1 Tab     START Cài đặt",62,691,TH.text2,14);else if(page_==3)text(setFocus_==0?"Lên/Xuống Chọn mục     A / Phải Vào mục     B Về Dashboard     L1/R1 Tab":"Lên/Xuống Chọn     Trái/Phải Đổi giá trị     A Áp dụng / Đổi     B Về danh mục",62,691,TH.text2,14);else if(page_==0&&dashAuto())text(dashCur_>=0?std::string("Lên/Xuống/Trái/Phải Chọn widget    A Mở app    B Về đầu Dashboard    X Phát/Dừng nhạc    Y Wi-Fi"):std::string("Lên/Xuống Cuộn (kéo xuống để chọn app)    Trái/Phải Bài trước/sau    A/X Phát/Dừng    R3 Mở Nghe nhạc    Y Wi-Fi"),62,691,TH.text2,14);else if(page_==0)text("Y Bật/Tắt Wi-Fi     B Thoát     L1/R1 Tab     START Cài đặt",62,691,TH.text2,14);else text("D-pad Di chuyển     A Kiểm tra     B Quay lại     L1/R1 Tab     START Cài đặt",62,691,TH.text2,14);}
   if(SDL_GetTicks()<toastUntil_&&!toast_.empty()){panel({220,624,584,42},12,TH.toast);text(shortName(toast_,110),236,634,TH.toastText,15);}
-  if(detail_){panel({155,160,714,470},20,TH.modal);text(detailKind_==1?viewerTitle_:std::string("BÁO CÁO CHẨN ĐOÁN"),185,180,TH.accent,23);for(int i=reportScroll_;i<(int)report_.size()&&i<reportScroll_+12;i++)text(shortName(report_[i],76),185,224+(i-reportScroll_)*27,TH.text,15);text(detailKind_==1?"Lên/Xuống: cuộn     Trái/Phải: nhảy trang     B: đóng":"A: đề xuất sửa an toàn (chỉ launcher .sh, có backup)     B: đóng",185,594,TH.muted,14);}
+  if(detail_){panel({155,160,714,470},20,TH.modal);text(detailKind_>=1?viewerTitle_:std::string("BÁO CÁO CHẨN ĐOÁN"),185,180,TH.accent,23);for(int i=reportScroll_;i<(int)report_.size()&&i<reportScroll_+12;i++)text(shortName(report_[i],76),185,224+(i-reportScroll_)*27,TH.text,15);text(detailKind_==2?"Lên/Xuống: cuộn     Trái/Phải: nhảy trang     X: Hỏi AI giải thích     Y: Đã xem     B: đóng":detailKind_==1?"Lên/Xuống: cuộn     Trái/Phải: nhảy trang     B: đóng":"A: đề xuất sửa an toàn (chỉ launcher .sh, có backup)     B: đóng",185,594,TH.muted,14);}
   int selH=0,selR=0,selP=0;for(const auto&a:apps)if(sel_.count(a.id)){if(a.hidden)++selR;else if(a.prot)++selP;else ++selH;}
   if(confirm_){panel({220,260,584,224},20,TH.modal);std::string t1=confirmKind_==9?"TẮT MÁY NGAY?":confirmKind_==10?"KHỞI ĐỘNG LẠI NGAY?":confirmKind_==1?"ẨN TẤT CẢ ỨNG DỤNG?":confirmKind_==2?"KHÔI PHỤC VỀ MẶC ĐỊNH?":confirmKind_==6?"ÁP DỤNG CHO APP ĐÃ CHỌN?":confirmKind_==7?(otaAvail_.empty()?"KIỂM TRA CẬP NHẬT?":"CẬP NHẬT LÊN v"+otaAvail_+"?"):confirmKind_==8?pendingToolTitle_:confirmKind_==5?"BẬT RAM ẢO "+std::to_string(pendingSwapMb_)+" MB?":"SỬA LAUNCHER CÓ BACKUP?";std::string t2=(confirmKind_==9||confirmKind_==10)?"Đồng bộ dữ liệu rồi đóng One All. Chưa ghi có thể mất.":confirmKind_==1?"Chỉ đổi tên config.json. START rồi A để khôi phục.":confirmKind_==2?"Mọi app đã ẩn sẽ hiện lại ngoài menu Apps của máy.":confirmKind_==6?"Ẩn "+std::to_string(selH)+", hiện lại "+std::to_string(selR)+(selP?", bỏ qua "+std::to_string(selP)+" app được bảo vệ.":std::string(".")):confirmKind_==7?(otaAvail_.empty()?std::string("Có backup; tự hoàn tác nếu bản mới lỗi."):std::string("Tải về và cài bản mới. Có backup; tự hoàn tác nếu lỗi.")):confirmKind_==8?pendingToolHelp_:confirmKind_==5?"Swap chậm hơn RAM thật và ghi vào flash/thẻ nhớ.":"Chỉ sửa CRLF/quyền file .sh sau khi sao lưu.";text(t1,252,289,TH.accent,22);text(t2,252,340,TH.text,16);if(confirmKind_==5)text("Dùng ZRAM nếu kernel hỗ trợ, nếu không dùng file swap.",252,368,TH.text2,15);text(confirmYes_?"Trái/Phải: CÓ   ·   A xác nhận   ·   B hủy":"Trái/Phải: KHÔNG   ·   A xác nhận   ·   B hủy",252,402,TH.text2,15);}
-  renderChat();
+  drawChat();
   renderOverlays();
   if(ringDialogs_&&ringStyle_>0){
     if(confirm_)drawRing({220,260,584,224},20,ringStyle_,5,0.8,true);

@@ -25,6 +25,7 @@ U.SETTINGS_PATH = os.path.join(U.DATA, "settings.json")
 U.LISTS_PATH = os.path.join(U.DATA, "lists.json")
 U.NOW_PATH = os.path.join(U.DATA, "now.txt")
 U.CONTROL_PATH = os.path.join(U.DATA, "control.txt")
+U.LAST_PATH = os.path.join(U.DATA, "last.json"); U.PID_PATH = os.path.join(U.DATA, "player.pid"); U.HANDOVER_PATH = os.path.join(U.DATA, "handover")
 U.ART_DIR = os.path.join(U.DATA, "art"); U.LYR_DIR = os.path.join(U.DATA, "lyrics")
 U.LOG = os.path.join(TMP, "music.log")
 
