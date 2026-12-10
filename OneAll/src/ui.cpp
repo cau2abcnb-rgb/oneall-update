@@ -49,7 +49,7 @@ bool UI::open(){
   ensureBackground(); // ảnh nền (nếu đã đặt trong Cài đặt)
   page_=0;cursor_=0;nextNotify_=SDL_GetTicks()+6000;return true; // kiểm tra bản mới ~6 giây sau khi mở (cần Wi-Fi)
 }
-void UI::close(){dropBird();if(coverTex_){SDL_DestroyTexture(coverTex_);coverTex_=nullptr;coverLoaded_.clear();}if(glowTex_){SDL_DestroyTexture(glowTex_);glowTex_=nullptr;}clearIconCache();clearTextCache();dropBackgroundTexture();closePads();if(renderer_){SDL_DestroyRenderer(renderer_);renderer_=nullptr;}if(window_){SDL_DestroyWindow(window_);window_=nullptr;}SDL_QuitSubSystem(SDL_INIT_VIDEO|SDL_INIT_JOYSTICK|SDL_INIT_GAMECONTROLLER|SDL_INIT_EVENTS);}
+void UI::close(){alertOn_=false;alertAsk_=false;alertQ_.clear();dropBird();if(coverTex_){SDL_DestroyTexture(coverTex_);coverTex_=nullptr;coverLoaded_.clear();}if(glowTex_){SDL_DestroyTexture(glowTex_);glowTex_=nullptr;}clearIconCache();clearTextCache();dropBackgroundTexture();closePads();if(renderer_){SDL_DestroyRenderer(renderer_);renderer_=nullptr;}if(window_){SDL_DestroyWindow(window_);window_=nullptr;}SDL_QuitSubSystem(SDL_INIT_VIDEO|SDL_INIT_JOYSTICK|SDL_INIT_GAMECONTROLLER|SDL_INIT_EVENTS);}
 void UI::setToast(const std::string&s,Uint32 ms){toast_=s;toastUntil_=SDL_GetTicks()+ms;}
 void UI::startOtaJob(){
   if(otaPid_>0){setToast("Đang kiểm tra cập nhật, đợi xong đã");return;}
@@ -359,6 +359,7 @@ void UI::handleAction(int action,AppManager&manager,const std::vector<AppEntry>&
     return;
   }
   if(chatOn_){chatAction(action);return;}   // cửa sổ chat với chim AThu
+  if(alertOn_&&alertAction(action))return;   // v1.8.1: bong bóng báo lỗi của chim: A xem báo cáo, X hỏi AI, B đóng
   // Hộp xác nhận phải được xử lý TRƯỚC báo cáo chẩn đoán (bản cũ bị kẹt vì kiểm tra detail_ trước).
   if(confirm_){
     if(action==3||action==4)confirmYes_=!confirmYes_;
@@ -703,6 +704,7 @@ void UI::renderPage(AppManager&,const std::vector<AppEntry>&apps,const SystemSna
   if(detail_){panel({155,160,714,470},20,TH.modal);text(detailKind_>=1?viewerTitle_:std::string("BÁO CÁO CHẨN ĐOÁN"),185,180,TH.accent,23);for(int i=reportScroll_;i<(int)report_.size()&&i<reportScroll_+12;i++)text(shortName(report_[i],76),185,224+(i-reportScroll_)*27,TH.text,15);text(detailKind_==2?"Lên/Xuống: cuộn     Trái/Phải: nhảy trang     X: Hỏi AI giải thích     Y: Đã xem     B: đóng":detailKind_==1?"Lên/Xuống: cuộn     Trái/Phải: nhảy trang     B: đóng":"A: đề xuất sửa an toàn (chỉ launcher .sh, có backup)     B: đóng",185,594,TH.muted,14);}
   int selH=0,selR=0,selP=0;for(const auto&a:apps)if(sel_.count(a.id)){if(a.hidden)++selR;else if(a.prot)++selP;else ++selH;}
   if(confirm_){panel({220,260,584,224},20,TH.modal);std::string t1=confirmKind_==9?"TẮT MÁY NGAY?":confirmKind_==10?"KHỞI ĐỘNG LẠI NGAY?":confirmKind_==1?"ẨN TẤT CẢ ỨNG DỤNG?":confirmKind_==2?"KHÔI PHỤC VỀ MẶC ĐỊNH?":confirmKind_==6?"ÁP DỤNG CHO APP ĐÃ CHỌN?":confirmKind_==7?(otaAvail_.empty()?"KIỂM TRA CẬP NHẬT?":"CẬP NHẬT LÊN v"+otaAvail_+"?"):confirmKind_==8?pendingToolTitle_:confirmKind_==5?"BẬT RAM ẢO "+std::to_string(pendingSwapMb_)+" MB?":"SỬA LAUNCHER CÓ BACKUP?";std::string t2=(confirmKind_==9||confirmKind_==10)?"Đồng bộ dữ liệu rồi đóng One All. Chưa ghi có thể mất.":confirmKind_==1?"Chỉ đổi tên config.json. START rồi A để khôi phục.":confirmKind_==2?"Mọi app đã ẩn sẽ hiện lại ngoài menu Apps của máy.":confirmKind_==6?"Ẩn "+std::to_string(selH)+", hiện lại "+std::to_string(selR)+(selP?", bỏ qua "+std::to_string(selP)+" app được bảo vệ.":std::string(".")):confirmKind_==7?(otaAvail_.empty()?std::string("Có backup; tự hoàn tác nếu bản mới lỗi."):std::string("Tải về và cài bản mới. Có backup; tự hoàn tác nếu lỗi.")):confirmKind_==8?pendingToolHelp_:confirmKind_==5?"Swap chậm hơn RAM thật và ghi vào flash/thẻ nhớ.":"Chỉ sửa CRLF/quyền file .sh sau khi sao lưu.";text(t1,252,289,TH.accent,22);text(t2,252,340,TH.text,16);if(confirmKind_==5)text("Dùng ZRAM nếu kernel hỗ trợ, nếu không dùng file swap.",252,368,TH.text2,15);text(confirmYes_?"Trái/Phải: CÓ   ·   A xác nhận   ·   B hủy":"Trái/Phải: KHÔNG   ·   A xác nhận   ·   B hủy",252,402,TH.text2,15);}
+  drawBirdAlert();   // v1.8.1: chim bay quanh ổ + bong bóng báo lỗi (nằm trên mọi thẻ, dưới cửa sổ chat)
   drawChat();
   renderOverlays();
   if(ringDialogs_&&ringStyle_>0){

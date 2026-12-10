@@ -60,8 +60,13 @@ int main(int argc,char**argv){
       recordAppExit(launched,status,(long)(std::time(nullptr)-t0));
       if(!ui.open())return 0;
       ui.guardRescanSoon();   // quét lại ngay: app vừa thoát có thể đã lỗi
-      if(WIFSIGNALED(status)&&WTERMSIG(status)!=15&&WTERMSIG(status)!=2)ui.showToast("\"" + launched.name + "\" bị tắt đột ngột (tín hiệu "+std::to_string(WTERMSIG(status))+"). Tổng quản đang ghi báo cáo.",6000);
-      else if(WIFEXITED(status)&&WEXITSTATUS(status)!=0)ui.showToast("\"" + launched.name + "\" thoát với mã lỗi "+std::to_string(WEXITSTATUS(status))+". Tổng quản đang ghi báo cáo.",6000);
+      {   // v1.8.1: app lỗi -> chim AThu bay quanh ổ và nói lỗi (birdflight.hpp); thoát mã lỗi thường thì chỉ báo chữ như cũ
+        const int code=WIFEXITED(status)?WEXITSTATUS(status):0,sig=WIFSIGNALED(status)?WTERMSIG(status):0;
+        const long secs=(long)(std::time(nullptr)-t0);
+        const oneall::ExitInfo ex=oneall::describeExit(launched.name,code,sig,secs);
+        if(ex.alarming)ui.birdAlert("App lỗi: "+launched.name,ex.text+"\nTổng quản đang ghi báo cáo.",true);
+        else if(!ex.text.empty())ui.showToast(ex.text+" Tổng quản đang ghi báo cáo.",6000);
+      }
     }
     SDL_Delay(30);
   }

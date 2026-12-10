@@ -46,7 +46,7 @@ jobs:
         run: |
           MISS=0
           for f in tools/check_release.sh tests/ota_test.sh tests/notify_test.sh tests/icons_ota_test.sh \
-                   tests/guard_test.sh scripts/guard.sh src/ui_guard.cpp assets/bird/bird_happy.png tests/i18n_test.py tests/image_test.py tests/music_bg_test.py tests/music_bg_sh_test.sh VERSION CHANGELOG.md src/main.cpp \
+                   tests/guard_test.sh tests/bird_alert_test.cpp scripts/guard.sh src/ui_guard.cpp src/birdflight.hpp assets/bird/bird_happy.png assets/bird/bird_talk.png tests/i18n_test.py tests/image_test.py tests/music_bg_test.py tests/music_bg_sh_test.sh VERSION CHANGELOG.md src/main.cpp \
                    Relax/TikTokLite/.relax_stamp; do
             if [ ! -e "$f" ]; then echo "THIẾU trên repo: $APP/$f"; MISS=1; fi
           done
@@ -90,6 +90,7 @@ jobs:
           python3 tests/widget_status_test.py
           g++ -std=c++17 tests/dash_layout_test.cpp -o /tmp/dash_layout && /tmp/dash_layout
           g++ -std=c++17 tests/widget_kv_test.cpp -o /tmp/widget_kv && /tmp/widget_kv
+          g++ -std=c++17 -Isrc tests/bird_alert_test.cpp -o /tmp/bird_alert && /tmp/bird_alert
           GIAITRI_BACKEND=pil python3 tests/giaitri_poster_test.py
           GIAITRI_BACKEND=pil python3 tests/giaitri_yt_test.py
           GIAITRI_BACKEND=pil python3 tests/giaitri_ytplay_test.py

@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.8.1
+Số phiên bản **1.8.1** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`.
+
+- **Chim AThu báo lỗi**: app lỗi/crash thì chim rời ổ, bay vòng số 8 quanh ổ rồi đậu cạnh ổ và **nói lỗi** trong bong bóng thoại (chữ chạy, chim nhép miệng bằng sprite mới `assets/bird/bird_talk.png`, dấu ! đỏ, thanh đếm ngược tự đóng). Ổ chim vẽ trống trong lúc chim bay đi.
+  - Nguồn báo: (1) app thoát lỗi ngay lúc đó (`describeExit` trong `src/birdflight.hpp`: SIGSEGV, SIGKILL = hết RAM, SIGABRT, SIGBUS, SIGILL, SIGFPE, mã 126/127, thoát mã lỗi trong 5 giây đầu; mã 128+N của `sh` hiểu là tín hiệu N; SIGTERM/SIGINT là bạn tự tắt nên không báo); (2) lỗi mức E do Tổng quản quét được, đọc từ `.guard/alert.tsv` (tối đa 3 dòng, `guard.sh` ghi sau mỗi báo cáo mới, `ack` xóa). Mỗi lỗi mới chỉ báo một lần; lỗi của app vừa thoát không báo lặp trong 30 giây.
+  - Điều khiển khi bong bóng hiện: **A** mở báo cáo, **X** hỏi AI giải thích (câu trả lời hiện trong bong bóng, tối đa 420 ký tự), **B** đóng. Tối đa 3 lỗi xếp hàng. Mở chat thì bong bóng tự tắt.
+  - Cài đặt → Giao diện: **Chim báo lỗi** (bật/tắt, lưu `bird_alert` trong `settings.conf`) và **Thử chim báo lỗi**. Tắt thì chỉ còn thông báo chữ như v1.8.0.
+  - Không thêm hàm SDL mới (chỉ `SDL_RenderCopyEx`, `SDL_RenderDrawLine` đã có trong `build/sdl_symbols.txt`); không dùng `SDL_RenderCopyExF` (cần SDL 2.0.10) hay `SDL_RenderGeometry`, để chạy được trên SDL2 cũ của firmware.
+- Kiểm thử mới `tests/bird_alert_test.cpp` (29 kiểm tra: đường bay liên tục và nằm trong màn hình, chữ chạy không cắt giữa ký tự UTF-8, mô tả lỗi app) và `tests/guard_test.sh` thêm 6 kiểm tra `alert.tsv`. CI chạy cả hai; `tools/check_release.sh` kiểm tra thêm `src/birdflight.hpp` và `bird_talk.png`.
+- Đã dựng native bằng SDL2 (bộ vẽ phần mềm) và chụp ảnh các khung hình chim bay + bong bóng. Chưa thử trên máy TrimUI thật: cần xem tốc độ khung hình khi chim bay và độ vừa của bong bóng trên màn Brick.
+
 ## v1.8.0
 Số phiên bản **1.8.0** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`.
 

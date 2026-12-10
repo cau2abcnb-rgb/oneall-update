@@ -16,7 +16,7 @@
 namespace oneall {
 namespace {
 SDL_Color C(Uint8 r,Uint8 g,Uint8 b,Uint8 a=255){return SDL_Color{r,g,b,a};}
-const char* const kBirdNames[5]={"happy","blink","sad","bored","think"};
+const char* const kBirdNames[6]={"happy","blink","sad","bored","think","talk"};
 std::string guardDir(){return appHome()+"/.guard";}
 std::string guardScript(){return appHome()+"/scripts/guard.sh";}
 // Chạy guard.sh nền (stdin/out/err -> /dev/null). Trả pid hoặc -1.
@@ -37,19 +37,19 @@ size_t u8len(unsigned char c){return c<0x80?1:(c>>5)==6?2:(c>>4)==14?3:4;}
 }
 // ------------------------------------------------------------------ chim
 SDL_Texture* UI::birdTexFor(int mood){
-  mood=std::clamp(mood,0,4);if(birdTex_[mood])return birdTex_[mood];
+  mood=std::clamp(mood,0,5);if(birdTex_[mood])return birdTex_[mood];
   const Uint32 now=SDL_GetTicks()?SDL_GetTicks():1;if(birdTried_[mood]&&now-birdTried_[mood]<30000)return nullptr;
   birdTried_[mood]=now;Image img;std::string err;
   if(!loadPngFile(appHome()+"/assets/bird/bird_"+kBirdNames[mood]+".png",img,err))return nullptr;
   birdTex_[mood]=textureFromImage(img);birdW_[mood]=img.w;birdH_[mood]=img.h;return birdTex_[mood];
 }
-void UI::dropBird(){for(int i=0;i<5;i++){if(birdTex_[i]){SDL_DestroyTexture(birdTex_[i]);birdTex_[i]=nullptr;}birdTried_[i]=0;}}
-void UI::drawBird(SDL_Rect box,int mood){
+void UI::dropBird(){for(int i=0;i<6;i++){if(birdTex_[i]){SDL_DestroyTexture(birdTex_[i]);birdTex_[i]=nullptr;}birdTried_[i]=0;}}
+void UI::drawBird(SDL_Rect box,int mood,double angle){
   if(!renderer_)return;SDL_Texture*t=birdTexFor(mood);
   if(!t){panel(box,box.h/2,TH.card);return;}                         // thiếu sprite: vẽ vòng tròn thay thế
   const int bw=birdW_[mood],bh=birdH_[mood];if(bw<=0||bh<=0)return;
   double s=std::min(double(box.w)/bw,double(box.h)/bh);int w=(int)std::lround(bw*s),h=(int)std::lround(bh*s);
-  SDL_Rect d{box.x+(box.w-w)/2,box.y+(box.h-h)/2+dyOff_,w,h};SDL_RenderCopy(renderer_,t,nullptr,&d);
+  SDL_Rect d{box.x+(box.w-w)/2,box.y+(box.h-h)/2+dyOff_,w,h};SDL_RenderCopyEx(renderer_,t,nullptr,&d,angle,nullptr,SDL_FLIP_NONE);
 }
 // Tâm trạng: đang nghĩ (chờ AI) > buồn (có lỗi) > chán (lâu không bấm gì) > vui (thỉnh thoảng nháy mắt)
 int UI::birdMood(){
@@ -68,6 +68,7 @@ std::string UI::birdSays(int mood){
   return "Mình đang vui! Hỏi gì cũng được.";
 }
 void UI::drawBirdHeader(){
+  if(alertOn_){drawNest();return;}                                  // v1.8.1: chim đang bay đi báo lỗi, ổ trống
   const int mood=birdMood();const Uint32 now=SDL_GetTicks();
   const double amp=mood==kBored?0.0:(mood==kSad?1.0:2.0),per=mood==kSad?700.0:(mood==kThink?180.0:340.0);
   SDL_Rect r=birdRect_;r.y+=(int)std::lround(std::sin(now/per)*amp);
@@ -103,7 +104,7 @@ void UI::pollGuard(){
     int st=0;pid_t r=waitpid(guardPid_,&st,WNOHANG);
     if(r==guardPid_||r<0){
       guardPid_=-1;readGuardSummary();guardRead_=now;
-      if(guardE_>0&&guardE_!=guardPrevE_)setToast("Tổng quản: "+std::to_string(guardE_)+" lỗi — mở thẻ Tổng quản trên Dashboard ("+guardFile_+")",7000);
+      if(guardE_>0)checkGuardAlert(); // v1.8.1: lỗi mới -> chim bay quanh ổ và nói; tắt chim thì dùng thông báo chữ như cũ
       guardPrevE_=guardE_;
     }
   }
@@ -157,6 +158,113 @@ void UI::drawGuardTile(SDL_Rect r,bool cur){
   // tên file báo cáo: dòng riêng, rộng hết thẻ để hiện đủ
   text(fit(guardFile_.empty()?std::string("Chưa có file báo cáo"):guardFile_,14,fw),r.x+14,r.y+86,TH.text2,14);
 }
+// ------------------------------------------------------------------ chim báo lỗi (v1.8.1)
+void UI::birdAlert(const std::string&title,const std::string&text,bool fromApp){
+  const Uint32 now=SDL_GetTicks()?SDL_GetTicks():1;if(fromApp)lastAppAlertAt_=now;
+  if(!birdAlertOn_){setToast(text,7000);return;}
+  AlertMsg m{title,text,fromApp};
+  if(alertOn_){if(alertText_==text)return;for(const auto&q:alertQ_)if(q.text==text)return;if(alertQ_.size()<3)alertQ_.push_back(m);return;}
+  startAlert(m);
+}
+void UI::startAlert(const AlertMsg&m){
+  const Uint32 now=SDL_GetTicks()?SDL_GetTicks():1;
+  alertOn_=true;alertTitle_=m.title;alertText_=m.text;alertFromApp_=m.fromApp;alertAsk_=false;birdFocus_=false;
+  alertStart_=now;alertSpeak_=now+600;alertEnd_=now+std::clamp<Uint32>(9000+60*(Uint32)m.text.size(),9000,20000);
+}
+void UI::alertDismiss(){
+  alertOn_=false;alertAsk_=false;
+  if(!alertQ_.empty()){AlertMsg m=alertQ_.front();alertQ_.erase(alertQ_.begin());startAlert(m);}
+}
+// A: xem báo cáo, X: hỏi AI giải thích, B: đóng. Phím khác đi qua bình thường.
+bool UI::alertAction(int action){
+  if(!alertOn_)return false;
+  if(action==6){alertDismiss();return true;}
+  if(action==5){const bool rep=!guardFile_.empty();alertDismiss();if(rep)openGuardReport();return true;}
+  if(action==7){startAlertAsk();return true;}
+  return false;
+}
+void UI::startAlertAsk(){
+  if(chatPid_>0||alertAsk_){setToast("Chim đang nghĩ, đợi một chút nhé");return;}
+  const std::string q="Máy chơi game TrimUI Brick vừa báo lỗi: "+alertTitle_+". "+alertText_+" Giải thích ngắn gọn (tối đa 3 câu) nguyên nhân có khả năng nhất và cách sửa.";
+  alertAsk_=true;startChatJob(q);
+  if(chatPid_<=0){alertAsk_=false;setToast("Thiếu scripts/guard.sh nên chưa hỏi được AI");}
+}
+// Tổng quản vừa quét xong có lỗi: đọc .guard/alert.tsv (E<TAB>nguồn<TAB>mô tả<TAB>vị trí) và cho chim báo lỗi đầu tiên.
+void UI::checkGuardAlert(){
+  std::vector<std::vector<std::string>> rows;{std::ifstream f(guardDir()+"/alert.tsv");std::string l;
+    while(std::getline(f,l)&&rows.size()<3){if(!l.empty()&&l.back()=='\r')l.pop_back();std::vector<std::string> c;std::string cur;for(char ch:l){if(ch=='\t'){c.push_back(cur);cur.clear();}else cur.push_back(ch);}c.push_back(cur);if(c.size()>=3&&c[0]=="E")rows.push_back(c);}}
+  const bool changed=guardE_!=guardPrevE_;
+  if(rows.empty()){if(changed)setToast("Tổng quản: "+std::to_string(guardE_)+" lỗi — mở thẻ Tổng quản trên Dashboard ("+guardFile_+")",7000);return;}
+  const std::string key=std::to_string(guardE_)+"|"+rows[0][1]+"|"+rows[0][2];
+  if(key==alertKeySeen_)return;
+  alertKeySeen_=key;
+  const Uint32 now=SDL_GetTicks()?SDL_GetTicks():1;
+  if(lastAppAlertAt_&&now-lastAppAlertAt_<30000)return;                  // app vừa thoát lỗi đã được chim báo rồi
+  std::string txt=rows[0][2];
+  if(rows[0].size()>=4&&!rows[0][3].empty()&&rows[0][3]!="-"){std::string loc=rows[0][3];for(auto&ch:loc)if(ch=='~')ch=' ';txt+="\nVị trí: "+clipChars(loc,110);}
+  if(guardE_>1)txt+="\n(+"+std::to_string(guardE_-1)+" lỗi khác trong báo cáo)";
+  birdAlert("Tổng quản báo lỗi: "+clipChars(rows[0][1],54),txt,false);
+}
+// Ổ chim (trống khi chim đang bay đi báo lỗi).
+void UI::drawNest(){
+  const SDL_Rect b=birdRect_;
+  panel({b.x-2,b.y+30,b.w+4,24},12,C(150,104,60));
+  panel({b.x+8,b.y+26,b.w-16,16},8,C(88,60,34));
+  SDL_SetRenderDrawColor(renderer_,196,150,92,255);
+  for(int i=0;i<6;i++){const int x0=b.x+6+i*11;SDL_RenderDrawLine(renderer_,x0,b.y+dyOff_+50,x0+9,b.y+dyOff_+36);}
+  SDL_SetRenderDrawColor(renderer_,120,82,46,255);
+  for(int i=0;i<5;i++){const int x0=b.x+10+i*12;SDL_RenderDrawLine(renderer_,x0+8,b.y+dyOff_+50,x0,b.y+dyOff_+38);}
+}
+void UI::drawBirdAlert(){
+  if(!alertOn_||!renderer_)return;
+  if(chatOn_){alertDismiss();return;}                                    // người dùng chủ động mở chat: thôi báo
+  const Uint32 now=SDL_GetTicks()?SDL_GetTicks():1;
+  if(alertAsk_&&chatPid_>0)alertEnd_=std::max(alertEnd_,now+8000);       // đang chờ AI: giữ bong bóng
+  if(now>=alertEnd_){alertDismiss();return;}
+  dyOff_=0;
+  const double t=(now-alertStart_)/1000.0;
+  const double nx=birdRect_.x+birdRect_.w/2.0,ny=birdRect_.y+birdRect_.h/2.0;
+  const BirdPose p=birdPose(t,nx,ny);
+  const bool thinking=alertAsk_&&chatPid_>0;
+  const std::string body=thinking?std::string("Đang hỏi AI")+std::string((size_t)((now/400)%4),'.'):alertText_;
+  const double st=now>alertSpeak_?(now-alertSpeak_)/1000.0:0.0;
+  const size_t shown=thinking?body.size():revealBytes(body,st);
+  const bool speaking=!thinking&&shown<body.size();
+  const int mood=thinking?kThink:((speaking&&((now/130)%2==0))?kTalk:kSad);   // nhép miệng khi đang nói
+  // chim: vỗ cánh (co giãn nhẹ), nghiêng theo hướng bay
+  const double flap=1.0+0.05*std::sin(now/45.0);
+  const int bw0=(int)std::lround(birdRect_.w*p.scale*(p.flying?2.0-flap:1.0)),bh0=(int)std::lround(birdRect_.h*p.scale*(p.flying?flap:1.0));
+  const SDL_Rect br{(int)std::lround(p.cx-bw0/2.0),(int)std::lround(p.cy-bh0/2.0),bw0,bh0};
+  drawBird(br,mood,p.angle);
+  if(!thinking){const int cx=br.x+br.w-4,cy=br.y+8;drawBadge(cx,cy,9);text("!",cx-3,cy-10,C(255,255,255),15);}
+  if(t<0.45)return;                                                       // bong bóng hiện ra sau khi chim cất cánh
+  const int a=(int)std::min(255.0,(t-0.45)*700.0);
+  auto fade=[&](SDL_Color c){c.a=(Uint8)(c.a*a/255);return c;};
+  const int bw=560,maxW=bw-40,lineH=24;
+  int bx=(int)std::lround(nx)-bw/2;bx=std::clamp(bx,40,1024-40-bw);
+  std::vector<std::string> lines=wrapText(body,17,maxW);
+  if(lines.size()>6){lines.resize(6);lines.back()=clipChars(lines.back(),std::max<size_t>(8,lines.back().size()/2))+"...";}
+  const int by=112,bh=14+34+(int)lines.size()*lineH+36;
+  panel({bx+4,by+5,bw,bh},20,C(0,0,0,(Uint8)(110*a/255)));
+  panel({bx-3,by-3,bw+6,bh+6},22,fade(TH.bad));
+  panel({bx,by,bw,bh},20,fade(TH.modal));
+  auto tri=[&](int cx,int tipY,int half,SDL_Color c){SDL_SetRenderDrawColor(renderer_,c.r,c.g,c.b,c.a);for(int i=0;i<=half;i++)SDL_RenderDrawLine(renderer_,cx-i,tipY+i,cx+i,tipY+i);};
+  const int tailX=std::clamp((int)std::lround(nx),bx+40,bx+bw-40);
+  tri(tailX,by-19,16,fade(TH.bad));tri(tailX,by-15,16,fade(TH.modal));   // đuôi bong bóng chỉ lên chim/ổ
+  if(a<250)return;
+  text(alertTitle_.empty()?std::string("Chim AThu báo lỗi"):alertTitle_,bx+20,by+12,TH.bad,18);
+  size_t left=shown;
+  for(size_t k=0;k<lines.size();k++){
+    const std::string&ln=lines[k];const size_t n=std::min(left,ln.size());size_t cut=n;
+    while(cut>0&&cut<ln.size()&&(static_cast<unsigned char>(ln[cut])&0xC0)==0x80)--cut;
+    if(cut>0)text(ln.substr(0,cut),bx+20,by+14+34+(int)k*lineH-8,TH.text,17);
+    left-=std::min(left,ln.size()+1);
+  }
+  const int hy=by+bh-30;
+  text(thinking?std::string("Đang chờ AI...     B Đóng"):std::string(guardFile_.empty()?"":"A Xem báo cáo     ")+"X Hỏi AI giải thích     B Đóng",bx+20,hy,TH.muted,14);
+  const double total=std::max(1.0,(double)(alertEnd_-alertStart_)),remain=std::max(0.0,(double)(alertEnd_-now));
+  panel({bx+20,by+bh-10,std::max(2,(int)((bw-40)*std::min(1.0,remain/total))),3},2,TH.bad);   // thanh đếm ngược tự đóng
+}
 // ------------------------------------------------------------------ chat
 std::vector<std::string> UI::wrapText(const std::string& s,int size,int maxW){
   std::vector<std::string> out;std::istringstream in(s);std::string para;
@@ -206,6 +314,14 @@ void UI::pollChat(){
   if(chatPid_<=0)return;
   int st=0;pid_t r=waitpid(chatPid_,&st,WNOHANG);if(r!=chatPid_&&r>=0)return;
   chatPid_=-1;int rc=(r>0&&WIFEXITED(st))?WEXITSTATUS(st):1;chatScroll_=0;
+  if(alertAsk_){ // v1.8.1: câu hỏi "Hỏi AI giải thích lỗi" từ bong bóng: chim nói câu trả lời ngay trong bong bóng
+    alertAsk_=false;std::string a;
+    if(rc==0){a=trimNl(readAll(guardDir()+"/chat_out.txt",6000));if(a.empty())a="(AI không trả lời gì)";}
+    else{std::string e=readFirstLine(guardDir()+"/ai_error");if(e.empty())e="Không gọi được AI";
+      a="Không hỏi được AI: "+e+(rc==4?" Chép guard.conf.example thành guard.conf rồi điền GUARD_AI_KEY.":rc==5?" Kiểm tra Wi-Fi rồi hỏi lại.":"");}
+    if(alertOn_){const Uint32 now=SDL_GetTicks()?SDL_GetTicks():1;alertText_=clipChars(a,420);alertSpeak_=now;alertEnd_=now+std::clamp<Uint32>(10000+60*(Uint32)alertText_.size(),12000,30000);}
+    return;
+  }
   if(rc==0){std::string a=trimNl(readAll(guardDir()+"/chat_out.txt",6000));if(a.empty())a="(AI không trả lời gì)";chat_.push_back(ChatMsg{false,a});}
   else{std::string e=readFirstLine(guardDir()+"/ai_error");if(e.empty())e="Không gọi được AI";
     chat_.push_back(ChatMsg{false,"⚠ "+e+(rc==4?"\nCách bật: chép guard.conf.example thành guard.conf rồi điền GUARD_AI_KEY (xem README)."

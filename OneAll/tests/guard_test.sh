@@ -33,10 +33,17 @@ has "$REP" "missing.sh" "app thiếu launch script được báo"
 has "$REP" "NoLaunch" "báo đúng tên app thiếu launch"
 has "$REP" "139\|SIGSEGV - lỗi" "mã 139 (128+11) được hiểu là crash"
 E1=$(cut -d'|' -f1 < "$G/summary"); [ "$E1" -ge 3 ]; ck $? "đếm được >=3 lỗi (có $E1)"
+# v1.8.1: alert.tsv cho chim báo lỗi (tối đa 3 dòng, cột 1 = E, cột 2 = nguồn, cột 3 = mô tả)
+[ -s "$G/alert.tsv" ]; ck $? "có .guard/alert.tsv cho chim báo lỗi"
+[ "$(wc -l < "$G/alert.tsv" | tr -d ' ')" -le 3 ]; ck $? "alert.tsv tối đa 3 dòng"
+[ "$(cut -f1 "$G/alert.tsv" | sort -u)" = "E" ]; ck $? "alert.tsv chỉ chứa lỗi mức E"
+has "$G/alert.tsv" "Crashy" "alert.tsv nêu tên app crash"
+[ "$(awk -F'\t' 'NF<3{n++} END{print n+0}' "$G/alert.tsv")" = 0 ]; ck $? "alert.tsv mỗi dòng đủ >=3 cột tab"
 # quét lại khi không đổi: không đẻ thêm file báo cáo
 sh "$H/scripts/guard.sh" scan; N2=$(cut -d'|' -f3 < "$G/summary"); [ "$N2" = "$NAME" ]; ck $? "quét lại không đổi thì giữ nguyên file báo cáo"
 # ack: lỗi cũ không báo lại
 sleep 1; sh "$H/scripts/guard.sh" ack; [ "$(cut -d'|' -f1,2 < "$G/summary")" = "0|0" ]; ck $? "ack đưa số lỗi về 0"
+[ ! -s "$G/alert.tsv" ]; ck $? "ack xóa alert.tsv: chim không báo lại lỗi đã xem"
 sh "$H/scripts/guard.sh" scan
 N3=$(cut -d'|' -f3 < "$G/summary")
 hasnt "$G/$N3" "SIGSEGV" "sau ack không báo lại crash cũ"

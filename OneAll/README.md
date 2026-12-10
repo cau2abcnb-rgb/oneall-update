@@ -1,4 +1,4 @@
-# AThu - One All - v1.8.0
+# AThu - One All - v1.8.1
 
 ## Cài nhanh trên TrimUI Brick / Brick Pro (Stock OS)
 
@@ -6,6 +6,15 @@
 2. Khởi động lại/ vào lại menu **Apps** của MainUI, chọn **AThu - One All**.
 3. Nếu không lên hình hoặc nút không nhận: mở `ONE_ALL/oneall.log` (nó ghi lỗi SDL, font và tên tay cầm). Muốn chỉnh nút, đổi `joymap.conf.example` thành `joymap.conf` và sửa số nút.
 
+
+## Mới ở v1.8.1 (Chim AThu bay quanh ổ báo lỗi, nói lỗi trong bong bóng)
+
+- **App lỗi hoặc crash** thì chim rời ổ (ổ để trống), **bay vòng số 8 quanh ổ** rồi đậu lại cạnh ổ và **nói lỗi** trong bong bóng thoại (chữ chạy từng chữ, chim nhép miệng). Có dấu **!** đỏ trên chim và thanh đếm ngược tự đóng.
+- Báo ngay khi app thoát lỗi: tín hiệu (SIGSEGV, SIGKILL = hết RAM, SIGABRT...), mã 126/127 (thiếu quyền/thiếu file), hoặc thoát mã lỗi chỉ vài giây sau khi mở. App thoát mã lỗi thường sau khi đã chạy lâu, hoặc do bạn tự tắt (SIGTERM), thì chỉ hiện thông báo chữ như cũ, chim không bay.
+- Lỗi do **Tổng quản** quét thấy (log app, hết RAM, đầy thẻ, quá nóng, app thiếu launch script) cũng được chim báo: lấy từ `.guard/alert.tsv` mà `guard.sh` ghi. Mỗi lỗi mới chỉ báo một lần.
+- Khi bong bóng đang hiện: **A** mở báo cáo, **X** nhờ AI giải thích ngắn (chim nói câu trả lời ngay trong bong bóng, cần `guard.conf` và Wi-Fi), **B** đóng. Nhiều lỗi liên tiếp thì xếp hàng (tối đa 3).
+- **Cài đặt → Giao diện → Chim báo lỗi** (bật/tắt) và **Thử chim báo lỗi** (xem thử bằng một lỗi mẫu). Tắt thì lỗi chỉ hiện thông báo chữ như v1.8.0.
+- Kiểm thử mới: `g++ -std=c++17 -Isrc tests/bird_alert_test.cpp -o /tmp/bird_alert && /tmp/bird_alert` (29 kiểm tra), `tests/guard_test.sh` thêm kiểm tra `alert.tsv`. Đã dựng native bằng SDL2 (bộ vẽ phần mềm) và chụp ảnh các khung hình chim bay + bong bóng để xem. Chưa thử trên máy TrimUI thật.
 
 ## Mới ở v1.7.1 (Fix FW: nhận diện firmware và tự sửa One All cho khớp)
 
@@ -66,7 +75,7 @@ One All chạy trên nhiều firmware TrimUI Brick: **Stock OS, CrossMix-OS, Sto
 - Tìm kiếm khi tikwm.com chặn (403): thử **nguồn dự phòng**, báo lý do bằng tiếng Việt, rồi dùng video đã lưu; nút **Tải lại bằng cách khác** (Menu Y).
 - **Tiết kiệm pin** tự bật khi pin ≤ 30%, **gợi ý tìm kiếm** từ video đã thích, lưu 40/100/200 video để xem lại, tự nhờ One All bật WiFi khi mở.
 - Kèm pygame (giao diện nhanh hơn); không có thì dùng Pillow. Chi tiết: `CHANGELOG.md`.
-- Phát hành: đẩy tag `v1.8.0` lên GitHub, workflow tự build + tạo Release (xem `.github/workflows/build.yml`).
+- Phát hành: đẩy tag `v1.8.1` lên GitHub, workflow tự build + tạo Release (xem `.github/workflows/build.yml`).
 
 ## Yêu thích và ngôn ngữ (v1.4.0)
 

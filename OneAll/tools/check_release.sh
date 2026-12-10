@@ -25,7 +25,7 @@ if [ -z "$ZIP" ]; then
   if [ -n "$TAG" ]; then [ "${TAG#v}" = "$VER" ] && ok "tag $TAG khớp VERSION" || bad "tag $TAG khác VERSION ($VER)"; fi
 
   echo "== File cần có"
-  for f in launch.sh config.json icon.png build_zig.sh build/sdl_symbols.txt src/main.cpp src/ui_guard.cpp scripts/ota.sh scripts/guard.sh guard.conf.example assets/bird/bird_happy.png assets/bird/bird_sad.png assets/bird/bird_bored.png assets/bird/bird_think.png assets/bird/bird_blink.png scripts/relax.sh scripts/fw.sh \
+  for f in launch.sh config.json icon.png build_zig.sh build/sdl_symbols.txt src/main.cpp src/ui_guard.cpp src/birdflight.hpp tests/bird_alert_test.cpp assets/bird/bird_talk.png scripts/ota.sh scripts/guard.sh guard.conf.example assets/bird/bird_happy.png assets/bird/bird_sad.png assets/bird/bird_bored.png assets/bird/bird_think.png assets/bird/bird_blink.png scripts/relax.sh scripts/fw.sh \
            Relax/TikTokLite/launch.sh Relax/TikTokLite/api.py Relax/TikTokLite/ui.py Relax/TikTokLite/.relax_stamp Relax/TikTokLite/VERSION \
            Relax/TikTokLite/bin/mpv Relax/TikTokLite/pylib/pygame/__init__.py Relax/TikTokLite/pylib/PIL/__init__.py \
            Relax/TikTokLite/fonts/Roboto-Regular.ttf Relax/GiaiTri/launch.sh Relax/GiaiTri/ui.py Relax/GiaiTri/lang.py Relax/GiaiTri/archsearch.py Relax/GiaiTri/ytapi.py Relax/GiaiTri/ytplay.py Relax/GiaiTri/relay.py Relax/GiaiTri/sources.json Relax/GiaiTri/mpv.conf; do

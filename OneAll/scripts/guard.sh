@@ -1,7 +1,7 @@
 #!/bin/sh
 # One All - TỔNG QUẢN: quản lý lỗi của hệ thống và mọi app/game, báo đúng lỗi nào, ở file nào, dòng nào.
 #   guard.sh scan         quét và ghi báo cáo .guard/BaoCaoLoi_<ngày>_<giờ>.txt + .guard/summary (loi|canhbao|tên_file|epoch)
-#   guard.sh ack          đánh dấu "đã xem": chỉ báo lại lỗi MỚI phát sinh sau thời điểm này
+#   guard.sh ack          đánh dấu "đã xem": chỉ báo lại lỗi MỚI phát sinh sau thời điểm này (xóa luôn .guard/alert.tsv)
 #   guard.sh ask <file>   gửi báo cáo cho AI online (guard.conf) để giải thích nguyên nhân + cách sửa -> <file>.ai.txt
 #   guard.sh chat         trò chuyện với chim AThu (AI online): hỏi .guard/chat_in.txt -> trả lời .guard/chat_out.txt
 #   guard.sh chatreset    xóa lịch sử trò chuyện
@@ -23,6 +23,7 @@ if [ "$MODE" = ack ]; then
   echo "$NOW" > "$G/ack"
   f=$(sed -n 's/^[^|]*|[^|]*|\([^|]*\)|.*/\1/p' "$G/summary" 2>/dev/null | head -n1)
   echo "0|0|${f}|$NOW" > "$G/summary"
+  : > "$G/alert.tsv"
   exit 0
 fi
 
@@ -247,6 +248,8 @@ NE=$(grep -c "^E$TAB" "$F" 2>/dev/null); NW=$(grep -c "^W$TAB" "$F" 2>/dev/null)
 } > "$OUT"
 echo "$NE|$NW|$NAME|$NOW" > "$G/summary"
 echo "$NAME" > "$G/last_report"
+# v1.8.1: chim AThu đọc .guard/alert.tsv để bay quanh ổ và nói lỗi: tối đa 3 lỗi (mức E), mỗi dòng E<TAB>nguồn<TAB>mô tả<TAB>vị trí
+{ grep "^E$TAB" "$F" 2>/dev/null | head -n 3 | tr -d '\r' | cut -c1-600; } > "$G/alert.tsv.new" 2>/dev/null; mv -f "$G/alert.tsv.new" "$G/alert.tsv" 2>/dev/null
 # giữ 5 báo cáo mới nhất
 ls -t "$G"/BaoCaoLoi_*.txt 2>/dev/null | tail -n +6 | while read -r old; do rm -f "$old" "$old.ai.txt"; done
 rm -f "$F" "$LIST"

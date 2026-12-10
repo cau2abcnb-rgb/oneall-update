@@ -10,6 +10,7 @@
 #include "osk.hpp"
 #include "pngdec.hpp"
 #include "i18n.hpp"
+#include "birdflight.hpp"
 namespace oneall {
 class UI {
  public:
@@ -19,6 +20,7 @@ class UI {
   pid_t takeLaunchPid() { pid_t p=launchPid_; launchPid_=-1; return p; }
   int takePowerAction() { int p=powerAction_; powerAction_=0; return p; } // 1 tắt máy, 2 khởi động lại
   void showToast(const std::string& s, Uint32 ms=3000) { setToast(s,ms); }
+  void birdAlert(const std::string& title, const std::string& text, bool fromApp=false);   // v1.8.1: chim bay quanh ổ và nói lỗi
   void guardRescanSoon() { nextGuard_=1; }   // Tổng quản: quét lại ngay (gọi sau khi một app thoát)
  private:
   void text(const std::string& s,int x,int y,SDL_Color c,int size=20);
@@ -116,8 +118,8 @@ class UI {
   void renderSettings(const SystemSnapshot& s); void loadSettings(); void saveSettings(); void applyThemeNow();
   int textWidth(const std::string& s,int size);
   // ---- Tổng quản + chim AThu (v1.8.0): quét lỗi nền, thẻ Tổng quản trên Dashboard, chim ở header, cửa sổ chat AI ----
-  enum Mood{kHappy=0,kBlink=1,kSad=2,kBored=3,kThink=4};
-  SDL_Texture* birdTex_[5]{nullptr,nullptr,nullptr,nullptr,nullptr}; int birdW_[5]{0,0,0,0,0}, birdH_[5]{0,0,0,0,0}; Uint32 birdTried_[5]{0,0,0,0,0};
+  enum Mood{kHappy=0,kBlink=1,kSad=2,kBored=3,kThink=4,kTalk=5};   // kTalk (v1.8.1): lo lắng + há mỏ, nhép miệng khi báo lỗi
+  SDL_Texture* birdTex_[6]{nullptr,nullptr,nullptr,nullptr,nullptr,nullptr}; int birdW_[6]{0,0,0,0,0,0}, birdH_[6]{0,0,0,0,0,0}; Uint32 birdTried_[6]{0,0,0,0,0,0};
   Uint32 lastInputAt_{0}; bool birdFocus_{false}; SDL_Rect birdRect_{528,35,68,54};
   int guardE_{0}, guardW_{0}; std::string guardFile_; Uint32 guardRead_{0}; bool guardHave_{false}; int guardPrevE_{-1};
   pid_t guardPid_{-1}, askPid_{-1}; Uint32 nextGuard_{0}; std::string guardRep_;
@@ -125,7 +127,7 @@ class UI {
   std::vector<ChatMsg> chat_; bool chatOn_{false}, chatLoaded_{false}; int chatFocus_{0}, chatScroll_{0}; pid_t chatPid_{-1}; Uint32 chatStart_{0};
   SDL_Texture* birdTexFor(int mood); void dropBird();
   int birdMood(); std::string birdSays(int mood);
-  void drawBird(SDL_Rect box,int mood);                // vẽ chim vào khung (giữ tỉ lệ, căn giữa)
+  void drawBird(SDL_Rect box,int mood,double angle=0.0);   // vẽ chim vào khung (giữ tỉ lệ, căn giữa), nghiêng angle độ
   void drawBirdHeader(); void drawGuardTile(SDL_Rect r,bool cur);
   void pollGuard(); void startGuardJob(); void readGuardSummary(); void openGuardReport(); void guardAck();
   void startAskJob(); void pollAsk();
@@ -133,6 +135,13 @@ class UI {
   void openChat(); void closeChat(); void chatAction(int action); void drawChat(); void sendChat(const std::string& q);
   void startChatJob(const std::string& q); void pollChat(); void loadChatHistory(); void chatReset();
   std::vector<std::string> wrapText(const std::string& s,int size,int maxW);
+  // ---- Chim báo lỗi (v1.8.1): app lỗi/crash -> chim rời ổ, bay số 8 quanh ổ, rồi đậu cạnh ổ và "nói" lỗi trong bong bóng thoại ----
+  struct AlertMsg{std::string title,text; bool fromApp{false};};
+  bool birdAlertOn_{true};                              // Cài đặt -> Giao diện -> Chim báo lỗi
+  bool alertOn_{false}, alertFromApp_{false}, alertAsk_{false}; std::vector<AlertMsg> alertQ_;
+  Uint32 alertStart_{0}, alertSpeak_{0}, alertEnd_{0}, lastAppAlertAt_{0}; std::string alertTitle_, alertText_, alertKeySeen_;
+  void startAlert(const AlertMsg& m); void alertDismiss(); bool alertAction(int action); void startAlertAsk();
+  void drawBirdAlert(); void drawNest(); void checkGuardAlert();
   pid_t launchPid_{-1}; int powerAction_{0}; std::string toast_; Uint32 toastUntil_{0};
 };
 }
