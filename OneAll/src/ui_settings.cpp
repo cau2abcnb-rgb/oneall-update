@@ -42,13 +42,13 @@ void UI::loadSettings(){
      else if(k=="ring_speed")ringSpeed_=std::clamp(v+1,1,3);else if(k=="ring_bright")ringBright_=std::clamp(v+1,1,3); // file cũ (v1.2.7: 3 mức) → đổi sang thang mới
      else if(k=="ring_speed2")ringSpeed_=std::clamp(v,0,4);else if(k=="ring_bright2")ringBright_=std::clamp(v,0,3);
      else if(k=="ring_color")ringColor_=std::clamp(v,0,10);else if(k=="ring_thick")ringThick_=std::clamp(v,0,2);else if(k=="ring_halo")ringHalo_=std::clamp(v,0,2);else if(k=="ring_dir")ringDir_=v!=0?1:0;
-     else if(k=="ring_frame")ringFrame_=v!=0;else if(k=="ring_tabs")ringTabs_=v!=0;else if(k=="ring_dialogs")ringDialogs_=v!=0;else if(k=="icon_style")iconStyle_=std::clamp(v,0,kIconStyleCount-1);else if(k=="icon_fallback")iconFallback_=v!=0;else if(k=="bird_alert")birdAlertOn_=v!=0;else if(k=="bg_dim")bgDim_=std::clamp(v,0,3);}
+     else if(k=="ring_frame")ringFrame_=v!=0;else if(k=="ring_tabs")ringTabs_=v!=0;else if(k=="ring_dialogs")ringDialogs_=v!=0;else if(k=="icon_style")iconStyle_=std::clamp(v,0,kIconStyleCount-1);else if(k=="icon_fallback")iconFallback_=v!=0;else if(k=="bubble_color")bubbleColor_=std::clamp(v,0,kBubblePalCount-1);else if(k=="bird_alert")birdAlertOn_=v!=0;else if(k=="bg_dim")bgDim_=std::clamp(v,0,3);}
   themeRef()=buildTheme(modeIdx_,accentIdx_,radiusIdx_);
 }
 void UI::saveSettings(){
   std::string tmp=settingsPath()+".tmp";
   {std::ofstream o(tmp);if(!o)return;
-   o<<"# One All - cai dat chung (tu dong ghi)\nmode="<<modeIdx_<<"\naccent="<<accentIdx_<<"\nradius="<<radiusIdx_<<"\nhints="<<(showHints_?1:0)<<"\ngrid="<<(grid_?1:0)<<"\nzoom="<<zoom_<<"\nring_style="<<ringStyle_<<"\nring_color="<<ringColor_<<"\nring_speed2="<<ringSpeed_<<"\nring_bright2="<<ringBright_<<"\nring_thick="<<ringThick_<<"\nring_halo="<<ringHalo_<<"\nring_dir="<<ringDir_<<"\nring_frame="<<(ringFrame_?1:0)<<"\nring_tabs="<<(ringTabs_?1:0)<<"\nring_dialogs="<<(ringDialogs_?1:0)<<"\nicon_style="<<iconStyle_<<"\nicon_fallback="<<(iconFallback_?1:0)<<"\nbird_alert="<<(birdAlertOn_?1:0)<<"\nbg_dim="<<bgDim_<<"\nbird_name="<<birdName_<<"\nbg_path="<<bgPath_<<"\nlang="<<(gLang==kLangEn?"en":"vi")<<"\n";
+   o<<"# One All - cai dat chung (tu dong ghi)\nmode="<<modeIdx_<<"\naccent="<<accentIdx_<<"\nradius="<<radiusIdx_<<"\nhints="<<(showHints_?1:0)<<"\ngrid="<<(grid_?1:0)<<"\nzoom="<<zoom_<<"\nring_style="<<ringStyle_<<"\nring_color="<<ringColor_<<"\nring_speed2="<<ringSpeed_<<"\nring_bright2="<<ringBright_<<"\nring_thick="<<ringThick_<<"\nring_halo="<<ringHalo_<<"\nring_dir="<<ringDir_<<"\nring_frame="<<(ringFrame_?1:0)<<"\nring_tabs="<<(ringTabs_?1:0)<<"\nring_dialogs="<<(ringDialogs_?1:0)<<"\nicon_style="<<iconStyle_<<"\nicon_fallback="<<(iconFallback_?1:0)<<"\nbird_alert="<<(birdAlertOn_?1:0)<<"\nbg_dim="<<bgDim_<<"\nbubble_color="<<bubbleColor_<<"\nbird_name="<<birdName_<<"\nbg_path="<<bgPath_<<"\nlang="<<(gLang==kLangEn?"en":"vi")<<"\n";
    if(!o)return;}
   std::rename(tmp.c_str(),settingsPath().c_str());
 }
@@ -64,7 +64,8 @@ std::vector<UI::SRow> UI::settingsRows() const {
     v.push_back({"Cỡ hiển thị ứng dụng","Số cột/chiều cao hàng ở tab Ứng dụng (-2 đến 3)",std::to_string(zoom_),5,0});
     v.push_back({"Kiểu icon ứng dụng","Gốc · iOS · 3D · Kính · Tròn cho icon tab Ứng dụng",kIconStyleNames[iconStyle_],70,0});
     v.push_back({"Icon cho app không có icon",iconFallback_?"Icon mẫu theo nhóm Game, Công cụ, Fix, Khác":"Khung trống, hiện chữ cái đầu của tên app",iconFallback_?"Icon nhóm":"Chữ cái",71,0});
-    v.push_back({"Chim báo lỗi","App lỗi/crash: chim bay quanh ổ và nói lỗi trong bong bóng (A báo cáo, X hỏi AI, B đóng)",birdAlertOn_?"Bật":"Tắt",76,0});
+    v.push_back({"Màu khung bong bóng chim & chat","Đổi màu khung nói của chim và tin nhắn chim trong chat (trái/phải để chọn)",kBubblePals[bubbleColor_].name,78,0});
+  v.push_back({"Chim báo lỗi","App lỗi/crash: chim bay quanh ổ và nói lỗi trong bong bóng (A báo cáo, X hỏi AI, B đóng)",birdAlertOn_?"Bật":"Tắt",76,0});
     v.push_back({"Thử chim báo lỗi","Xem chim bay quanh ổ và nói thử một lỗi mẫu","Thử",77,1});
     {std::string nm=bgPath_;size_t k=nm.find_last_of('/');if(k!=std::string::npos)nm=nm.substr(k+1);
      v.push_back({"Ảnh nền giao diện",bgHave_?"Đang dùng: "+shortS(nm,34):std::string("Chọn ảnh trong Pictures / Imgs / Screenshots"),bgHave_?"Đổi ảnh":"Chọn ảnh",72,1});}
@@ -123,6 +124,7 @@ void UI::settingsApply(int id,int delta,AppManager&manager){
     case 75:gLang=gLang==kLangEn?kLangVi:kLangEn;saveSettings();setToast(gLang==kLangEn?"Switched to English":"Đã đổi sang tiếng Việt");break;
     case 70:iconStyle_=(iconStyle_+d+kIconStyleCount)%kIconStyleCount;clearIconCache();saveSettings();setToast(std::string("Kiểu icon: ")+kIconStyleNames[iconStyle_]);break;
     case 71:iconFallback_=!iconFallback_;saveSettings();setToast(iconFallback_?"Icon nhóm cho app không có icon":"Hiện chữ cái đầu cho app không có icon");break;
+    case 78:bubbleColor_=bubbleCycle(bubbleColor_,d);saveSettings();setToast(std::string("Màu khung: ")+kBubblePals[bubbleColor_].name);break;
     case 76:birdAlertOn_=!birdAlertOn_;saveSettings();setToast(birdAlertOn_?"Chim sẽ bay quanh ổ báo lỗi":"Tắt chim báo lỗi: lỗi chỉ hiện thông báo chữ");break;
     case 77:{const bool was=birdAlertOn_;birdAlertOn_=true;birdAlert("Thử nghiệm chim báo lỗi","\"Game mẫu\" bị lỗi truy cập bộ nhớ (SIGSEGV) nên tắt đột ngột sau 3 giây. Đây chỉ là bản thử, không có lỗi thật.");birdAlertOn_=was;if(page_==3){}}break;
     case 72:openBgPicker();break;

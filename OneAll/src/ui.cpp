@@ -84,6 +84,7 @@ void UI::pollOtaProgress(){
   line=trim(line);
   if(line.empty())line=otaExit_==0?"Hoàn tất.":"Tiến trình cập nhật dừng bất thường (mã "+std::to_string(otaExit_)+"). Xem ota.log";
   otaFinal_=line;otaDone_=true;otaPct_=otaExit_==0?100:otaPct_;
+  if(otaExit_==0)otaAvail_.clear();   // v1.8.4: cập nhật xong -> chim thôi đậu ở Cài đặt và về ổ
 }
 // ---- Thông báo cập nhật (v1.2.9) ----
 // Đọc kết quả của `ota.sh notify`: .ota/available = "phiên_bản|thời_gian"; .ota/apps_available = từng dòng "thư_mục_app|bản_đang_cài|bản_mới".

@@ -119,6 +119,10 @@ inline HuntPose huntPose(double t,double nx,double ny,double bx,double by){
 inline const char* huntLine(uint32_t seed){
   static const char* const kLines[]={
     "Nhân sinh là gì nhỉ?",
+    "Nhớ chủ nhân quá...",
+    "Chủ nhân đi đâu rồi nhỉ?",
+    "Ở một mình chán ghê, tự nói cho vui.",
+    "Chủ nhân ơi, khi nào về chơi với mình?",
     "Chán quá, ai chơi với mình không?",
     "Bay một vòng cho khỏe người.",
     "Hôm nay menu yên ghê...",
@@ -126,7 +130,7 @@ inline const char* huntLine(uint32_t seed){
     "Sống, bay, bắt sâu, rồi về tổ.",
     "Ai để sâu ở menu thế này?",
     "Đời chim mà, tìm sâu là vui."};
-  return kLines[huntMix(seed*3u+11u)%8u];
+  return kLines[huntMix(seed*3u+11u)%12u];
 }
 inline const char* huntCatchLine(){return "Bắt được con sâu! À, đây là một lỗi nhỏ.";}
 
@@ -143,6 +147,61 @@ inline std::string cleanBirdName(const std::string& in){
   while(!s.empty()&&s.back()==' ')s.pop_back();
   return s;
 }
+
+// Bay thẳng từ (ax,ay) đến (bx,by) trong dur mili-giây, ease vào/ra; sau đó đậu (flying=false). Nghiêng theo hướng bay.
+inline HuntPose flyBetween(double tMs,double ax,double ay,double bx,double by,double durMs){
+  HuntPose p;
+  const double u=std::clamp(tMs/durMs,0.0,1.0);
+  const double e=u*u*(3.0-2.0*u);
+  p.cx=ax+(bx-ax)*e; p.cy=ay+(by-ay)*e; p.scale=1.1;
+  p.angle=8.0*std::sin(u*3.14159265358979323846)*(bx<ax?-1.0:1.0);
+  p.flying=tMs<durMs;
+  return p;
+}
+// Chỗ đậu khi đi cập nhật OTA: ngay trên tab "Cài đặt" (tab thứ 4: x = 48 + 3*155, rộng 147, y = 112).
+inline void perchTarget(double& tx,double& ty){tx=48.0+3*155+147/2.0; ty=86.0;}
+
+// v1.8.4: hành động đáng yêu khi chim đậu ở ổ và rảnh tay. kind: 0 nghiêng đầu, 1 nhảy chào, 2 ngáp.
+struct TrickPose{double dx{0}, dy{0}, angle{0};};
+inline double trickDurMs(int kind){return kind==0?1600.0:(kind==1?1400.0:2000.0);}
+inline TrickPose trickPose(double tMs,int kind){
+  TrickPose p;
+  const double dur=trickDurMs(kind);
+  const double u=std::clamp(tMs/dur,0.0,1.0);
+  if(kind==0){                      // nghiêng đầu tò mò
+    p.angle=14.0*std::sin(u*3.14159265358979323846);
+  }else if(kind==1){                // nhảy chào 3 cái, cái sau nhẹ hơn
+    p.dy=-12.0*std::fabs(std::sin(3.0*u*3.14159265358979323846))*(1.0-0.5*u);
+  }else{                            // ngáp, ngửa đầu nhẹ
+    p.angle=-6.0*std::sin(u*3.14159265358979323846);
+  }
+  return p;
+}
+inline const char* trickLine(int kind){
+  static const char* const kTalk[]={
+    "Hử? Có gì lạ không nhỉ?",
+    "Chào bạn! Hôm nay bạn khỏe không?",
+    "Ngáp... buồn ngủ quá đi.",
+  };
+  return kTalk[kind%3];
+}
+// Sau 25-45 giây rảnh tay mới làm một hành động.
+inline double trickDelaySec(uint32_t seed){return 25.0+20.0*huntUnit(seed);}
+
+// v1.8.4: bảng màu khung bong bóng của chim (và tin nhắn chim trong chat). Mục 0 = theo giao diện.
+struct BubblePal{const char* name; unsigned char br,bg,bb, fr,fg,fb;};   // viền (br,bg,bb), nền (fr,fg,fb)
+inline const BubblePal kBubblePals[]={
+  {"Theo giao diện",0,0,0,0,0,0},
+  {"Hồng",         255,120,170, 58,22,40},
+  {"Vàng",         255,205, 70, 52,42,12},
+  {"Xanh lá",      110,220,140, 16,44,26},
+  {"Xanh dương",   100,170,255, 14,30,62},
+  {"Tím",          185,130,255, 42,22,62},
+  {"Đỏ",           255, 95, 95, 60,16,16},
+  {"Trắng",        235,235,240, 34,34,40},
+};
+inline const int kBubblePalCount=(int)(sizeof(kBubblePals)/sizeof(kBubblePals[0]));
+inline int bubbleCycle(int i,int d){return ((i+d)%kBubblePalCount+kBubblePalCount)%kBubblePalCount;}
 
 struct ExitInfo{bool alarming{false}; std::string text;};
 

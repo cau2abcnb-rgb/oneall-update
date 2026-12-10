@@ -11,8 +11,8 @@ src = open(os.path.join(ROOT, "src", "i18n.cpp"), encoding="utf-8").read()
 pairs = re.findall(r'\{"((?:[^"\\]|\\.)*)","((?:[^"\\]|\\.)*)"\}', src, re.S)
 # Chuỗi nhiều dòng: ghép lại các cặp tách dòng bằng khoảng trắng + xuống dòng
 pairs += []
-code = "".join(open(f, encoding="utf-8").read() for f in glob.glob(os.path.join(ROOT, "src", "*.cpp"))
-               if not f.endswith("i18n.cpp"))
+code = "".join(open(f, encoding="utf-8").read() for f in glob.glob(os.path.join(ROOT, "src", "*.cpp")) + glob.glob(os.path.join(ROOT, "src", "*.hpp"))
+               if not f.endswith("i18n.cpp") and not f.endswith("i18n.hpp"))
 fails = 0
 def check(name, ok, detail=""):
     global fails

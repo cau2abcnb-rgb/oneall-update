@@ -56,6 +56,39 @@ int main(){
   CK(lenOk,"câu nói không rỗng và đủ ngắn để vừa bong bóng");
   CK(lines.size()>=5,"câu nói có nhiều lựa chọn");
   CK(std::string(huntCatchLine()).find("lỗi")!=std::string::npos,"câu khi bắt sâu nhắc tới lỗi");
+  // --- bay đến chỗ đậu và đậu (OTA)
+  double px,py;perchTarget(px,py);
+  CK(px>=513&&px<=660&&py>0&&py<112, "chỗ đậu nằm trên tab Cài đặt");
+  HuntPose fa=flyBetween(0,nx,ny,px,py,1200);
+  HuntPose fb=flyBetween(600,nx,ny,px,py,1200);
+  HuntPose fc=flyBetween(1300,nx,ny,px,py,1200);
+  CK(fa.flying && std::hypot(fa.cx-nx,fa.cy-ny)<1e-6, "bắt đầu bay đúng từ ổ");
+  CK(fb.flying && std::hypot(fb.cx-nx,fb.cy-ny)>10 && std::hypot(fb.cx-px,fb.cy-py)>10, "giữa đường đang bay");
+  CK(!fc.flying && std::hypot(fc.cx-px,fc.cy-py)<1e-6, "đến nơi thì đậu đúng chỗ đậu");
+  bool flyCont=true; HuntPose fp=flyBetween(0,nx,ny,px,py,1200);
+  for(int i=1;i<=120;i++){HuntPose q=flyBetween(i*10.0,nx,ny,px,py,1200); if(std::hypot(q.cx-fp.cx,q.cy-fp.cy)>14.0)flyCont=false; fp=q;}
+  CK(flyCont, "đường bay đến chỗ đậu liên tục");
+  // --- câu nói mới có lời nhớ chủ nhân
+  bool haveMiss=false; for(uint32_t s=1;s<=300;s++){ if(std::string(huntLine(s)).find("chủ nhân")!=std::string::npos) haveMiss=true; }
+  CK(haveMiss, "có câu nói nhớ chủ nhân");
+  // --- hành động đáng yêu: liên tục, về đúng vị trí cuối, lời nói có sẵn, lịch 25-45 giây
+  bool trickOk=true, trickEnd=true, trickLines=true, trickDelay=true;
+  for(int k=0;k<3;k++){
+    TrickPose prevT=trickPose(0,k);
+    for(int i=1;i<=(int)(trickDurMs(k)/10)+5;i++){
+      TrickPose q=trickPose(i*10.0,k);
+      if(std::fabs(q.dx-prevT.dx)>2.0||std::fabs(q.dy-prevT.dy)>2.0||std::fabs(q.angle-prevT.angle)>1.5) trickOk=false;
+      prevT=q;
+    }
+    TrickPose endT=trickPose(trickDurMs(k)+50,k);
+    if(std::fabs(endT.dx)>1e-9||std::fabs(endT.dy)>1e-9||std::fabs(endT.angle)>1e-9) trickEnd=false;
+    if(std::string(trickLine(k)).empty()||std::string(trickLine(k)).size()>60) trickLines=false;
+  }
+  for(uint32_t s=1;s<=2000;s++){double d=trickDelaySec(s); if(d<25.0||d>45.0) trickDelay=false;}
+  CK(trickOk, "hành động đáng yêu chuyển động liên tục");
+  CK(trickEnd, "hành động kết thúc đúng vị trí ổ (không lệch)");
+  CK(trickLines, "mỗi hành động có câu nói ngắn");
+  CK(trickDelay, "lịch hành động trong 25-45 giây");
   std::printf("%d passed, %d failed\n",passes,fails);
   return fails?1:0;
 }

@@ -74,7 +74,13 @@ void UI::drawBirdHeader(){
   SDL_Rect r=birdRect_;r.y+=(int)std::lround(std::sin(now/per)*amp);
   {const int keepDy=dyOff_;dyOff_=0;drawNest();dyOff_=keepDy;}   // ổ luôn hiện, chim đậu trên ổ (bản vá: v1.8.1 thiếu ổ khi chim bình thường)
   if(birdFocus_)panel({birdRect_.x-8,birdRect_.y-4,birdRect_.w+16,birdRect_.h+8},16,TH.selStrong);
-  if(huntStart_==0)drawBird(r,mood);   // đang đi săn thì chim không ở ổ (ổ vẫn hiện, trống)
+  if(huntStart_==0&&perchState_==0){                     // đang đi săn/đậu cài đặt thì chim không ở ổ (ổ vẫn hiện, trống)
+    TrickPose tp;
+    if(trickT0_!=0)tp=trickPose((double)(now-trickT0_),trickKind_);
+    SDL_Rect rr=r;rr.x+=(int)std::lround(tp.dx);rr.y+=(int)std::lround(tp.dy);
+    const int tm=trickT0_==0?mood:(trickKind_==0?kThink:(trickKind_==2?kBored:kHappy));
+    drawBird(rr,tm,tp.angle);
+  }
   if(guardE_>0&&!chatOn_)drawBadge(birdRect_.x+birdRect_.w-4,birdRect_.y+6,6);
   if(birdFocus_)text("A  Chat với AI",birdRect_.x+birdRect_.w+14,birdRect_.y+18,TH.muted,14);
 }
@@ -237,6 +243,7 @@ void UI::drawBirdAlert(){
   const int bw0=(int)std::lround(birdRect_.w*p.scale*(p.flying?2.0-flap:1.0)),bh0=(int)std::lround(birdRect_.h*p.scale*(p.flying?flap:1.0));
   const SDL_Rect br{(int)std::lround(p.cx-bw0/2.0),(int)std::lround(p.cy-bh0/2.0),bw0,bh0};
   drawBird(br,mood,p.angle);
+  drawWingMarks(br);                                                       // v1.8.4: cánh đỏ khi báo lỗi
   if(!thinking){const int cx=br.x+br.w-4,cy=br.y+8;drawBadge(cx,cy,9);text("!",cx-3,cy-10,C(255,255,255),15);}
   if(t<0.45)return;                                                       // bong bóng hiện ra sau khi chim cất cánh
   const int a=(int)std::min(255.0,(t-0.45)*700.0);
@@ -246,12 +253,13 @@ void UI::drawBirdAlert(){
   std::vector<std::string> lines=wrapText(body,17,maxW);
   if(lines.size()>6){lines.resize(6);lines.back()=clipChars(lines.back(),std::max<size_t>(8,lines.back().size()/2))+"...";}
   const int by=112,bh=14+34+(int)lines.size()*lineH+36;
+  SDL_Color bo=TH.bad,bf=TH.modal;bubbleColors(bo,bf,TH.bad,TH.modal);   // v1.8.4: màu khung theo lựa chọn
   panel({bx+4,by+5,bw,bh},20,C(0,0,0,(Uint8)(110*a/255)));
-  panel({bx-3,by-3,bw+6,bh+6},22,fade(TH.bad));
-  panel({bx,by,bw,bh},20,fade(TH.modal));
+  panel({bx-3,by-3,bw+6,bh+6},22,fade(bo));
+  panel({bx,by,bw,bh},20,fade(bf));
   auto tri=[&](int cx,int tipY,int half,SDL_Color c){SDL_SetRenderDrawColor(renderer_,c.r,c.g,c.b,c.a);for(int i=0;i<=half;i++)SDL_RenderDrawLine(renderer_,cx-i,tipY+i,cx+i,tipY+i);};
   const int tailX=std::clamp((int)std::lround(nx),bx+40,bx+bw-40);
-  tri(tailX,by-19,16,fade(TH.bad));tri(tailX,by-15,16,fade(TH.modal));   // đuôi bong bóng chỉ lên chim/ổ
+  tri(tailX,by-19,16,fade(bo));tri(tailX,by-15,16,fade(bf));   // đuôi bong bóng chỉ lên chim/ổ
   if(a<250)return;
   text(alertTitle_.empty()?birdTitle()+" báo lỗi":alertTitle_,bx+20,by+12,TH.bad,18);
   size_t left=shown;
@@ -268,16 +276,82 @@ void UI::drawBirdAlert(){
 }
 // ------------------------------------------------------------------ chim săn sâu khi rảnh (v1.8.2)
 // Rảnh tay >= 5 giây thì cứ 5-10 giây chim rời ổ, bắt một con sâu trong menu, rồi về ổ. Chỉ là hình vẽ: không chặn phím.
+// v1.8.4: hai chấm đỏ hai bên cánh khi chim đang báo lỗi.
+void UI::drawWingMarks(SDL_Rect br){
+  const int y=br.y+br.h/2-3;
+  panel({br.x+2,y,9,9},4,C(230,40,40,255));
+  panel({br.x+br.w-11,y,9,9},4,C(230,40,40,255));
+}
+// v1.8.4: đang có bản OTA mới hoặc đang cập nhật -> chim bay đến tab Cài đặt và đậu; xong việc thì bay về ổ.
+void UI::updatePerch(Uint32 now,bool alertBusy){
+  const bool want=((otaModal_&&!otaDone_)||!otaAvail_.empty())&&!alertBusy;
+  switch(perchState_){
+    case 0: if(want){perchState_=1;perchT0_=now;} break;
+    case 1: if(!want){perchState_=3;perchT0_=now;} else if(now-perchT0_>=1200){perchState_=2;} break;
+    case 2: if(!want){perchState_=3;perchT0_=now;} break;
+    case 3: if(want){perchState_=1;perchT0_=now;} else if(now-perchT0_>=1200){perchState_=0;} break;
+  }
+}
+void UI::drawPerchBird(Uint32 now){
+  double tx,ty;perchTarget(tx,ty);
+  const double nx=birdRect_.x+birdRect_.w/2.0,ny=birdRect_.y+birdRect_.h/2.0;
+  const double t=(double)(now-perchT0_);
+  HuntPose p;
+  if(perchState_==1)p=flyBetween(t,nx,ny,tx,ty,1200);
+  else if(perchState_==3)p=flyBetween(t,tx,ty,nx,ny,1200);
+  else{p.cx=tx;p.cy=ty;p.scale=1.1;p.angle=0;p.flying=false;}
+  const bool updating=otaModal_&&!otaDone_;
+  const double flap=p.flying?1.0+0.05*std::sin(now/45.0):1.0;
+  const int bw0=(int)std::lround(birdRect_.w*p.scale*(p.flying?2.0-flap:1.0)),bh0=(int)std::lround(birdRect_.h*p.scale*(p.flying?flap:1.0));
+  const SDL_Rect br{(int)std::lround(p.cx-bw0/2.0),(int)std::lround(p.cy-bh0/2.0),bw0,bh0};
+  drawBird(br,updating?kThink:kHappy,p.angle);
+  if(perchState_!=2)return;
+  const std::string msg=updating?std::string("Đang cập nhật One All, chờ mình nhé!"):std::string("Có bản One All mới rồi đó!");
+  const int tw=textWidth(msg,16);
+  const int w=std::min(440,tw+32),h=44;
+  const int bx=std::clamp((int)std::lround(tx)-w/2,40,1024-40-w);
+  const int by=168;
+  bubbleFrame(bx,by,w,h,TH.selStrong,TH.modal);
+  text(msg,bx+16,by+12,TH.text,16);
+}
+// v1.8.4: màu khung bong bóng theo lựa chọn (bubble_color); 0 = theo giao diện.
+void UI::bubbleColors(SDL_Color& border,SDL_Color& fill,SDL_Color themeBorder,SDL_Color themeFill) const{
+  if(bubbleColor_<=0||bubbleColor_>=kBubblePalCount){border=themeBorder;fill=themeFill;return;}
+  const BubblePal& p=kBubblePals[bubbleColor_];
+  border=C(p.br,p.bg,p.bb,255);fill=C(p.fr,p.fg,p.fb,255);
+}
+void UI::bubbleFrame(int x,int y,int w,int h,SDL_Color themeBorder,SDL_Color themeFill){
+  SDL_Color bo,bf;bubbleColors(bo,bf,themeBorder,themeFill);
+  panel({x-2,y-2,w+4,h+4},16,bo);
+  panel({x,y,w,h},14,bf);
+}
+void UI::drawBubble(const std::string& msg,int cx,int by){
+  const int tw=textWidth(msg,16);
+  const int w=std::min(440,tw+32),h=44;
+  const int bx=std::clamp(cx-w/2,40,1024-40-w);
+  bubbleFrame(bx,by,w,h,TH.selStrong,TH.modal);
+  text(msg,bx+16,by+12,TH.text,16);
+}
 void UI::drawHunt(){
   if(!renderer_)return;
   const Uint32 now=SDL_GetTicks()?SDL_GetTicks():1;
+  updatePerch(now,alertOn_||chatOn_);
+  if(perchState_!=0){huntStart_=0;huntNext_=0;trickT0_=0;drawPerchBird(now);return;}
   const bool busy=alertOn_||chatOn_||confirm_||detail_||menu_||oskOn_;
+  // v1.8.4: hành động đáng yêu: chỉ khi rảnh tay, không đi săn, không báo lỗi
+  if(busy||huntStart_!=0){trickT0_=0;trickNext_=0;}
+  else if(now-lastInputAt_>=5000){
+    if(trickNext_==0)trickNext_=now+(Uint32)(trickDelaySec(trickSeed_)*1000.0);
+    if(trickT0_!=0&&now-trickT0_>=(Uint32)trickDurMs(trickKind_)){trickT0_=0;trickNext_=now+(Uint32)(trickDelaySec(trickSeed_)*1000.0);}
+    else if(trickT0_==0&&now>=trickNext_){trickKind_=(int)(huntMix(trickSeed_)%3);trickSeed_++;trickT0_=now;}
+    if(trickT0_!=0&&huntStart_==0){drawBubble(std::string(trickLine(trickKind_)),birdRect_.x+birdRect_.w/2,168);}
+  }
   if(busy){huntStart_=0;huntNext_=0;return;}
   if(huntStart_==0){
     if(now-lastInputAt_<5000)return;                                   // đang bấm phím: chưa săn
     if(huntNext_==0){huntNext_=now+(Uint32)(huntDelaySec(huntSeed_)*1000.0);return;}
     if(now<huntNext_)return;
-    huntStart_=now;huntSeed_++;
+    huntStart_=now;huntSeed_++;trickT0_=0;
     huntTarget(huntSeed_,huntBx_,huntBy_);
     huntSay_=huntLine(huntSeed_);
     return;
@@ -309,8 +383,7 @@ void UI::drawHunt(){
   const int w=std::min(440,tw+32),h=44;
   const int bx=std::clamp((int)std::lround(p.cx)-w/2,40,1024-40-w);
   const int by=std::clamp((int)std::lround(p.cy)-bh0/2-h-14,110,700);
-  panel({bx-2,by-2,w+4,h+4},16,TH.selStrong);
-  panel({bx,by,w,h},14,TH.modal);
+  bubbleFrame(bx,by,w,h,TH.selStrong,TH.modal);
   text(msg,bx+16,by+12,TH.text,16);
 }
 // ------------------------------------------------------------------ chat
@@ -386,10 +459,10 @@ void UI::chatAction(int action){
   if(action==1){chatScroll_+=72;return;}
   if(action==2){chatScroll_=std::max(0,chatScroll_-72);return;}
   if(action==3){chatFocus_=std::max(0,chatFocus_-1);return;}
-  if(action==4){chatFocus_=std::min(5,chatFocus_+1);return;}
+  if(action==4){chatFocus_=std::min(6,chatFocus_+1);return;}
   if(action==8){chatReset();return;}
   if(action==7||(action==5&&chatFocus_==0)){osk_.begin("");oskPurpose_=3;oskOn_=true;return;}
-  if(action==5){if(chatFocus_>=1&&chatFocus_<=4)sendChat(kQ[chatFocus_-1]);else if(chatFocus_==5)chatReset();return;}
+  if(action==5){if(chatFocus_>=1&&chatFocus_<=4)sendChat(kQ[chatFocus_-1]);else if(chatFocus_==5)chatReset();else if(chatFocus_==6){bubbleColor_=bubbleCycle(bubbleColor_,1);saveSettings();setToast(std::string("Màu khung chat: ")+kBubblePals[bubbleColor_].name);}return;}
 }
 std::string UI::birdTitle() const{return birdName_.empty()?std::string("Chim AThu"):birdName_;}
 void UI::drawChat(){
@@ -419,7 +492,9 @@ void UI::drawChat(){
     if(y+b.h>=area.y&&y<=area.y+area.h){
       int w=0;for(const auto&l:b.lines)w=std::max(w,textWidth(l,17));w+=28;
       SDL_Rect br{b.user?area.x+area.w-12-w:area.x+12,y,w,b.h};
-      panel(br,14,b.user?TH.sel:TH.card2);
+      if(b.user)panel(br,14,TH.sel);
+      else if(bubbleColor_==0)panel(br,14,TH.card2);
+      else{SDL_Color bo,bf;bubbleColors(bo,bf,TH.card2,TH.card2);panel({br.x-2,br.y-2,br.w+4,br.h+4},16,bo);panel(br,14,bf);}
       for(size_t k=0;k<b.lines.size();k++)text(b.lines[k],br.x+14,br.y+8+(int)k*lineH,b.user?TH.textHi:TH.text,17);
     }
     y-=10;
@@ -430,9 +505,9 @@ void UI::drawChat(){
   const SDL_Rect in{box.x+14,box.y+430,box.w-28,46};
   panel(in,12,chatFocus_==0?TH.sel:TH.key);if(chatFocus_==0)panel({in.x-3,in.y-3,in.w+6,in.h+6},15,TH.selStrong),panel(in,12,TH.sel);
   text("A / X  Gõ câu hỏi bằng bàn phím ảo...",in.x+16,in.y+13,chatFocus_==0?TH.textHi:TH.text2,18);
-  const char* labels[5]={"Tình trạng máy","Có lỗi nào?","Giải thích lỗi","Mẹo tiết kiệm pin","Xóa chat"};
-  const int cw=(box.w-28-4*10)/5;
-  for(int i=0;i<5;i++){
+  const char* labels[6]={"Tình trạng máy","Có lỗi nào?","Giải thích lỗi","Mẹo tiết kiệm pin","Xóa chat","Màu khung"};
+  const int cw=(box.w-28-5*10)/6;
+  for(int i=0;i<6;i++){
     SDL_Rect cr{box.x+14+i*(cw+10),box.y+488,cw,42};const bool f=chatFocus_==i+1;
     if(f)panel({cr.x-3,cr.y-3,cr.w+6,cr.h+6},14,TH.selStrong);
     panel(cr,11,f?TH.sel:TH.card2);int tw=textWidth(labels[i],16);text(labels[i],cr.x+std::max(6,(cr.w-tw)/2),cr.y+11,f?TH.textHi:TH.text,16);

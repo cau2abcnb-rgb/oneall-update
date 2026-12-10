@@ -147,6 +147,16 @@ class UI {
   // ---- Chim săn sâu khi rảnh (v1.8.2): 5-10 giây bay một lần quanh menu bắt sâu (= lỗi nhỏ), vừa bay vừa nói chuyện, rồi về ổ ----
   Uint32 huntStart_{0}, huntNext_{0}; uint32_t huntSeed_{1}; double huntBx_{0}, huntBy_{0}; std::string huntSay_;
   void drawHunt();
+  // v1.8.4: chim bay đến tab Cài đặt và đậu khi có/đang cập nhật OTA; về ổ khi xong. Trạng thái: 0 ổ, 1 đang bay tới, 2 đậu, 3 đang bay về.
+  int perchState_{0}; Uint32 perchT0_{0};
+  void updatePerch(Uint32 now,bool alertBusy); void drawPerchBird(Uint32 now); void drawWingMarks(SDL_Rect br);
+  // v1.8.4: hành động đáng yêu khi chim đậu ở ổ và rảnh tay (nghiêng đầu / nhảy chào / ngáp)
+  Uint32 trickT0_{0}, trickNext_{0}; uint32_t trickSeed_{7}; int trickKind_{0};
+  void drawBubble(const std::string& msg,int cx,int by);
+  // v1.8.4: màu khung bong bóng (0 = theo giao diện). Lưu settings.conf (bubble_color).
+  int bubbleColor_{0};
+  void bubbleColors(SDL_Color& border,SDL_Color& fill,SDL_Color themeBorder,SDL_Color themeFill) const;
+  void bubbleFrame(int x,int y,int w,int h,SDL_Color themeBorder,SDL_Color themeFill);
   pid_t launchPid_{-1}; int powerAction_{0}; std::string toast_; Uint32 toastUntil_{0};
 };
 }

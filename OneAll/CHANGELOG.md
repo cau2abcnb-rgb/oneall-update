@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.8.4
+Số phiên bản **1.8.4** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`.
+
+- **Chim báo lỗi có cánh đỏ**: khi bay báo lỗi, chim có hai chấm đỏ hai bên cánh, kèm khung bong bóng như trước.
+- **Chim tự nói một mình, nhớ chủ nhân**: khi rảnh chim đi săn sâu và nói thêm các câu như "Nhớ chủ nhân quá...", "Chủ nhân đi đâu rồi nhỉ?".
+- **Cập nhật OTA**: khi có bản One All mới hoặc đang cập nhật, chim bay đến tab Cài đặt và đậu ở đó. Đang cập nhật thì chim nói "Đang cập nhật One All, chờ mình nhé!". Cập nhật xong (thành công) chim bay về ổ. Nếu đang báo lỗi thì báo lỗi được ưu tiên.
+- **Hành động đáng yêu**: khi chim đậu ở ổ và bạn rảnh tay, cứ 25–45 giây chim làm một việc: nghiêng đầu tò mò ("Hử? Có gì lạ không nhỉ?"), nhảy chào ba cái ("Chào bạn! Hôm nay bạn khỏe không?"), hoặc ngáp ("Ngáp... buồn ngủ quá đi."). Các hành động không chạy khi đang báo lỗi, đi săn, đậu ở Cài đặt hoặc đang chat.
+- **Màu khung bong bóng**: chọn màu khung nói của chim và tin nhắn chim trong chat, gồm Theo giao diện, Hồng, Vàng, Xanh lá, Xanh dương, Tím, Đỏ, Trắng. Chọn trong **Cài đặt → Màu khung bong bóng chim & chat** (trái/phải), hoặc trong cửa sổ chat bằng nút **Màu khung**. Lựa chọn được lưu trong `settings.conf` (khóa `bubble_color`). Kiểm thử `tests/bubble_palette_test.cpp`.
+- Kiểm thử: `tests/bird_hunt_test.cpp` có kiểm tra đường bay đến chỗ đậu, câu nói mới và hành động đáng yêu (25 kiểm tra).
+- Chưa kiểm tra trên máy thật: cần thử khi có bản OTA mới, xem chim bay đến Cài đặt và về ổ sau khi cập nhật.
+
 ## v1.8.3
 Số phiên bản **1.8.3** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`.
 
