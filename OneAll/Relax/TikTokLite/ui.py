@@ -26,13 +26,13 @@ def log(msg):
             pass
 
 
-import gfx, api, store
+import gfx, api, store, auth
 sys.path.insert(0, os.path.join(HERE, ".."))
 import widget_status
 from theme import Theme, ACCENTS, MODES
 from mpvipc import Mpv
 from pad import Pad
-from screens import Screen, Item, ListScreen, SearchScreen, ComposeScreen, AddrScreen, CommentsScreen, hints, badge
+from screens import Screen, Item, ListScreen, SearchScreen, ComposeScreen, AddrScreen, CommentsScreen, QrLoginScreen, hints, badge
 
 TITLE = "TikTok By Cau2abc - Trimui Brick Pro"
 VERSION = "6.6"
@@ -199,6 +199,13 @@ class App:
 
     # ------------------------------------------------ helpers
     def px(self, n): return max(1, int(n * self.k))
+    def uscale(self, nat_h=None):
+        """he so phong to giao dien (Cai dat > Giao dien > Co chu); nat_h = chieu cao tu nhien (don vi 768p) de khong tran man hinh"""
+        u = max(0.8, min(2.0, self.cfg["font_scale"] / 100.0))
+        if nat_h:
+            u = min(u, max(0.8, (self.H - 24) / (nat_h * self.k)))
+        return u
+    def ux(self, n, cap=1.5): return max(1, int(n * self.k * min(self.uscale(), cap)))
     def fs(self, n): return max(9, int(n * self.k * self.cfg["font_scale"] / 100.0))
     def new_cv(self, w, h): return gfx.new_canvas(w, h)
 
@@ -601,6 +608,7 @@ class App:
             Item("Tác giả đã theo dõi", sub=str(len(L.following)), act=lambda: self.open_screen(self.following_screen()), icon="user"),
             Item("Tải lại nguồn video", act=self._reload, icon="download"),
             Item("Tải lại bằng cách khác", sub=api.method_label(), act=self.alt_reload, icon="download"),
+            Item(self.account_label(), act=self.account_action, icon="user"),
             Item("Cài đặt", act=lambda: self.open_screen(self.settings_root()), icon="gear"),
             Item("Trợ giúp phím", act=lambda: self.open_screen(self.help_screen()), icon="note"),
             Item("Thoát ứng dụng", act=self.quit, icon="pause"),
@@ -608,6 +616,32 @@ class App:
         return ListScreen("Menu", items, footer=[("A", "Chọn"), ("B", "Đóng")])
 
     def _reload(self): self.close_all(); self.reload_current()
+
+    # ---- tai khoan TikTok (dang nhap bang QR)
+    def account_label(self):
+        return ("Tài khoản: " + auth.user_label()) if auth.logged_in() else "Đăng nhập TikTok (quét QR)"
+
+    def account_action(self):
+        if auth.logged_in():
+            self.open_screen(self.page_account())
+        else:
+            self.open_qr_login()
+
+    def open_qr_login(self):
+        self.open_screen(QrLoginScreen(on_done=self._login_done))
+
+    def _login_done(self):
+        self.hud_dirty = True
+        self.render_hud()
+
+    def page_account(self):
+        def out():
+            auth.logout(); self.close_screen(); self.toast("Đã đăng xuất TikTok")
+        items = [Item("Đã đăng nhập: " + auth.user_label(), kind="info"),
+                 Item("Đăng nhập lại bằng QR", act=lambda: (self.close_screen(), self.open_qr_login()), icon="user"),
+                 Item("Đăng xuất", act=out, icon="pause")]
+        return ListScreen("Tài khoản TikTok", items, dock="right", pause=False, backdrop=False, width=470,
+                          footer=[("A", "Chọn"), ("B", "Quay lại")])
 
     def _open_following(self):
         if not self.lib.following:
@@ -774,6 +808,7 @@ class App:
 
     def settings_root(self):
         items = [
+            Item(self.account_label(), icon="user", act=self.account_action),
             Item("Video & âm thanh", icon="play", act=lambda: self.open_screen(self.page_video())),
             Item("Giao diện & màu sắc", icon="star", act=lambda: self.open_screen(self.page_theme())),
             Item("Nguồn video & lọc", icon="search", act=lambda: self.open_screen(self.page_source())),
@@ -826,7 +861,7 @@ class App:
             c("Màu chủ đề", "accent", "choice", opts=[(k, v[0]) for k, v in ACCENTS.items()]),
             c("Chế độ nền", "mode", "choice", opts=[(k, v[0]) for k, v in MODES.items()]),
             c("Độ đậm của bảng", "panel_alpha", "slider", lo=40, hi=100, step=10, fmt=lambda v: "%d%%" % v, default=80),
-            c("Cỡ chữ", "font_scale", "slider", lo=80, hi=130, step=10, fmt=lambda v: "%d%%" % v, default=100),
+            c("Cỡ chữ (toàn app)", "font_scale", "slider", lo=80, hi=200, step=10, fmt=lambda v: "%d%%" % v, default=140),
             Item("Màn hình phát", kind="header"),
             c("Kiểu hiển thị", "hud", "choice", opts=[("side", "Hai bên video"), ("over", "Đè lên video"), ("off", "Ẩn hết")]),
             c("Tự ẩn thông tin", "hud_hide", "choice", opts=[(0, "Luôn hiện"), (3, "Sau 3 giây"), (6, "Sau 6 giây")]),
@@ -919,6 +954,7 @@ class App:
     def page_about(self):
         items = [Item(TITLE, kind="info"), Item("Phiên bản " + VERSION, kind="info"),
                  Item("Nguồn video: TikWM (công khai)", kind="info"),
+                 Item("Đăng nhập: quét QR bằng app TikTok", kind="info"),
                  Item("Giao diện: " + gfx.BACKEND_NAME + " + font Roboto", kind="info"),
                  Item("Không phải ứng dụng chính thức của TikTok", kind="info")]
         return ListScreen("Giới thiệu", items, dock="right", pause=False, backdrop=False, width=470,
@@ -1106,7 +1142,8 @@ class App:
         return (f.title if f else "") if f else ""
 
     def draw_info(self, cv, w, h, compact):
-        th, px, fs, v = self.th, self.px, self.fs, self.cur
+        th, px, v = self.th, self.ux, self.cur
+        fs = px
         pad = px(16)
         y = px(16)
         f = self.feed
@@ -1148,7 +1185,7 @@ class App:
         for ln in cv.wrap(" ".join(tags), fs(16), w - 2 * pad, 2):
             cv.text(pad, y + px(2), ln, fs(16), th.A, bold=True); y += int(fs(16) * 1.3)
         mus = v.get("music") or ""
-        by = h - (px(14) if compact else px(158))
+        by = h - ((px(14) + fs(15)) if compact else px(158))
         if mus:
             cv.icon("note", pad, by - px(2), px(22), th.A2)
             cv.text(pad + px(30), by, cv.fit(mus, fs(15), w - 2 * pad - px(32)), fs(15), th.SUB)
@@ -1161,7 +1198,8 @@ class App:
             hints(cv, th, pad, hy + px(60), px(24), [("Y", "Menu"), ("Start", "Tìm")])
 
     def draw_rail(self, cv, w, h, compact):
-        th, px, fs, v = self.th, self.px, self.fs, self.cur
+        th, px, v = self.th, self.ux, self.cur
+        fs = px
         cx = w // 2
         liked = self.lib.is_liked(v["id"])
         stats = self.cfg["show_stats"]
@@ -1211,11 +1249,11 @@ class App:
             cv = self.new_cv(lm, self.H); cv.clear(th.PS); self.draw_info(cv, lm, self.H, False); self.ov(OV_LEFT, 0, 0, cv)
             cv = self.new_cv(lm, self.H); cv.clear(th.PS); self.draw_rail(cv, lm, self.H, False); self.ov(OV_RIGHT, self.W - lm, 0, cv)
         else:
-            iw = int(min(dw * 0.72, self.px(330)))
-            ih = self.px(210)
+            iw = int(min(dw * 0.9, self.ux(330)))
+            ih = min(self.ux(210), int(dh * 0.5))
             cv = self.new_cv(iw, ih); cv.clear((0, 0, 0, 150)); self.draw_info(cv, iw, ih, True)
             self.ov(OV_LEFT, int(vx) + self.px(8), int(vy + dh) - ih - self.px(46), cv)
-            rw = self.px(96); rh = self.px(380)
+            rw = self.ux(96); rh = min(self.ux(380), int(dh * 0.8))
             cv = self.new_cv(rw, rh); cv.clear((0, 0, 0, 120)); self.draw_rail(cv, rw, rh, True)
             self.ov(OV_RIGHT, int(vx + dw) - rw - self.px(6), int(vy + dh) - rh - self.px(50), cv)
         self.hud_dirty = False
@@ -1226,7 +1264,7 @@ class App:
         if not self.cfg["show_progress"] or not self.cur or (self.stack and self.stack[-1].backdrop):
             self.ov_off(OV_PROG); return
         vx, vy, dw, dh = self.video_rect()
-        w, h = int(dw), self.px(30)
+        w, h = int(dw), self.ux(30)
         th = self.th
         cv = self.new_cv(w, h)
         cv.clear((0, 0, 0, 140))
@@ -1237,14 +1275,14 @@ class App:
         cv.rect(0, h - bh, w, bh, (255, 255, 255, 70))
         cv.rect(0, h - bh, int(w * frac), bh, th.A)
         t = "%d:%02d / %d:%02d" % (int(self.pos) // 60, int(self.pos) % 60, int(dur) // 60, int(dur) % 60)
-        cv.text(self.px(8), self.px(3), t, self.fs(13), (255, 255, 255, 255))
+        cv.text(self.px(8), self.px(3), t, self.ux(13), (255, 255, 255, 255))
         if self.cfg["speed"] != 100:
-            cv.text(w - self.px(8), self.px(3), "%.2gx" % (self.cfg["speed"] / 100.0), self.fs(13), th.A2, anchor="r", bold=True)
+            cv.text(w - self.px(8), self.px(3), "%.2gx" % (self.cfg["speed"] / 100.0), self.ux(13), th.A2, anchor="r", bold=True)
         if self.cfg["mute"]:
             cv.icon("mute", w // 2 - self.px(8), self.px(4), self.px(16), (255, 255, 255, 255))
         if self.saver_on:
             cv.text(w // 2 + self.px(24), self.px(3), "Tiết kiệm pin" + ((" %d%%" % self.batt) if self.batt is not None else ""),
-                    self.fs(13), th.A2, bold=True)
+                    self.ux(13), th.A2, bold=True)
         self.ov(OV_PROG, int(vx), self.H - h if True else 0, cv)
 
     def render_toast(self):

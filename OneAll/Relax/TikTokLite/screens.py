@@ -26,13 +26,23 @@ class Screen:
     backdrop = True      # dim the video behind it
     dock = "center"
 
+    def scale(self, app):
+        """he so phong to chu + khung cua man hinh nay (lay tu Cai dat > Giao dien > Co chu)"""
+        return app.uscale()
+
+    def sizers(self, app):
+        """(px, fs): do dai va co chu da nhan he so phong to"""
+        u, k = self.scale(app), app.k
+        return (lambda n: max(1, int(n * k * u))), (lambda n: max(9, int(n * k * u)))
+
     def rect(self, app):
         W, H = app.W, app.H
+        u = self.scale(app)
         if self.dock == "right":
-            w = min(app.px(self.width or 470), W - 40)
+            w = min(int((self.width or 470) * app.k * u), int(W * 0.74), W - 40)
             return W - w - app.px(14), app.px(14), w, H - app.px(28)
-        w = min(app.px(self.width or 640), W - 30)
-        h = min(app.px(self.height or 600), H - 24)
+        w = min(int((self.width or 640) * app.k * u), W - 30)
+        h = min(int((self.height or 600) * app.k * u), H - 24)
         return (W - w) // 2, (H - h) // 2, w, h
 
     width = None
@@ -135,7 +145,7 @@ class ListScreen(Screen):
 
     # -- drawing
     def draw(self, app, cv, w, h):
-        th, px, fs = app.th, app.px, app.fs
+        th = app.th; px, fs = self.sizers(app)
         cv.clear((0, 0, 0, 0))
         cv.rect(0, 0, w, h, th.PS if self.dock == "right" else th.P, radius=px(18))
         pad = px(22)
@@ -207,6 +217,9 @@ class SearchScreen(Screen):
     pause = True
     width = 800
     height = 600
+
+    def scale(self, app):
+        return app.uscale(520)          # ban phim phai vua chieu cao man hinh
     TITLE = "Tìm kiếm"
     HINT = "Nhập từ khóa, @tác giả hoặc #hashtag"
     EMPTY_MSG = "Hãy nhập từ khóa"
@@ -287,7 +300,7 @@ class SearchScreen(Screen):
         app.redraw_screen()
 
     def draw(self, app, cv, w, h):
-        th, px, fs = app.th, app.px, app.fs
+        th = app.th; px, fs = self.sizers(app)
         cv.clear((0, 0, 0, 0))
         cv.rect(0, 0, w, h, th.P, radius=px(18))
         pad = px(24)
@@ -454,7 +467,7 @@ class CommentsScreen(Screen):
         app.redraw_screen()
 
     def draw(self, app, cv, w, h):
-        th, px, fs = app.th, app.px, app.fs
+        th = app.th; px, fs = self.sizers(app)
         cv.clear((0, 0, 0, 0))
         cv.rect(0, 0, w, h, th.PS, radius=px(18))
         pad = px(20)
@@ -504,3 +517,219 @@ class CommentsScreen(Screen):
         fy = h - px(36)
         cv.rect(pad, fy - px(4), w - 2 * pad, 1, th.LINE)
         hints(cv, th, pad, fy + px(2), px(24), [("^v", "Cuộn"), ("X", "Viết"), ("R1", "Xóa của bạn"), ("B", "Đóng")])
+
+
+# ============================================================ dang nhap bang ma QR
+class QrLoginScreen(Screen):
+    """Hien ma QR; nguoi dung quet bang app TikTok tren dien thoai (giong dang nhap tren web)."""
+    pause = True
+    backdrop = True
+    MAX_AUTO = 4            # so lan tu tao lai ma khi het han
+
+    def __init__(self, on_done=None, session_factory=None):
+        self.on_done = on_done
+        self.factory = session_factory
+        self.sess = None
+        self.state = "loading"      # loading | new | scanned | finishing | done | error
+        self.msg = ""
+        self.matrix = None
+        self.url = ""
+        self.ttl = 120
+        self.t0 = 0.0
+        self.last_poll = 0.0
+        self.busy = False
+        self.dead = False
+        self.gen = 0
+        self.refreshes = 0
+        self.last_left = -1
+        self.errs = 0          # so lan loi lien tiep khi hoi trang thai (loi thoang qua thi bo qua)
+
+    def scale(self, app):
+        return app.uscale()
+
+    def rect(self, app):
+        return app.px(15), app.px(12), app.W - 2 * app.px(15), app.H - 2 * app.px(12)
+
+    # ---- flow
+    def on_open(self, app):
+        import auth
+        self.auth = auth
+        self.refreshes = 0
+        self._new_code(app)
+
+    def on_close(self, app):
+        self.dead = True
+
+    def _new_code(self, app):
+        self.gen += 1
+        gen = self.gen
+        self.state, self.msg, self.matrix, self.busy, self.errs = "loading", "", None, True, 0
+        self.sess = self.factory() if self.factory else self.auth.QrSession()
+        sess = self.sess
+
+        def work():
+            try:
+                return sess.new_qr()
+            except Exception as e:
+                return e
+
+        def done(res):
+            if self.dead or gen != self.gen:
+                return
+            self.busy = False
+            if isinstance(res, Exception) or not res:
+                self.state, self.msg = "error", self.auth.explain(res if isinstance(res, Exception) else None)
+            else:
+                self.url, self.ttl, self.t0 = res["url"], res["ttl"], time.time()
+                self.matrix = self.auth.matrix_for(self.url)
+                self.state, self.last_poll = "new", time.time()
+            app.redraw_screen()
+        app.bg(work, done)
+
+    def _poll(self, app):
+        gen, sess = self.gen, self.sess
+        self.busy = True
+
+        def work():
+            try:
+                st = sess.poll()
+                if st == "confirmed":
+                    return ("confirmed", sess.save())
+                return (st, None)
+            except Exception as e:
+                return ("err", e)
+
+        def done(res):
+            if self.dead or gen != self.gen:
+                return
+            self.busy = False
+            self.last_poll = time.time()
+            st, extra = res if res else ("err", None)
+            if st == "confirmed":
+                self.state = "done"
+                app.close_screen()
+                app.toast("Đã đăng nhập TikTok: %s" % extra, 3)
+                if self.on_done:
+                    self.on_done()
+                return
+            if st == "scanned":
+                self.state = "scanned"
+            elif st == "expired":
+                self._expired(app); return
+            elif st == "err":
+                self.errs += 1
+                if self.errs >= 3:
+                    self.state, self.msg = "error", self.auth.explain(extra if isinstance(extra, Exception) else None)
+            if st != "err":
+                self.errs = 0
+            app.redraw_screen()
+        app.bg(work, done)
+
+    def _expired(self, app):
+        if self.refreshes < self.MAX_AUTO:
+            self.refreshes += 1
+            self._new_code(app)
+        else:
+            self.state, self.msg = "error", "Mã đã hết hạn - bấm A để tạo mã mới"
+        app.redraw_screen()
+
+    def tick(self, app):
+        if self.dead or self.state not in ("new", "scanned"):
+            return False
+        now = time.time()
+        left = int(self.ttl - (now - self.t0))
+        if left <= 0 and not self.busy:
+            self._expired(app); return False
+        if not self.busy and now - self.last_poll >= self.auth.POLL_SECS:
+            self._poll(app)
+        if left != self.last_left:
+            self.last_left = left
+            return True
+        return False
+
+    def key(self, app, name, rep):
+        if name == "a" and not rep and self.state in ("error", "new", "scanned") and not self.busy:
+            self.refreshes = 0
+            self._new_code(app); app.redraw_screen(); return
+        if name in ("b", "y", "menu") and not rep:
+            app.close_screen(); return
+        app.redraw_screen()
+
+    # ---- drawing
+    def _draw_qr(self, cv, x, y, size):
+        m = self.matrix
+        cv.rect(x, y, size, size, (255, 255, 255, 255), radius=max(4, size // 40))
+        if not m:
+            return
+        n = len(m)
+        cell = max(1, size // (n + 6))                 # vien trang 3 o moi ben
+        off = (size - cell * n) // 2
+        black = (0, 0, 0, 255)
+        for r in range(n):
+            row, c = m[r], 0
+            while c < n:
+                if row[c]:
+                    c0 = c
+                    while c < n and row[c]:
+                        c += 1
+                    cv.rect(x + off + c0 * cell, y + off + r * cell, (c - c0) * cell, cell, black)
+                else:
+                    c += 1
+
+    def draw(self, app, cv, w, h):
+        th = app.th
+        px, fs = self.sizers(app)
+        cv.clear((0, 0, 0, 0))
+        cv.rect(0, 0, w, h, th.PS, radius=px(18))
+        pad = px(26)
+        cv.text(pad, px(14), "Đăng nhập TikTok bằng mã QR", fs(28), th.FG, bold=True)
+        cv.rect(pad, px(14) + fs(28) + px(8), px(54), px(4), th.A, radius=px(2))
+        top = px(14) + fs(28) + px(28)
+        foot_h = px(40)
+        # QR ben trai
+        qs = int(min(h - top - foot_h - px(10), w * 0.47))
+        qx, qy = pad, top
+        if self.matrix and self.state in ("new", "scanned"):
+            self._draw_qr(cv, qx, qy, qs)
+            if self.state == "scanned":
+                cv.rect(qx, qy, qs, qs, (0, 0, 0, 170), radius=px(10))
+                cv.icon("check", qx + qs // 2 - px(44), qy + qs // 2 - px(60), px(88), th.A)
+                cv.text(qx + qs // 2, qy + qs // 2 + px(40), "Đã quét", fs(26), (255, 255, 255, 255), bold=True, anchor="c")
+        else:
+            cv.rect(qx, qy, qs, qs, th.LINE, radius=px(10))
+            lab = {"loading": "Đang lấy mã...", "finishing": "Đang đăng nhập...", "error": "Không có mã"}.get(self.state, "")
+            cv.text(qx + qs // 2, qy + qs // 2 - fs(12), lab, fs(22), th.SUB, anchor="c")
+        # huong dan ben phai
+        tx = qx + qs + px(30)
+        tw = w - tx - pad
+        y = top
+        steps = ["Mở app TikTok trên điện thoại",
+                 "Vào Hồ sơ, chạm biểu tượng mã QR rồi chọn Quét",
+                 "Quét mã bên trái rồi bấm Đăng nhập trên điện thoại"]
+        for i, st in enumerate(steps):
+            r = fs(15)
+            cv.circle(tx + r, y + r + px(2), r, th.A)
+            cv.text(tx + r, y + px(2) + r - fs(11), str(i + 1), fs(20), th.on_acc(), bold=True, anchor="c")
+            lines = cv.wrap(st, fs(22), tw - 2 * r - px(14), 4)
+            ly = y
+            for ln in lines:
+                cv.text(tx + 2 * r + px(14), ly, ln, fs(22), th.FG); ly += int(fs(22) * 1.25)
+            y = max(ly, y + 2 * r) + px(14)
+        # trang thai
+        y = max(y, top + qs - fs(26) * 3)
+        left = max(0, int(self.ttl - (time.time() - self.t0)))
+        if self.state == "new":
+            txt, col = "Đang chờ quét... (mã hết hạn sau %ds)" % left, th.SUB
+        elif self.state == "scanned":
+            txt, col = "Đã quét - hãy bấm Đăng nhập trên điện thoại", th.A
+        elif self.state == "loading":
+            txt, col = "Đang kết nối TikTok...", th.SUB
+        elif self.state == "error":
+            txt, col = "Lỗi: " + (self.msg or "không rõ"), th.A
+        else:
+            txt, col = "", th.SUB
+        for ln in cv.wrap(txt, fs(21), tw, 3):
+            cv.text(tx, y, ln, fs(21), col, bold=(self.state in ("scanned", "error"))); y += int(fs(21) * 1.25)
+        fy = h - foot_h
+        cv.rect(pad, fy - px(4), w - 2 * pad, 1, th.LINE)
+        hints(cv, th, pad, fy + px(4), px(26), [("A", "Tạo mã mới"), ("B", "Hủy")])

@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.8.6
+Số phiên bản **1.8.6** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`. TikTok Lite lên **6.7**.
+
+- **Cỡ hiển thị ứng dụng: to ra to, bé ra bé**: trước đây mọi chữ bị gom về 3 cỡ cố định (16/21/30 px) nên nhiều mức trong Cài đặt trông giống hệt nhau. Nay chữ vẽ đúng số px, 6 mức khác nhau rõ rệt: Rất bé (5 cột, chữ 13) - Bé (4 cột) - Vừa (3 cột, như cũ) - Khá to - To (2 cột, chữ 25) - Rất to (2 cột, chữ 30; danh sách cao hàng 96, chữ 34). Tên quá dài tự cắt bằng "..." theo bề rộng thật. Cài đặt hiện tên mức thay vì số.
+- **TikTok Lite: đăng nhập bằng mã QR**: Menu > "Đăng nhập TikTok (quét QR)" (hoặc trong Cài đặt). Máy hiện mã QR, mở app TikTok trên điện thoại > Hồ sơ > biểu tượng QR > Quét rồi bấm Đăng nhập, giống đăng nhập trên web. Phiên lưu ở `Relax/TikTokLite/data/session.json` (giữ nguyên khi cập nhật OTA). Mã tự đổi khi hết hạn; lỗi hiện lý do tiếng Việt, chi tiết ghi dòng `auth:` vào log. Thích/Theo dõi/Bình luận vẫn lưu trên máy.
+- **TikTok Lite: chữ to cho cả app**: cỡ chữ mặc định 140% (80-200%), áp dụng cho menu, cài đặt, bàn phím, bình luận, bảng thông tin và nút cạnh video. Người dùng bản cũ được nâng lên 140% một lần.
+- Kiểm thử: `tests/tiktok_qr_login_test.py` (máy chủ giả: xin mã, quét, xác nhận, lưu phiên; vẽ màn hình ở chữ 100/140/200%).
+
 ## v1.8.5
 Số phiên bản **1.8.5** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`.
 

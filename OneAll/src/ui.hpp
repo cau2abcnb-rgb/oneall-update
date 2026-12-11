@@ -24,6 +24,11 @@ class UI {
   void guardRescanSoon() { nextGuard_=1; }   // Tổng quản: quét lại ngay (gọi sau khi một app thoát)
  private:
   void text(const std::string& s,int x,int y,SDL_Color c,int size=20);
+  // Chu dung co px (khong bi gom ve 3 co 16/21/30): dung cho muc "Co hien thi ung dung" de to ra to, be ra be
+  void textPx(const std::string& s,int x,int y,SDL_Color c,int px);
+  int textWidthPx(const std::string& s,int px);
+  std::string fitPx(const std::string& s,int maxW,int px);   // cat bot + "..." cho vua be rong maxW
+  int gridCols() const; int listRowH() const; std::string zoomLabel() const;
   void panel(SDL_Rect r, int radius, SDL_Color color);
   void renderPage(AppManager& manager, const std::vector<AppEntry>& apps, const SystemSnapshot& s);
   void input(AppManager& manager, const std::vector<AppEntry>& apps);

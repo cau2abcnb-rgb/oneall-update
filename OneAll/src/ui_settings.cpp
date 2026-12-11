@@ -61,7 +61,7 @@ std::vector<UI::SRow> UI::settingsRows() const {
     v.push_back({"Bo góc","Độ bo của thẻ, nút và hộp thoại",kRadiusNames[radiusIdx_],2,0});
     v.push_back({"Thanh hướng dẫn phím","Dòng gợi ý nút bấm ở cuối màn hình",showHints_?"BẬT":"TẮT",3,0});
     v.push_back({"Dạng xem ứng dụng","Lưới hoặc danh sách ở tab Ứng dụng",grid_?"Lưới":"Danh sách",4,0});
-    v.push_back({"Cỡ hiển thị ứng dụng","Số cột/chiều cao hàng ở tab Ứng dụng (-2 đến 3)",std::to_string(zoom_),5,0});
+    v.push_back({"Cỡ hiển thị ứng dụng","Cỡ chữ + số cột ở tab Ứng dụng: Rất bé - Bé - Vừa - Khá to - To - Rất to (◄ ► để đổi)",zoomLabel(),5,0});
     v.push_back({"Kiểu icon ứng dụng","Gốc · iOS · 3D · Kính · Tròn cho icon tab Ứng dụng",kIconStyleNames[iconStyle_],70,0});
     v.push_back({"Icon cho app không có icon",iconFallback_?"Icon mẫu theo nhóm Game, Công cụ, Fix, Khác":"Khung trống, hiện chữ cái đầu của tên app",iconFallback_?"Icon nhóm":"Chữ cái",71,0});
     v.push_back({"Màu khung bong bóng chim & chat","Đổi màu khung nói của chim và tin nhắn chim trong chat (trái/phải để chọn)",kBubblePals[bubbleColor_].name,78,0});
@@ -119,7 +119,7 @@ void UI::settingsApply(int id,int delta,AppManager&manager){
     case 2:radiusIdx_=(radiusIdx_+d+3)%3;changed(std::string("Bo góc: ")+kRadiusNames[radiusIdx_]);break;
     case 3:showHints_=!showHints_;saveSettings();setToast(showHints_?"Hiện thanh hướng dẫn phím":"Ẩn thanh hướng dẫn phím");break;
     case 4:grid_=!grid_;saveSettings();setToast(grid_?"Dạng lưới":"Dạng danh sách");break;
-    case 5:zoom_=std::clamp(zoom_+d,-2,3);saveSettings();setToast("Cỡ hiển thị ứng dụng: "+std::to_string(zoom_));break;
+    case 5:zoom_=std::clamp(zoom_+d,-2,3);saveSettings();setToast("Cỡ hiển thị ứng dụng: "+zoomLabel());break;
     case 6:modeIdx_=0;accentIdx_=0;radiusIdx_=1;showHints_=true;grid_=true;zoom_=0;iconStyle_=0;iconFallback_=true;changed("Đã đặt lại giao diện về mặc định");break;
     case 75:gLang=gLang==kLangEn?kLangVi:kLangEn;saveSettings();setToast(gLang==kLangEn?"Switched to English":"Đã đổi sang tiếng Việt");break;
     case 70:iconStyle_=(iconStyle_+d+kIconStyleCount)%kIconStyleCount;clearIconCache();saveSettings();setToast(std::string("Kiểu icon: ")+kIconStyleNames[iconStyle_]);break;

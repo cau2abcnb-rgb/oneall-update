@@ -87,7 +87,7 @@ void UI::drawBirdHeader(){
 bool UI::birdAtTop() const{
   switch(page_){
     case 0:return dashCur_<0&&dashScroll_<=0;
-    case 1:return !selMode_&&cursor_<(grid_?(zoom_>=2?2:(zoom_<=-1?4:3)):1);
+    case 1:return !selMode_&&cursor_<(grid_?gridCols():1);
     case 2:case 4:return cursor_==0;
     case 5:return cursor_<3;
     default:return false;

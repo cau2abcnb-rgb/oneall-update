@@ -20,7 +20,7 @@ CAI DAT (Y > Cai dat): Video (xoay, khung hinh, do sang, tuong phan, bao hoa, ga
   Nguon video (khu vuc, chu de, xao tron, bo qua da xem), Du lieu.
 
 GHI CHU: mpv tren may khong nap duoc Lua nen toan bo giao dien duoc ve bang Python (pygame hoac Pillow,
-  font Roboto kem theo, ho tro day du tieng Viet). Khong dang nhap duoc tai khoan TikTok that:
+  font Roboto kem theo, ho tro day du tieng Viet). Dang nhap QR luu phien vao data/session.json (Thich/Theo doi/Binh luan van luu tren may):
   "Thich" va "Theo doi" luu tren may. Loi: xem /mnt/SDCARD/tiktok_debug.log (dong "ui:" ghi backend ve giao dien).
 Ep kieu hinh: tao file vo.txt chua 1 tu: sdl / fbdev / drm / gpu. Nut sai: tao padmap.txt ("btn 1 = a").
 
@@ -31,4 +31,5 @@ v6.4: cuon nhanh hon - Cai dat > Video > "Chuyen nhanh sau": tu chuyen sang vide
 v6.5: nguon du phong khi bi chan 403 (Cai dat > Nguon video, hoac data/mirror.txt); ly do loi tieng Viet tren man hinh; luu 40/100/200 video xem lai;
   goi y tim kiem tu video da thich/lich su; nut "Tai lai bang cach khac" (Menu Y); Tiet kiem pin (Cai dat > Video & am thanh, tu bat khi pin <=30%).
 
+v6.7: dang nhap TikTok bang ma QR (Menu > Dang nhap TikTok, quet bang app TikTok tren dien thoai); co chu mac dinh 140% (100-200%) ap dung cho ca menu, ban phim, binh luan va thong tin tren man hinh phat.
 v6.6: chay thang tu tab Thu gian cua One All (Relax/TikTokLite), khong chep sang Apps/. data/ (thich, lich su, cai dat) duoc giu khi cap nhat; tim wifi.sh cua One All dung cho vi tri moi.

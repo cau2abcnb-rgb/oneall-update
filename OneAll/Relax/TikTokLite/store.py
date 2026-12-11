@@ -13,7 +13,7 @@ DEFAULTS = {
     "speed": 100, "volume": 80, "mute": False, "quality": "sd", "perf": "balanced",
     "autoscroll": False, "autoscroll_secs": 0,
     # theme
-    "accent": "tiktok", "mode": "dark", "panel_alpha": 80, "font_scale": 100,
+    "accent": "tiktok", "mode": "dark", "panel_alpha": 80, "font_scale": 140, "ui_ver": 2,
     "hud": "side", "hud_hide": 0, "show_progress": True, "show_stats": True, "intro": True,
     # feed
     "region": "vietnam", "topics": ["thinhhanh"], "shuffle": False, "skip_watched": False,
@@ -63,6 +63,8 @@ class Settings(dict):
         for k, v in d.items():
             if k in DEFAULTS:
                 self[k] = v
+        if d and int(d.get("ui_ver", 1)) < 2:      # ban cu: chu nho -> nang len 140% mot lan
+            self["font_scale"] = 140; self["ui_ver"] = 2
 
     def commit(self):
         save("settings.json", dict(self))

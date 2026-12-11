@@ -15,7 +15,7 @@
  "accent": "tiktok",
  "mode": "dark",
  "panel_alpha": 80,
- "font_scale": 100,
+ "font_scale": 140,
  "hud": "side",
  "hud_hide": 0,
  "show_progress": true,
@@ -45,5 +45,6 @@
  "search_history": [
   "xuhuong",
   "hài hước"
- ]
+ ],
+ "ui_ver": 2
 }

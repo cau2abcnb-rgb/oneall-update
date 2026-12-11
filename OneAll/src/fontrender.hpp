@@ -39,13 +39,16 @@ class FontFace {
     return true;
   }
   bool ok() const { return !data_.empty(); }
-  int width(const std::string& utf8) const { if (!ok()) return 0; float w = 0; for (int cp : decode(utf8)) w += advance(cp); return (int)std::ceil(w); }
+  // px > 0: do/ve o dung co chu px (khong phu thuoc co chu luc nap); px = 0: co chu luc nap
+  int width(const std::string& utf8, float px = 0) const { if (!ok()) return 0; float sc = scaleFor(px); float w = 0; for (int cp : decode(utf8)) w += advance(cp, sc); return (int)std::ceil(w); }
   void copyFrom(const FontFace& o, float px) { data_ = o.data_; if (!data_.empty()) { stbtt_InitFont(&info_, data_.data(), stbtt_GetFontOffsetForIndex(data_.data(), 0)); scale_ = stbtt_ScaleForMappingEmToPixels(&info_, px); int a,d,g; stbtt_GetFontVMetrics(&info_, &a,&d,&g); ascent_=(int)std::lround(a*scale_); descent_=(int)std::lround(d*scale_);} }
   // Trả về surface ARGB32 (caller SDL_FreeSurface) hoặc nullptr.
-  SDL_Surface* render(const std::string& utf8, SDL_Color c) const {
+  SDL_Surface* render(const std::string& utf8, SDL_Color c, float px = 0) const {
     if (!ok() || utf8.empty()) return nullptr;
+    const float scale_ = scaleFor(px);
+    int ascent_ = 0, descent_ = 0; { int a, d, g; stbtt_GetFontVMetrics(&info_, &a, &d, &g); ascent_ = (int)std::lround(a * scale_); descent_ = (int)std::lround(d * scale_); }
     std::vector<int> cps = decode(utf8);
-    float penX = 0; for (int cp : cps) penX += advance(cp);
+    float penX = 0; for (int cp : cps) penX += advance(cp, scale_);
     int w = (int)std::ceil(penX) + 4, h = ascent_ - descent_ + 4;
     if (w <= 0 || h <= 0 || w > 4096) return nullptr;
     std::vector<unsigned char> a((size_t)w * h, 0);
@@ -64,7 +67,7 @@ class FontFace {
           unsigned char& dst = a[(size_t)py * w + px]; dst = (unsigned char)std::min(255, dst + bmp[(size_t)yy * gw + xx]);
         }
       }
-      x += advance(cp);
+      x += advance(cp, scale_);
     }
     SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888); if (!s) return nullptr;
     SDL_LockSurface(s);
@@ -76,7 +79,8 @@ class FontFace {
     return s;
   }
  private:
-  float advance(int cp) const { int adv = 0, lsb = 0; stbtt_GetCodepointHMetrics(&info_, cp, &adv, &lsb); return adv * scale_; }
+  float scaleFor(float px) const { return px > 0 ? stbtt_ScaleForMappingEmToPixels(&info_, px) : scale_; }
+  float advance(int cp, float sc) const { int adv = 0, lsb = 0; stbtt_GetCodepointHMetrics(&info_, cp, &adv, &lsb); return adv * sc; }
   static std::vector<int> decode(const std::string& s) {
     std::vector<int> out; size_t i = 0;
     while (i < s.size()) {
