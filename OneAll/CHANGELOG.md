@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.8.7
+Số phiên bản **1.8.7** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`.
+
+- **TikTok Lite: đăng nhập TikTok bằng trình duyệt thật**: nút "Đăng nhập TikTok" thoát sang WebKit của **Apps/BTK**, mở trang QR của TikTok. Quét bằng app TikTok trên điện thoại, máy tự lưu cookie `sessionid` vào `Relax/TikTokLite/data/session.json` (quyền 0600). Thay cho cách gọi API QR cũ (bị TikTok chặn bằng captcha/lỗi 7).
+- **Cỡ hiển thị ứng dụng đổi được toàn bộ chữ**: trước đây chỉ tab Ứng dụng đổi cỡ chữ, Cài đặt và các màn hình khác vẫn cố định. Nay mọi chữ trong One All đều theo mức Rất bé (0,85) - Bé (0,92) - Vừa (1,0, mặc định) - Khá to (1,12) - To (1,25) - Rất to (1,4). Tab Ứng dụng giữ cỡ riêng như cũ.
+- **BTK đi kèm trong gói**: thư mục `btk_bundle/` (BrickTok Stock, kèm giấy phép) nằm trong One All. Khi bấm Đăng nhập TikTok, máy tự chép vào `Apps/BTK` nếu chưa có hoặc khác bản (stamp `BTK_BUNDLE_ID`). Lần đầu mất vài phút vì ~360 MB. Không cần cài BTK riêng, và chỉ chép thêm file, không xóa dữ liệu cũ của BTK.
+- **Feed "Dành cho bạn" cá nhân hóa (tùy chọn)**: nếu đã cài `Apps/NXT_Retro_BrickTok` và đăng nhập qua nó, feed lấy qua resolver của NXT. Lỗi hoặc rỗng thì tự quay về nguồn cũ.
+- **Bảo mật**: bật lại kiểm tra chứng chỉ TLS cho luồng đăng nhập (trước đây bị tắt). Chỉ tắt khi đặt `TIKTOK_INSECURE=1`. Log không còn in nội dung phản hồi dài.
+- Kiểm thử: thêm `tests/tiktok_weblogin_test.py` (17 kiểm tra, gồm chép BTK: đọc cookie Netscape và sqlite, ghi phiên, kiểm tra quyền file, TLS) và `tests/tiktok_native_test.py` (11 kiểm tra: parse feed, lỗi về tikwm). Đã thêm vào CI.
+- Chưa kiểm tra trên máy thật: cần thử đăng nhập trên Brick với Apps/BTK đã cài, xác nhận định dạng cookie WebKit và cấu trúc JSON của feed `/feed`. Gửi `data/web-login.log` và dòng `native: schema` trong `tiktok.log` nếu lỗi.
+
 ## v1.8.6
 Số phiên bản **1.8.6** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`. TikTok Lite lên **6.7**.
 

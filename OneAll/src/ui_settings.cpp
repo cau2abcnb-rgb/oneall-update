@@ -29,7 +29,8 @@ std::string shortS(const std::string&s,size_t n){ // n = số KÝ TỰ (không p
 std::string settingsPath(){return appHome()+"/settings.conf";}
 }
 int UI::textWidth(const std::string&s0,int size){const std::string s=tr(s0);
-  int sel=size>=28?2:(size<=17?0:1);const FontFace*f=sel==2?&largeFont_:(sel==0?&smallFont_:&font_);if(!f->ok())f=&font_;return f->ok()?f->width(s):0;
+  if(!font_.ok())return 0;
+  return font_.width(s, basePxFor(size)*tk());   // cung co chu voi text() de can le/dong khung khop
 }
 void UI::applyThemeNow(){themeRef()=buildTheme(modeIdx_,accentIdx_,radiusIdx_);clearTextCache();}
 void UI::loadSettings(){
@@ -37,7 +38,7 @@ void UI::loadSettings(){
   while(std::getline(f,line)){auto eq=line.find('=');if(eq==std::string::npos||line[0]=='#')continue;
     std::string k=trim(line.substr(0,eq));if(k=="lang"){gLang=trim(line.substr(eq+1))=="en"?kLangEn:kLangVi;continue;}if(k=="bg_path"){bgPath_=trim(line.substr(eq+1));continue;}if(k=="bird_name"){birdName_=cleanBirdName(line.substr(eq+1));continue;}int v=0;try{v=std::stoi(trim(line.substr(eq+1)));}catch(...){continue;}
     if(k=="mode")modeIdx_=std::clamp(v,0,2);else if(k=="accent")accentIdx_=std::clamp(v,0,6);else if(k=="radius")radiusIdx_=std::clamp(v,0,2);
-    else if(k=="hints")showHints_=v!=0;else if(k=="grid")grid_=v!=0;else if(k=="zoom")zoom_=std::clamp(v,-2,3);
+    else if(k=="hints")showHints_=v!=0;else if(k=="grid")grid_=v!=0;else if(k=="zoom"){zoom_=std::clamp(v,-2,3);applyZoomText();}
      else if(k=="ring_style")ringStyle_=std::clamp(v,0,11);
      else if(k=="ring_speed")ringSpeed_=std::clamp(v+1,1,3);else if(k=="ring_bright")ringBright_=std::clamp(v+1,1,3); // file cũ (v1.2.7: 3 mức) → đổi sang thang mới
      else if(k=="ring_speed2")ringSpeed_=std::clamp(v,0,4);else if(k=="ring_bright2")ringBright_=std::clamp(v,0,3);
@@ -119,8 +120,8 @@ void UI::settingsApply(int id,int delta,AppManager&manager){
     case 2:radiusIdx_=(radiusIdx_+d+3)%3;changed(std::string("Bo góc: ")+kRadiusNames[radiusIdx_]);break;
     case 3:showHints_=!showHints_;saveSettings();setToast(showHints_?"Hiện thanh hướng dẫn phím":"Ẩn thanh hướng dẫn phím");break;
     case 4:grid_=!grid_;saveSettings();setToast(grid_?"Dạng lưới":"Dạng danh sách");break;
-    case 5:zoom_=std::clamp(zoom_+d,-2,3);saveSettings();setToast("Cỡ hiển thị ứng dụng: "+zoomLabel());break;
-    case 6:modeIdx_=0;accentIdx_=0;radiusIdx_=1;showHints_=true;grid_=true;zoom_=0;iconStyle_=0;iconFallback_=true;changed("Đã đặt lại giao diện về mặc định");break;
+    case 5:zoom_=std::clamp(zoom_+d,-2,3);applyZoomText();saveSettings();setToast("Cỡ hiển thị ứng dụng: "+zoomLabel());break;
+    case 6:modeIdx_=0;accentIdx_=0;radiusIdx_=1;showHints_=true;grid_=true;zoom_=0;applyZoomText();iconStyle_=0;iconFallback_=true;changed("Đã đặt lại giao diện về mặc định");break;
     case 75:gLang=gLang==kLangEn?kLangVi:kLangEn;saveSettings();setToast(gLang==kLangEn?"Switched to English":"Đã đổi sang tiếng Việt");break;
     case 70:iconStyle_=(iconStyle_+d+kIconStyleCount)%kIconStyleCount;clearIconCache();saveSettings();setToast(std::string("Kiểu icon: ")+kIconStyleNames[iconStyle_]);break;
     case 71:iconFallback_=!iconFallback_;saveSettings();setToast(iconFallback_?"Icon nhóm cho app không có icon":"Hiện chữ cái đầu cho app không có icon");break;

@@ -89,6 +89,9 @@ jobs:
           python3 tests/music_merge_test.py
           python3 tests/music_bg_test.py
           python3 tests/sysoverlay_test.py
+          python3 tests/tiktok_weblogin_test.py
+          python3 tests/tiktok_native_test.py
+          python3 tests/tiktok_qr_login_test.py
           python3 tests/widget_status_test.py
           g++ -std=c++17 tests/dash_layout_test.cpp -o /tmp/dash_layout && /tmp/dash_layout
           g++ -std=c++17 tests/widget_kv_test.cpp -o /tmp/widget_kv && /tmp/widget_kv

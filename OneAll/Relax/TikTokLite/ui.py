@@ -26,7 +26,7 @@ def log(msg):
             pass
 
 
-import gfx, api, store, auth
+import gfx, api, store, auth, weblogin, native
 sys.path.insert(0, os.path.join(HERE, ".."))
 import widget_status
 from theme import Theme, ACCENTS, MODES
@@ -110,6 +110,12 @@ def fetch_more(feed, cfg, lib):
         if first and batches:
             break
         if s["t"] == "trend":
+            vids = native.feed("foryou", refresh=not first, want=6 if first else 20) if (auth.logged_in() and native.available()) else []
+            vids = [v for v in vids if v["id"] not in feed.ids]
+            if vids:
+                s["more"] = True
+                batches.append(vids)
+                continue
             vids = api.trending(region, seen=feed.ids, want=6 if first else 20, tries=2 if first else 4)
             s["more"] = True
             batches.append(vids)
@@ -628,7 +634,29 @@ class App:
             self.open_qr_login()
 
     def open_qr_login(self):
-        self.open_screen(QrLoginScreen(on_done=self._login_done))
+        """Dang nhap bang trinh duyet that (Apps/BTK). UI thoat ma 7 -> launch.sh chay WebKit roi mo lai UI."""
+        if not weblogin.available():
+            self.toast("Cần cài Apps/BTK (BrickTok Stock) để đăng nhập TikTok", 4)
+            log("login: khong thay Apps/BTK")
+            return
+        log("login: chuyen sang trinh duyet WebKit")
+        self.exit_code = 7
+        self.quit()
+
+    def login_result_toast(self):
+        """launch.sh ghi data/login_result.txt sau khi dang nhap xong; doc 1 lan roi xoa"""
+        p = os.path.join(store.DATA, "login_result.txt")
+        try:
+            with open(p) as f:
+                r = f.read().strip()
+            os.remove(p)
+        except Exception:
+            return
+        msg = {"ok": "Đã đăng nhập TikTok",
+               "nosession": "Chưa đăng nhập được - quét QR rồi chờ trang TikTok tải xong",
+               "nobtk": "Không tìm thấy Apps/BTK",
+               "runtime": "Runtime WebKit của BTK lỗi - xem data/web-login.log"}.get(r, "Đăng nhập: " + r)
+        self.toast(msg, 4)
 
     def _login_done(self):
         self.hud_dirty = True
@@ -1406,6 +1434,7 @@ class App:
         for ev in self.mpv.read():
             self.on_mpv(ev)
         log("start: screen %dx%d backend=%s" % (self.W, self.H, gfx.BACKEND_NAME))
+        self.login_result_toast()
         # first feed starts loading right away, in the background, while the intro plays
         feed = self.feed_topics()
         # Co video luu gan day (con tuoi): hien ngay, tai feed moi o nen roi bo sung
@@ -1524,7 +1553,7 @@ class App:
                 try: self.on_mpv(ev)
                 except Exception as e: log("mpv ev error: %r" % (e,))
             if not self.mpv.alive:
-                log("mpv gone"); return 0 if not self.running else 3
+                log("mpv gone"); return self.exit_code if not self.running else 3
             if self.pad.fileno() < 0 or pf in r or True:
                 for n, st in self.pad.read() + self.pad.repeats():
                     try: self.on_pad(n, st)

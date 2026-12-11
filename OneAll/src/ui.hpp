@@ -26,6 +26,7 @@ class UI {
   void text(const std::string& s,int x,int y,SDL_Color c,int size=20);
   // Chu dung co px (khong bi gom ve 3 co 16/21/30): dung cho muc "Co hien thi ung dung" de to ra to, be ra be
   void textPx(const std::string& s,int x,int y,SDL_Color c,int px);
+  static float textScaleFor(int z); void applyZoomText();
   int textWidthPx(const std::string& s,int px);
   std::string fitPx(const std::string& s,int maxW,int px);   // cat bot + "..." cho vua be rong maxW
   int gridCols() const; int listRowH() const; std::string zoomLabel() const;
@@ -37,6 +38,9 @@ class UI {
   void setToast(const std::string& s, Uint32 ms=3000);
   SDL_Window* window_{nullptr}; SDL_Renderer* renderer_{nullptr}; FontFace font_, smallFont_, largeFont_;
   int page_{0}, cursor_{0}, scroll_{0}, zoom_{0}; bool grid_{true};
+  float textK_{1.0f}; bool appsTab_{false};   // he so co chu toan app (theo zoom_); tab Ung dung tu dat co chu theo kZoom
+  float tk() const { return appsTab_ ? 1.0f : textK_; }
+  static float basePxFor(int size) { return size>=28?30.f:(size<=17?16.f:21.f); }   // cỡ pixel gốc theo bậc chữ (giữ như bản cũ)
   bool confirm_{false}, detail_{false}, repairPrompt_{false}; int confirmKind_{0};
   std::vector<std::string> report_; int reportScroll_{0};
   std::vector<AppEntry> cachedApps_; SystemSnapshot cachedSnapshot_; Uint32 lastScan_{0}, lastSnapshot_{0}; bool hasSnapshot_{false}; bool confirmYes_{false};
