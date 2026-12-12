@@ -1,21 +1,24 @@
 # Changelog
 
-## v1.8.7
-Số phiên bản **1.8.7** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`.
+## v1.8.8
+Số phiên bản **1.8.8** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`. TikTok Lite giữ **6.7** (phiên bản riêng của app); chỉ sửa lỗi hiển thị phiên bản sai (6.6 → 6.7) ở Menu > Phiên bản.
 
-- **TikTok Lite: đăng nhập TikTok bằng trình duyệt thật**: nút "Đăng nhập TikTok" thoát sang WebKit của **Apps/BTK**, mở trang QR của TikTok. Quét bằng app TikTok trên điện thoại, máy tự lưu cookie `sessionid` vào `Relax/TikTokLite/data/session.json` (quyền 0600). Thay cho cách gọi API QR cũ (bị TikTok chặn bằng captcha/lỗi 7).
-- **Cỡ hiển thị ứng dụng đổi được toàn bộ chữ**: trước đây chỉ tab Ứng dụng đổi cỡ chữ, Cài đặt và các màn hình khác vẫn cố định. Nay mọi chữ trong One All đều theo mức Rất bé (0,85) - Bé (0,92) - Vừa (1,0, mặc định) - Khá to (1,12) - To (1,25) - Rất to (1,4). Tab Ứng dụng giữ cỡ riêng như cũ.
-- **BTK đi kèm trong gói**: thư mục `btk_bundle/` (BrickTok Stock, kèm giấy phép) nằm trong One All. Khi bấm Đăng nhập TikTok, máy tự chép vào `Apps/BTK` nếu chưa có hoặc khác bản (stamp `BTK_BUNDLE_ID`). Lần đầu mất vài phút vì ~360 MB. Không cần cài BTK riêng, và chỉ chép thêm file, không xóa dữ liệu cũ của BTK.
-- **Feed "Dành cho bạn" cá nhân hóa (tùy chọn)**: nếu đã cài `Apps/NXT_Retro_BrickTok` và đăng nhập qua nó, feed lấy qua resolver của NXT. Lỗi hoặc rỗng thì tự quay về nguồn cũ.
-- **Bảo mật**: bật lại kiểm tra chứng chỉ TLS cho luồng đăng nhập (trước đây bị tắt). Chỉ tắt khi đặt `TIKTOK_INSECURE=1`. Log không còn in nội dung phản hồi dài.
-- Kiểm thử: thêm `tests/tiktok_weblogin_test.py` (17 kiểm tra, gồm chép BTK: đọc cookie Netscape và sqlite, ghi phiên, kiểm tra quyền file, TLS) và `tests/tiktok_native_test.py` (11 kiểm tra: parse feed, lỗi về tikwm). Đã thêm vào CI.
-- Chưa kiểm tra trên máy thật: cần thử đăng nhập trên Brick với Apps/BTK đã cài, xác nhận định dạng cookie WebKit và cấu trúc JSON của feed `/feed`. Gửi `data/web-login.log` và dòng `native: schema` trong `tiktok.log` nếu lỗi.
+- **Cài đặt: cỡ chữ co giãn đúng khung**: khung "Xem trước" (Giao diện, Vòng sáng) nay cũng phóng theo "Cỡ chữ"; chữ và ô trong khung cắt bằng "..." theo bề rộng thật thay vì tràn ra ngoài.
+- **Cài đặt: ô giá trị không tràn**: ô giá trị (ví dụ "Tiếng Việt", "Mặc định theo kiểu") tối đa khoảng 45% bề rộng hàng, dài hơn thì cắt "...".
+- **Cài đặt: không đè chữ**: số trang "n/N" không còn đè lên phụ đề tiêu đề; phụ đề tự co lại.
+- **Tổng quản tự sửa lỗi đơn giản** (`scripts/guard.sh`, mặc định bật, tắt bằng `GUARD_AUTOFIX=0` trong `guard.conf`): trước đây chim chỉ báo lỗi, nay với launch script `.sh` của app trong `Apps/` thì tự bỏ CRLF cuối dòng và cấp quyền chạy. Luôn sao lưu `<file>.oneall.bak` trước, không ghi đè backup cũ (chỉ cảnh báo), không đụng file ngoài thư mục app, file > 2 MiB hay symlink. Báo cáo có mục `[ĐÃ TỰ SỬA]`, nhật ký `.guard/fixed.log`, chim hiện thông báo một lần. Lỗi khác (crash, thiếu file, hết RAM...) vẫn chỉ báo, không tự sửa.
+- **Chim kiểm tra lỗi game**: cứ 10-15 giây chim bay ra lượn một vòng kiểm tra lỗi của game (từ log và file, `.guard/prey.tsv`). Game có lỗi được **chấm đỏ** trên thẻ (lưới và danh sách) và chim báo tên game + lỗi, mỗi lỗi một lần. Không có lỗi thì chim bay về tổ. Chim không bay đè lên màn hình game đang chạy (lớp `sysoverlay` chưa vẽ).
+- Kiểm thử mới: `tests/guard_prey_test.sh` (10 kiểm tra mồi), `tests/guard_autofix_test.sh` (25 kiểm tra: sửa CRLF/quyền, backup, không ghi đè backup cũ, không sửa launch trỏ ra ngoài, quét lần 2 không sửa lại, tắt bằng guard.conf).
+- Đã kiểm tra bằng cách render trang Cài đặt ở 6 mức cỡ chữ (Rất bé, Bé, Vừa, Khá to, To, Rất to) trên bản build x86 offscreen.
 
 ## v1.8.6
 Số phiên bản **1.8.6** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`. TikTok Lite lên **6.7**.
 
 - **Cỡ hiển thị ứng dụng: to ra to, bé ra bé**: trước đây mọi chữ bị gom về 3 cỡ cố định (16/21/30 px) nên nhiều mức trong Cài đặt trông giống hệt nhau. Nay chữ vẽ đúng số px, 6 mức khác nhau rõ rệt: Rất bé (5 cột, chữ 13) - Bé (4 cột) - Vừa (3 cột, như cũ) - Khá to - To (2 cột, chữ 25) - Rất to (2 cột, chữ 30; danh sách cao hàng 96, chữ 34). Tên quá dài tự cắt bằng "..." theo bề rộng thật. Cài đặt hiện tên mức thay vì số.
-- **TikTok Lite: đăng nhập bằng mã QR**: Menu > "Đăng nhập TikTok (quét QR)" (hoặc trong Cài đặt). Máy hiện mã QR, mở app TikTok trên điện thoại > Hồ sơ > biểu tượng QR > Quét rồi bấm Đăng nhập, giống đăng nhập trên web. Phiên lưu ở `Relax/TikTokLite/data/session.json` (giữ nguyên khi cập nhật OTA). Mã tự đổi khi hết hạn; lỗi hiện lý do tiếng Việt, chi tiết ghi dòng `auth:` vào log. Thích/Theo dõi/Bình luận vẫn lưu trên máy.
+- **TikTok Lite + NXT BrickTok đi chung một gói**: `Relax/TikTokLite/NXT_Retro_BrickTok/` (14 MB, launch.sh đã vá) nằm trong TikTok Lite; dữ liệu và đăng nhập của nó ở `Relax/TikTokLite/data/bricktok` (biến `BT_DATA_DIR`), nên OTA giữ nguyên như dữ liệu TikTok Lite. Cài đặt > "Mở TikTok" ghi `start-action` (`login`/`logout` + `return=`), mở BrickTok vào đúng bước đăng nhập QR (như SELECT+X), rồi **tự quay về TikTok Lite**, báo kết quả và hiện "Tài khoản TikTok: đã đăng nhập". Vẫn cần cài riêng `Apps/BTK` (trình duyệt WebKit, 357 MB, quá lớn cho OTA). Nếu thư mục đi kèm thiếu thì dùng bản cài riêng `Apps/NXT_Retro_BrickTok`. `check_release.sh` và CI đã cập nhật (quyền chạy, sha256 resolver, không chứa userdata).
+- **Cài đặt: cỡ chữ toàn bộ One All**: trang Cài đặt giờ phóng theo mục "Cỡ chữ" (Rất bé → Rất to): chữ, ô và khoảng cách cùng tỉ lệ, chữ dài tự cắt "...", số hàng hiển thị tự giảm và cuộn theo con trỏ. Trước đây chỉ tab Ứng dụng đổi.
+- **TikTok Lite: đăng nhập qua BrickTok**: đăng nhập QR trực tiếp đã tắt (TikTok trả lỗi 7 từ máy này). Mục Cài đặt > "Đăng nhập: mở BrickTok" thoát TikTok Lite rồi mở `Apps/NXT_Retro_BrickTok` (cần thêm `Apps/BTK`, có trình duyệt WebKit thật). Nếu chưa cài thì mục ghi "Mở TikTok: thiếu BrickTok". Cờ `auth.QR_LOGIN_ENABLED` vẫn giữ để bật lại QR sau này.
+- **TikTok Lite: đăng nhập bằng mã QR (đã tắt, xem trên)**: Menu > "Đăng nhập TikTok (quét QR)" (hoặc trong Cài đặt). Máy hiện mã QR, mở app TikTok trên điện thoại > Hồ sơ > biểu tượng QR > Quét rồi bấm Đăng nhập, giống đăng nhập trên web. Phiên lưu ở `Relax/TikTokLite/data/session.json` (giữ nguyên khi cập nhật OTA). Mã tự đổi khi hết hạn; lỗi hiện lý do tiếng Việt, chi tiết ghi dòng `auth:` vào log. Thích/Theo dõi/Bình luận vẫn lưu trên máy.
 - **TikTok Lite: chữ to cho cả app**: cỡ chữ mặc định 140% (80-200%), áp dụng cho menu, cài đặt, bàn phím, bình luận, bảng thông tin và nút cạnh video. Người dùng bản cũ được nâng lên 140% một lần.
 - Kiểm thử: `tests/tiktok_qr_login_test.py` (máy chủ giả: xin mã, quét, xác nhận, lưu phiên; vẽ màn hình ở chữ 100/140/200%).
 

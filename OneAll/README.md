@@ -1,4 +1,4 @@
-# AThu - One All - v1.8.7
+# AThu - One All - v1.8.8
 
 ## Cài nhanh trên TrimUI Brick / Brick Pro (Stock OS)
 
@@ -75,7 +75,7 @@ One All chạy trên nhiều firmware TrimUI Brick: **Stock OS, CrossMix-OS, Sto
 - Tìm kiếm khi tikwm.com chặn (403): thử **nguồn dự phòng**, báo lý do bằng tiếng Việt, rồi dùng video đã lưu; nút **Tải lại bằng cách khác** (Menu Y).
 - **Tiết kiệm pin** tự bật khi pin ≤ 30%, **gợi ý tìm kiếm** từ video đã thích, lưu 40/100/200 video để xem lại, tự nhờ One All bật WiFi khi mở.
 - Kèm pygame (giao diện nhanh hơn); không có thì dùng Pillow. Chi tiết: `CHANGELOG.md`.
-- Phát hành: đẩy tag `v1.8.7` lên GitHub, workflow tự build + tạo Release (xem `.github/workflows/build.yml`).
+- Phát hành: đẩy tag `v1.8.8` lên GitHub, workflow tự build + tạo Release (xem `.github/workflows/build.yml`).
 
 ## Yêu thích và ngôn ngữ (v1.4.0)
 
@@ -280,4 +280,6 @@ Lệnh: `sh build_zig.sh` (cần `pip install ziglang` và gói `libsdl2-dev` đ
 ## Chim AThu và Tổng quản (v1.8.0)
 - Chim ở giữa thanh trên cùng đổi tâm trạng: vui / buồn (có lỗi) / chán (lâu không bấm) / đang nghĩ. **Lên** ở hàng trên cùng rồi **A** (hoặc **SELECT**) để mở chat với AI.
 - Thẻ **Tổng quản** là thẻ đầu tiên trên Dashboard, hiện số lỗi và tên file báo cáo (`.guard/BaoCaoLoi_*.txt`). A mở báo cáo, X hỏi AI giải thích, Y đã xem.
+- **Tự sửa lỗi đơn giản (v1.8.8, bật mặc định):** mỗi lần quét, Tổng quản kiểm tra launch script `.sh` của các app trong `Apps/`. Chỉ có hai lỗi được tự sửa: **CRLF cuối dòng** (xuống dòng kiểu Windows, gây mã 127 / "\r: not found") và **thiếu quyền chạy** (mã 126). Trước khi sửa luôn sao lưu `<file>.oneall.bak`; nếu backup đã có thì **không ghi đè** mà chỉ cảnh báo. Không sửa file ngoài thư mục app, file lớn hơn 2 MiB hay liên kết tượng trưng. Kết quả ghi trong báo cáo ở mục **[ĐÃ TỰ SỬA]**, nhật ký ở `.guard/fixed.log`, và chim hiện thông báo một lần. Các lỗi khác (crash, thiếu file, hết RAM...) vẫn chỉ được báo, không tự động sửa. Tắt tính năng: đặt `GUARD_AUTOFIX=0` trong `guard.conf`.
+- **Chim kiểm tra lỗi game (v1.8.8):** khi đang ở One All (không vào game), cứ **10-15 giây** chim bay ra lượn một vòng để kiểm tra lỗi của các game. Tổng quản ghi lỗi thật của game vào `.guard/prey.tsv` (crash, Traceback trong log, thiếu file khởi chạy). Có lỗi mới: chim báo tên game và nội dung lỗi, và **game đó có chấm đỏ** trên thẻ (lưới và danh sách). Mỗi lỗi chỉ báo một lần; lỗi biến mất thì chấm đỏ tắt, lỗi quay lại thì báo lại. Không có lỗi: chim lượn xong rồi **bay về tổ**. Chim chỉ đọc log và thư mục app, không sửa log game. **Hạn chế:** chim chỉ hiện trong cửa sổ One All. Việc kiểm tra dựa trên log và file, không đọc pixel màn hình game; chim không bay đè lên màn hình game đang chạy.
 - Muốn dùng chat/hỏi AI: chép `guard.conf.example` thành `guard.conf`, điền `GUARD_AI_KEY`. **Quyền riêng tư:** khi bạn hỏi, câu hỏi và trích đoạn báo cáo (đã che key/token/mật khẩu), RAM/thẻ nhớ trống, tên app được gửi tới địa chỉ AI trong `guard.conf`. Không hỏi thì không gửi gì.

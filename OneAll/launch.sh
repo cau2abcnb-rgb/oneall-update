@@ -3,6 +3,7 @@
 APP_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 cd "$APP_DIR" || exit 1
 LOG="$APP_DIR/oneall.log"
+killall chimbay 2>/dev/null   # chủ nhân vào app: chim về tổ
 # Gốc thẻ SD và thư mục app suy ra từ vị trí One All (Apps/ của Stock, App/ của SpruceOS, Tools/<máy>/X.pak của NextUI), không còn cố định /mnt/SDCARD/Apps.
 if [ -z "${ONEALL_SD:-}" ]; then
   case "$APP_DIR" in
@@ -112,4 +113,13 @@ if [ -f "$APP_DIR/scripts/fw.sh" ] && [ "$#" -eq 0 ]; then
 fi
 # Bản sao log ở gốc thẻ SD để dễ lấy khi cần gửi báo lỗi.
 cp "$LOG" "$DBG" 2>/dev/null
+# Thoát One All: thả chim bay ra menu máy. Có System/starts thì tự bay cả khi vừa bật máy.
+if [ "$#" -eq 0 ] && [ -f "$APP_DIR/chimbay/start.sh" ]; then
+  rm -f "$APP_DIR/.guard/prey.away"
+  sh "$APP_DIR/chimbay/start.sh"
+  if [ -d "$ONEALL_SD/System/starts" ]; then
+    printf '#!/bin/sh\nsh "%s/chimbay/start.sh"\n' "$APP_DIR" > "$ONEALL_SD/System/starts/03_oneall_chim.sh"
+    chmod +x "$ONEALL_SD/System/starts/03_oneall_chim.sh" 2>/dev/null
+  fi
+fi
 exit $RC

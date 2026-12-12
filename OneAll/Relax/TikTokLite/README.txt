@@ -33,3 +33,4 @@ v6.5: nguon du phong khi bi chan 403 (Cai dat > Nguon video, hoac data/mirror.tx
 
 v6.7: dang nhap TikTok bang ma QR (Menu > Dang nhap TikTok, quet bang app TikTok tren dien thoai); co chu mac dinh 140% (100-200%) ap dung cho ca menu, ban phim, binh luan va thong tin tren man hinh phat.
 v6.6: chay thang tu tab Thu gian cua One All (Relax/TikTokLite), khong chep sang Apps/. data/ (thich, lich su, cai dat) duoc giu khi cap nhat; tim wifi.sh cua One All dung cho vi tri moi.
+

@@ -1,0 +1,249 @@
+#!/bin/sh
+# NXT Retro BrickTok 2.0 StatusFix1 / Stock
+cd "$(dirname "$0")" || exit 1
+PAK_DIR=$(pwd)
+export BT_ROM=stock
+BTK_RUNTIME=/mnt/SDCARD/Apps/BTK
+# Matched private SDL 2.26.1 has the TrimUI mali framebuffer backend.
+export LD_LIBRARY_PATH="$BTK_RUNTIME/lib-fallback${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export SDL_VIDEODRIVER=mali
+umask 077
+# Read existing CA files only. Never source a ROM certificate installer in
+# the app shell: it can inherit launch arguments and modify unrelated paths.
+BT_SELECTED_CA=
+for BT_CA_CANDIDATE in /mnt/SDCARD/.system/shared/ssl/ca-certificates.crt "$PAK_DIR/cacert.pem" /etc/ssl/certs/ca-certificates.crt; do
+ if [ -r "$BT_CA_CANDIDATE" ]; then BT_SELECTED_CA="$BT_CA_CANDIDATE";break;fi
+done
+if [ -n "$BT_SELECTED_CA" ]; then
+ export SSL_CERT_FILE="$BT_SELECTED_CA" NX_CA_BUNDLE="$BT_SELECTED_CA" CURL_CA_BUNDLE="$BT_SELECTED_CA"
+fi
+DATA="${BT_DATA_DIR:-$PAK_DIR/userdata}"   # TikTok Lite (OneAll) tro vao data/bricktok cua no de OTA giu dang nhap
+export BT_APP_DIR="$PAK_DIR" BT_DATA="$DATA" BT_WEB_SESSION_DIR="$DATA/web-session" BT_RES="$PAK_DIR/res" SDL_NOMOUSE=1
+export BT_WEB_MANAGED=1 BT_AUTH_FAILED=0 GOMAXPROCS=2 GOMEMLIMIT=64MiB GOGC=80 GODEBUG=
+mkdir -p "$BT_WEB_SESSION_DIR" "$DATA/native-core" /mnt/SDCARD/Videos/BrickTok || exit 2
+unset BT_RUNTIME_PREPARED
+# One-time migration of the already logged-in Test5 profile. Later guest choices stay off.
+if [ ! -f "$DATA/native-core/migrated-v1" ]; then
+ [ -d "$DATA/web-profile/data" ] && printf '%s' 1 > "$BT_WEB_SESSION_DIR/active"
+ printf '%s' 1 > "$DATA/native-core/migrated-v1"
+fi
+# Do not automatically re-enter an interrupted login/renewal on next boot.
+if [ -f "$DATA/native-core/warm-incomplete" ] || { [ -f "$BT_WEB_SESSION_DIR/active" ] && [ ! -s "$DATA/native-core/session.json" ]; }; then
+ printf '%s' 1 > "$BT_WEB_SESSION_DIR/native-manual-required"
+ printf '%s' verify > "$BT_WEB_SESSION_DIR/state"
+ rm -f "$BT_WEB_SESSION_DIR/native-refresh-request" "$DATA/native-core/warm-incomplete"
+ export BT_AUTH_FAILED=1
+ printf '%s\n' 'launcher loginstart7 recovered_interrupted_login=1 manual_retry=1' >> "$DATA/tiktok.log"
+fi
+CPU=/sys/devices/system/cpu/cpu0/cpufreq
+OLD_GOV=$(cat "$CPU/scaling_governor" 2>/dev/null)
+OLD_MIN=$(cat "$CPU/scaling_min_freq" 2>/dev/null)
+OLD_MAX=$(cat "$CPU/scaling_max_freq" 2>/dev/null)
+APP_PID=;CORE_PID=
+# Stock app markers: only create absent markers and remove our own on exit.
+BT_OWN_STAY_AWAKE=0;BT_OWN_STAY_ALIVE=0
+if [ ! -e /tmp/stay_awake ]; then printf '%s' 1 > /tmp/stay_awake && BT_OWN_STAY_AWAKE=1;fi
+if [ ! -e /tmp/stay_alive ]; then printf '%s' 1 > /tmp/stay_alive && BT_OWN_STAY_ALIVE=1;fi
+ENDPOINT="$DATA/tiktok.endpoint"
+stop_core(){
+ if [ -n "$CORE_PID" ]; then
+  kill "$CORE_PID" 2>/dev/null
+  count=0
+  while kill -0 "$CORE_PID" 2>/dev/null && [ "$count" -lt 100 ]; do sleep 0.1;count=$((count+1));done
+  kill -KILL "$CORE_PID" 2>/dev/null || :
+  wait "$CORE_PID" 2>/dev/null
+  CORE_PID=
+ fi
+ rm -f "$ENDPOINT"
+ unset BT_NATIVE_PROVIDER_PID BT_TIKTOK_ENDPOINT
+}
+cleanup(){
+ trap - EXIT INT TERM HUP
+ if [ -n "$APP_PID" ]; then
+  kill "$APP_PID" 2>/dev/null
+  count=0
+  while kill -0 "$APP_PID" 2>/dev/null && [ "$count" -lt 100 ]; do sleep 0.1;count=$((count+1));done
+  kill -KILL "$APP_PID" 2>/dev/null || :
+  wait "$APP_PID" 2>/dev/null;APP_PID=
+ fi
+ stop_core
+ [ "$BT_OWN_STAY_AWAKE" = 1 ] && [ "$(cat /tmp/stay_awake 2>/dev/null)" = 1 ] && rm -f /tmp/stay_awake
+ [ "$BT_OWN_STAY_ALIVE" = 1 ] && [ "$(cat /tmp/stay_alive 2>/dev/null)" = 1 ] && rm -f /tmp/stay_alive
+ [ -n "$OLD_GOV" ] && echo "$OLD_GOV" > "$CPU/scaling_governor" 2>/dev/null
+ [ -n "$OLD_MIN" ] && echo "$OLD_MIN" > "$CPU/scaling_min_freq" 2>/dev/null
+ [ -n "$OLD_MAX" ] && echo "$OLD_MAX" > "$CPU/scaling_max_freq" 2>/dev/null
+}
+trap cleanup EXIT
+trap 'exit 143' INT TERM HUP
+chmod u+x ./bricktok.elf ./bricktok-resolver 2>/dev/null || :
+chmod u+x "$BTK_RUNTIME/lib/ld-linux-aarch64.so.1" 2>/dev/null || :
+echo schedutil > "$CPU/scaling_governor" 2>/dev/null
+echo 408000 > "$CPU/scaling_min_freq" 2>/dev/null
+# Reject text/CA bundles before the shell can interpret them as programs.
+core_valid(){
+ BT_CORE_HEADER=$(od -An -tx1 -N20 "$PAK_DIR/bricktok-resolver" 2>/dev/null | tr -d ' \n')
+ if [ "${#BT_CORE_HEADER}" -ne 40 ]; then return 1;fi
+ case "$BT_CORE_HEADER" in 7f454c46020101*b700) :;; *) return 1;; esac
+ if [ ! -s "$PAK_DIR/bricktok-resolver.sha256" ]; then return 1;fi
+ if command -v sha256sum >/dev/null 2>&1; then
+  (cd "$PAK_DIR" && sha256sum -c ./bricktok-resolver.sha256 >/dev/null 2>&1) || return 1
+ fi
+ return 0
+}
+core_error(){
+ printf '%s' "$1" > "$BT_WEB_SESSION_DIR/native-core-error"
+ printf '%s' error > "$BT_WEB_SESSION_DIR/state"
+ printf 'launcher loginfix1 error=%s\n' "$1" >> "$DATA/tiktok.log"
+}
+start_core(){
+ unset BT_TIKTOK_ENDPOINT
+ if ! core_valid; then
+  CORE_PID=;unset BT_NATIVE_PROVIDER_PID
+  core_error core_file_invalid
+  return 1
+ fi
+ rm -f "$BT_WEB_SESSION_DIR/native-core-error"
+
+ rm -f "$ENDPOINT"
+ ./bricktok-resolver --endpoint-file "$ENDPOINT" --cache-dir "$DATA/tiktok-cache" >> "$DATA/tiktok.log" 2>&1 & CORE_PID=$!
+ count=0
+ while [ ! -s "$ENDPOINT" ] && [ "$count" -lt 80 ]; do
+  kill -0 "$CORE_PID" 2>/dev/null || break
+  sleep 0.1;count=$((count+1))
+ done
+ export BT_NATIVE_PROVIDER_PID="$CORE_PID"
+ if [ -s "$ENDPOINT" ] && kill -0 "$CORE_PID" 2>/dev/null; then
+  BT_TIKTOK_ENDPOINT=$(cat "$ENDPOINT");export BT_TIKTOK_ENDPOINT
+ else
+  core_error core_start_failed
+ fi
+}
+warm(){
+ stop_core
+ if ! core_valid; then core_error core_file_invalid;return 1;fi
+ rm -f "$BT_WEB_SESSION_DIR/native-core-error"
+ printf 'launcher loginfix1 warm=%s begin\n' "$1" >> "$DATA/tiktok.log"
+ printf '%s' "$1" > "$DATA/native-core/warm-incomplete"
+ rm -f "$BT_WEB_SESSION_DIR/native-refresh-request"
+ # Preparation finishes before the native authentication deadline starts.
+ printf '%s\n' 'launcher loginstart7 runtime_prepare_begin' >> "$DATA/tiktok.log"
+ if [ "$1" = logout ]; then result=0;else
+  /bin/sh "$BTK_RUNTIME/runtime-check.sh" web >> "$DATA/web-health.log" 2>&1
+  result=$?
+ fi
+ if [ "$result" -eq 0 ]; then
+  printf '%s\n' 'launcher loginstart7 runtime_prepare_ready' >> "$DATA/tiktok.log"
+  BT_RUNTIME_PREPARED=1 ./bricktok-resolver --native-warm "$1" >> "$DATA/tiktok.log" 2>&1 & CORE_PID=$!
+  wait "$CORE_PID";result=$?;CORE_PID=
+ fi
+ rm -f "$DATA/native-core/warm-incomplete"
+ printf 'launcher loginfix1 warm_exit=%s\n' "$result" >> "$DATA/tiktok.log"
+ if [ "$result" -ne 0 ]; then
+  export BT_AUTH_FAILED=1
+  printf '%s' 1 > "$BT_WEB_SESSION_DIR/native-manual-required"
+  printf '%s' verify > "$BT_WEB_SESSION_DIR/state"
+ else
+  export BT_AUTH_FAILED=0
+  rm -f "$BT_WEB_SESSION_DIR/native-manual-required"
+ fi
+}
+# LoginCache Addon 1: an explicit login starts with a clean app-owned profile.
+# Native17 implements local logout without starting WebKit. Reuse that code so
+# this shell patch never guesses cookie database paths or deletes app settings.
+login_cache_fresh(){
+ stop_core
+ if ! core_valid; then
+  export BT_AUTH_FAILED=1
+  core_error core_file_invalid
+  return 1
+ fi
+ BT_LOGIN_CACHE_CORE_SHA=
+ BT_LOGIN_CACHE_CORE_NAME=
+ read -r BT_LOGIN_CACHE_CORE_SHA BT_LOGIN_CACHE_CORE_NAME < "$PAK_DIR/bricktok-resolver.sha256"
+ if [ "$BT_LOGIN_CACHE_CORE_SHA" != "23bb9363bd6a8a8fc6307f96e81f1498cafe345b8766f7c892a717eccdd3381f" ]; then
+  export BT_AUTH_FAILED=1
+  core_error login_cache_addon_requires_native17
+  return 1
+ fi
+ printf '%s\n' 'launcher login-cache-addon1 phase=clear_old_login begin' >> "$DATA/tiktok.log"
+ warm logout
+ BT_LOGIN_CACHE_RESET_RC=$?
+ if [ "$BT_LOGIN_CACHE_RESET_RC" -ne 0 ] || [ "${BT_AUTH_FAILED:-1}" != 0 ]; then
+  export BT_AUTH_FAILED=1
+  printf '%s\n' 'launcher login-cache-addon1 phase=clear_old_login failed' >> "$DATA/tiktok.log"
+  return 1
+ fi
+ printf '%s\n' 'launcher login-cache-addon1 phase=fresh_qr begin' >> "$DATA/tiktok.log"
+ warm login
+}
+
+# The full installer has its own loader and SDL/font/image libraries. Keep
+# the ROM's hardware SDL preferred over the supplied fallback, as in run-web.
+# This also avoids requiring another NXT application to provide shared libs.
+run_native_gui(){
+ if [ -r "$BTK_RUNTIME/runtime-prepare.sh" ]; then
+  /bin/sh "$BTK_RUNTIME/runtime-prepare.sh" gui >> "$DATA/tiktok.log" 2>&1 || exit 79
+ fi
+ if [ ! -x "$BTK_RUNTIME/lib/ld-linux-aarch64.so.1" ]; then
+  printf '%s\n' 'full_install_error runtime_loader_missing' >> "$DATA/tiktok.log"
+  exit 127
+ fi
+ . "$BTK_RUNTIME/graphics-env.sh"
+ btk_graphics_prepare "$BTK_RUNTIME" "$PAK_DIR/bricktok-gpu-probe" "$DATA/graphics.log" "${BT_GPU_LIB_DIR:-}"
+ exec "$BTK_RUNTIME/lib/ld-linux-aarch64.so.1" \
+  --library-path "$BTK_GRAPHICS_LIBRARY_PATH" \
+  "$PAK_DIR/bricktok.elf"
+}
+# ---- Mo tu TikTok Lite (OneAll) ----------------------------------------------
+# userdata/start-action: dong 1 = login | logout, dong 2 (tuy chon) = return=/mnt/SDCARD/Apps/<App>
+# -> chay dung buoc dang nhap/dang xuat nhu SELECT+X, ghi userdata/login-result (ok|fail),
+#    roi QUAY VE app do (khong mo giao dien BrickTok). Khong co return= thi vao giao dien nhu thuong.
+FIRST_ACTION=;RETURN_DIR=;BT_RETURN_NOW=
+if [ -f "$DATA/start-action" ]; then
+ FIRST_ACTION=$(sed -n 1p "$DATA/start-action" 2>/dev/null | tr -d '\r')
+ RETURN_DIR=$(sed -n 2p "$DATA/start-action" 2>/dev/null | tr -d '\r' | sed -n 's/^return=//p')
+ rm -f "$DATA/start-action"
+fi
+case "$FIRST_ACTION" in login|logout) printf 'launcher start-action=%s return=%s\n' "$FIRST_ACTION" "$RETURN_DIR" >> "$DATA/tiktok.log" ;; *) FIRST_ACTION= ;; esac
+case "$RETURN_DIR" in /mnt/SDCARD/Apps/*) case "$RETURN_DIR" in *..*) RETURN_DIR= ;; esac ;; *) RETURN_DIR= ;; esac
+# No unconditional WebKit launch: cache validation and prefetch happen in native.
+while :; do
+ if [ -n "$FIRST_ACTION" ]; then
+  ACTION=$FIRST_ACTION;FIRST_ACTION=;APP_STATUS=0
+  [ -n "$RETURN_DIR" ] && [ -f "$RETURN_DIR/launch.sh" ] && BT_RETURN_NOW=1
+ else
+ start_core
+ rm -f "$BT_WEB_SESSION_DIR/launch-action"
+ printf '%s\n' 'launcher loginstart7 ui_begin' >> "$DATA/tiktok.log"
+ run_native_gui >> "$DATA/BrickTok.txt" 2>&1 & APP_PID=$!
+ wait "$APP_PID";APP_STATUS=$?;APP_PID=
+ printf 'native_ui_exit code=%s\n' "$APP_STATUS" >> "$DATA/tiktok.log"
+ ACTION=$(cat "$BT_WEB_SESSION_DIR/launch-action" 2>/dev/null)
+ rm -f "$BT_WEB_SESSION_DIR/launch-action"
+ stop_core
+ fi
+ case "$ACTION" in
+ search)
+  BT_SEARCH_TOKEN=$(cat "$BT_WEB_SESSION_DIR/search-token" 2>/dev/null)
+  rm -f "$BT_WEB_SESSION_DIR/search-token"
+  if core_valid;then
+   printf 'TikTok search handoff begin\n' >> "$DATA/tiktok.log"
+   ./bricktok-resolver --tiktok-search "$BT_SEARCH_TOKEN" >> "$DATA/tiktok.log" 2>&1 & CORE_PID=$!
+   wait "$CORE_PID";BT_SEARCH_RESULT=$?;CORE_PID=
+   printf 'TikTok search handoff exit=%s\n' "$BT_SEARCH_RESULT" >> "$DATA/tiktok.log"
+  else core_error core_file_invalid;fi
+  ;;
+  refresh) warm auto ;;
+  login) login_cache_fresh ;;
+  logout) warm logout ;;
+  guest) rm -f "$BT_WEB_SESSION_DIR/active" "$BT_WEB_SESSION_DIR/native-refresh-request";printf '%s' off > "$BT_WEB_SESSION_DIR/state" ;;
+  *) exit "$APP_STATUS" ;;
+ esac
+ if [ -n "$BT_RETURN_NOW" ]; then
+  if [ "${BT_AUTH_FAILED:-1}" = 0 ]; then printf '%s' ok > "$DATA/login-result"; else printf '%s' fail > "$DATA/login-result"; fi
+  printf 'launcher return_to=%s result=%s\n' "$RETURN_DIR" "$(cat "$DATA/login-result" 2>/dev/null)" >> "$DATA/tiktok.log"
+  cleanup
+  cd "$RETURN_DIR" && exec sh ./launch.sh
+  exit 0
+ fi
+done

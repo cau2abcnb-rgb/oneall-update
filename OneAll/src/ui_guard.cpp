@@ -100,6 +100,21 @@ void UI::readGuardSummary(){
   if(p.size()<3)return;
   guardE_=std::max(0,std::atoi(p[0].c_str()));guardW_=std::max(0,std::atoi(p[1].c_str()));guardFile_=p[2];guardHave_=true;
 }
+// v1.8.8: lỗi thật của app/game để chim săn (.guard/prey.tsv: lvl<TAB>nguồn<TAB>mô tả<TAB>vị trí). Không có file = không có mồi.
+void UI::readPrey(){
+  preyLines_.clear();preyFolders_.clear();
+  for(const char*name:{"/prey.tsv","/prey.away"}){   // prey.away: chim quest được lúc ở ngoài app
+  std::ifstream f(guardDir()+name);std::string l;
+  while(std::getline(f,l)&&preyLines_.size()<20){
+    if(!l.empty()&&l.back()=='\r')l.pop_back();
+    std::vector<std::string> c;std::string cur;for(char ch:l){if(ch=='\t'){c.push_back(cur);cur.clear();}else cur.push_back(ch);}c.push_back(cur);
+    if(c.size()<3||c[2].empty())continue;
+    const std::string line=clipChars(c[1]+": "+c[2],96);
+    if(std::find(preyLines_.begin(),preyLines_.end(),line)==preyLines_.end())preyLines_.push_back(line);
+    if(std::find(preyFolders_.begin(),preyFolders_.end(),c[1])==preyFolders_.end())preyFolders_.push_back(c[1]);
+  }
+  }
+}
 void UI::startGuardJob(){
   const Uint32 now=SDL_GetTicks();nextGuard_=now+600000;                 // quét lại sau 10 phút (hoặc sớm hơn nếu guardRescanSoon)
   if(guardPid_>0)return;
@@ -110,12 +125,17 @@ void UI::pollGuard(){
   if(guardPid_>0){
     int st=0;pid_t r=waitpid(guardPid_,&st,WNOHANG);
     if(r==guardPid_||r<0){
-      guardPid_=-1;readGuardSummary();guardRead_=now;
-      if(guardE_>0)checkGuardAlert(); // v1.8.1: lỗi mới -> chim bay quanh ổ và nói; tắt chim thì dùng thông báo chữ như cũ
+      guardPid_=-1;guardScanned_=true;readGuardSummary();readPrey();guardRead_=now;
+      if(guardE_>0&&access((guardDir()+"/away").c_str(),F_OK)!=0)checkGuardAlert(); // v1.8.1: lỗi mới -> chim bay quanh ổ và nói; tắt chim thì dùng thông báo chữ như cũ
       guardPrevE_=guardE_;
+      {   // v1.8.8: Tổng quản vừa TỰ SỬA lỗi đơn giản (scripts/guard.sh ghi .guard/fixed_new.txt) -> báo một lần rồi xóa
+        const std::string fp=guardDir()+"/fixed_new.txt";int nfix=0;std::string what;
+        {std::ifstream f(fp);std::string l;while(std::getline(f,l)){while(!l.empty()&&(l.back()=='\r'||l.back()==' '))l.pop_back();if(l.empty())continue;if(nfix<2){if(!what.empty())what+="; ";what+=l;}++nfix;}}
+        if(nfix>0){std::remove(fp.c_str());setToast("Tổng quản đã tự sửa "+std::to_string(nfix)+" lỗi đơn giản: "+clipChars(what,130)+" (xem báo cáo)",10000);}
+      }
     }
   }
-  if(!guardHave_||now-guardRead_>2000){guardRead_=now;readGuardSummary();}
+  if(!guardHave_||now-guardRead_>2000){guardRead_=now;readGuardSummary();readPrey();}
   if(guardPid_<=0){
     if(nextGuard_==0)nextGuard_=now+10000;                                // lần đầu: 10 giây sau khi mở
     if(now>=nextGuard_)startGuardJob();
@@ -346,45 +366,70 @@ void UI::drawHunt(){
     else if(trickT0_==0&&now>=trickNext_){trickKind_=(int)(huntMix(trickSeed_)%3);trickSeed_++;trickT0_=now;}
     if(trickT0_!=0&&huntStart_==0){drawBubble(std::string(trickLine(trickKind_)),birdRect_.x+birdRect_.w/2,168);}
   }
-  if(busy){huntStart_=0;huntNext_=0;return;}
+  if(busy){huntStart_=0;huntNext_=0;questReportEnd_=0;return;}
   if(huntStart_==0){
-    if(now-lastInputAt_<5000)return;                                   // đang bấm phím: chưa săn
-    if(huntNext_==0){huntNext_=now+(Uint32)(huntDelaySec(huntSeed_)*1000.0);return;}
-    if(now<huntNext_)return;
-    huntStart_=now;huntSeed_++;trickT0_=0;
-    huntTarget(huntSeed_,huntBx_,huntBy_);
-    huntSay_=huntLine(huntSeed_);
+    if(now<questReportEnd_){trickNext_=0;trickT0_=0;drawQuestReport();return;}
+    const std::string away=guardDir()+"/away";                      // chim vừa ở ngoài menu máy -> bay về tổ báo cáo
+    if(guardScanned_&&!viewApps_.empty()&&access(away.c_str(),F_OK)==0){
+      unlink(away.c_str());questTotal_=questDone_=(int)viewApps_.size();questBad_.clear();
+      for(const auto&f:preyFolders_)for(const auto&l:preyLines_)if(l.rfind(f+": ",0)==0){questBad_.push_back(l);break;}
+      quest_.assign(1,{"","",-80,400});huntStart_=questBack_=now;questFx_=-80;questFy_=400;return;
+    }
+    if(now-lastInputAt_<5000||!guardHave_||guardPid_>0)return;       // đang bấm phím hoặc chưa quét xong: chưa đi
+    if(huntNext_==0){huntNext_=now+(Uint32)(huntDelaySec(huntSeed_++)*1000.0);return;}
+    if(now>=huntNext_)startQuest(now);
     return;
   }
-  const double t=(now-huntStart_)/1000.0;
-  if(t>=bf::kHuntEnd){                                                  // về ổ xong: đặt lịch lần sau
-    huntStart_=0;huntNext_=now+(Uint32)(huntDelaySec(huntSeed_)*1000.0);
-    return;
+  const double nx=birdRect_.x+birdRect_.w/2.0,ny=birdRect_.y+birdRect_.h/2.0;
+  const int n=(int)quest_.size();
+  const Uint32 total=(Uint32)std::clamp(n*5000,30000,60000),per=total/n,t=now-huntStart_;
+  const int i=std::min(n-1,(int)(std::min(t,total)/per));
+  const QuestStop&q=quest_[i];
+  std::string err;for(const auto&l:preyLines_)if(l.rfind(q.folder+": ",0)==0){err=l;break;}
+  HuntPose p;std::string msg;
+  if(!questBack_){
+    const Uint32 ts=t-(Uint32)i*per;
+    const double fx=i?quest_[i-1].x:nx,fy=i?quest_[i-1].y:ny;
+    p=flyBetween(ts,fx,fy,q.x,q.y,900);
+    if(!p.flying)msg=ts<per*3/5?"Đang soi "+clipChars(q.name,22)+"...":(err.empty()?clipChars(q.name,22)+": chưa thấy lỗi":clipChars(q.name,18)+": CÓ LỖI!");
+    const bool pressed=(Sint32)(lastInputAt_-huntStart_)>0;
+    if(pressed||t>=total){                                             // chủ nhân bấm nút hoặc hết giờ -> về tổ
+      questDone_=pressed?i+(ts>=per*3/5?1:0):n;
+      questBad_.clear();
+      for(int k=0;k<questDone_;k++)for(const auto&l:preyLines_)if(l.rfind(quest_[k].folder+": ",0)==0){questBad_.push_back(l);break;}
+      questBack_=now;questFx_=p.cx;questFy_=p.cy;
+    }
+  }else{
+    p=flyBetween(now-questBack_,questFx_,questFy_,nx,ny,1200);msg="Về tổ báo cáo đây!";
+    if(!p.flying){huntStart_=0;questBack_=0;huntNext_=now+300000;questReportEnd_=now+15000;return;}   // 5 phút sau mới đi lại
   }
-  const SDL_Rect b=birdRect_;
-  const double nx=b.x+b.w/2.0,ny=b.y+b.h/2.0;
-  const HuntPose p=huntPose(t,nx,ny,huntBx_,huntBy_);
-  // con sâu: ngọ nguậy trên menu cho tới lúc bị bắt
-  if(!p.caught){
-    const int wig=(int)std::lround(std::sin(now/90.0)*2.0);
-    const int bx=(int)std::lround(huntBx_)-14+wig,by=(int)std::lround(huntBy_)-4;
-    panel({bx,by,28,10},5,C(110,200,90,255));
-    panel({bx+9,by-3,8,8},4,C(90,170,70,255));
-    panel({bx+19,by+1,6,6},3,C(90,170,70,255));
-  }
-  // chim
-  const int bw0=(int)std::lround(b.w*p.scale),bh0=(int)std::lround(b.h*p.scale);
+  const int bw0=(int)std::lround(birdRect_.w*p.scale),bh0=(int)std::lround(birdRect_.h*p.scale*(p.flying?1.0+0.05*std::sin(now/45.0):1.0));
   const SDL_Rect br{(int)std::lround(p.cx-bw0/2.0),(int)std::lround(p.cy-bh0/2.0),bw0,bh0};
-  drawBird(br,t<bf::kHuntCatch?kTalk:kHappy,p.angle);   // đang bay tìm sâu thì nhép miệng nói
-  // bong bóng nói chuyện: hiện sau khi chim cất cánh
-  if(t<0.4)return;
-  const std::string msg=p.caught?std::string(huntCatchLine()):huntSay_;
-  const int tw=textWidth(msg,16);
-  const int w=std::min(440,tw+32),h=44;
-  const int bx=std::clamp((int)std::lround(p.cx)-w/2,40,1024-40-w);
-  const int by=std::clamp((int)std::lround(p.cy)-bh0/2-h-14,110,700);
-  bubbleFrame(bx,by,w,h,TH.selStrong,TH.modal);
-  text(msg,bx+16,by+12,TH.text,16);
+  drawBird(br,p.flying?kTalk:(err.empty()?kThink:kSad),p.angle);
+  if(!msg.empty())drawBubble(msg,(int)std::lround(p.cx),std::min(700,(int)std::lround(p.cy)+bh0/2+4));
+}
+void UI::startQuest(Uint32 now){
+  quest_.clear();questBack_=0;questTotal_=(int)viewApps_.size();
+  auto add=[&](const AppEntry&a,int x,int y){
+    std::string f=a.path;while(!f.empty()&&f.back()=='/')f.pop_back();
+    const size_t k=f.find_last_of('/');if(k!=std::string::npos)f=f.substr(k+1);
+    quest_.push_back({a.name,f,x,y});};
+  if(page_==1&&!cards_.empty()){                       // đậu ngay trên thẻ game đang hiện
+    for(const auto&c:cards_)for(const auto&a:viewApps_)if(a.path==c.first){add(a,c.second.x+(grid_?c.second.w/2:c.second.w*3/4),c.second.y+8);break;}
+  }else{                                               // tab khác: đậu trên thanh tab
+    for(int k=0;k<(int)viewApps_.size()&&k<12;k++)add(viewApps_[k],48+(k%6)*155+73,104);
+  }
+  if(quest_.empty()){huntNext_=now+60000;return;}
+  huntStart_=now;trickT0_=0;
+}
+void UI::drawQuestReport(){
+  std::vector<std::string> ln{"Chủ nhân ơi, mình về rồi!",
+    "Đã soi "+std::to_string(questDone_)+"/"+std::to_string(questTotal_)+" game, "+std::to_string(questBad_.size())+" game có lỗi."};
+  for(size_t k=0;k<questBad_.size()&&k<4;k++)ln.push_back("• "+clipChars(questBad_[k],60));
+  if(questBad_.size()>4)ln.push_back("... và "+std::to_string(questBad_.size()-4)+" game nữa (chấm đỏ)");
+  const int w=700,h=24+(int)ln.size()*28,x=(1024-w)/2,y=168;
+  bubbleFrame(x,y,w,h,TH.selStrong,TH.modal);
+  for(size_t k=0;k<ln.size();k++)text(ln[k],x+18,y+12+(int)k*28,TH.text,17);
 }
 // ------------------------------------------------------------------ chat
 std::vector<std::string> UI::wrapText(const std::string& s,int size,int maxW){

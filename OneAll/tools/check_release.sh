@@ -28,9 +28,15 @@ if [ -z "$ZIP" ]; then
   for f in launch.sh config.json icon.png build_zig.sh build/sdl_symbols.txt src/main.cpp src/ui_guard.cpp src/birdflight.hpp tests/bird_alert_test.cpp assets/bird/bird_talk.png scripts/ota.sh scripts/guard.sh guard.conf.example assets/bird/bird_happy.png assets/bird/bird_sad.png assets/bird/bird_bored.png assets/bird/bird_think.png assets/bird/bird_blink.png scripts/relax.sh scripts/fw.sh \
            Relax/TikTokLite/launch.sh Relax/TikTokLite/api.py Relax/TikTokLite/ui.py Relax/TikTokLite/.relax_stamp Relax/TikTokLite/VERSION \
            Relax/TikTokLite/bin/mpv Relax/TikTokLite/pylib/pygame/__init__.py Relax/TikTokLite/pylib/PIL/__init__.py \
-           Relax/TikTokLite/fonts/Roboto-Regular.ttf Relax/GiaiTri/launch.sh Relax/GiaiTri/ui.py Relax/GiaiTri/lang.py Relax/GiaiTri/archsearch.py Relax/GiaiTri/ytapi.py Relax/GiaiTri/ytplay.py Relax/GiaiTri/relay.py Relax/GiaiTri/sources.json Relax/GiaiTri/mpv.conf; do
+           Relax/TikTokLite/fonts/Roboto-Regular.ttf Relax/TikTokLite/NXT_Retro_BrickTok/launch.sh Relax/TikTokLite/NXT_Retro_BrickTok/bricktok.elf Relax/TikTokLite/NXT_Retro_BrickTok/bricktok-resolver Relax/TikTokLite/NXT_Retro_BrickTok/bricktok-resolver.sha256 Relax/GiaiTri/launch.sh Relax/GiaiTri/ui.py Relax/GiaiTri/lang.py Relax/GiaiTri/archsearch.py Relax/GiaiTri/ytapi.py Relax/GiaiTri/ytplay.py Relax/GiaiTri/relay.py Relax/GiaiTri/sources.json Relax/GiaiTri/mpv.conf; do
     [ -e "$ROOT/$f" ] && ok "$f" || bad "thiếu $f"; done
 
+  echo "== NXT BrickTok đi kèm TikTok Lite"
+  NX="$ROOT/Relax/TikTokLite/NXT_Retro_BrickTok"
+  sh -n "$NX/launch.sh" 2>/dev/null && ok "NXT launch.sh cú pháp sh" || bad "NXT launch.sh lỗi cú pháp"
+  grep -q 'BT_DATA_DIR' "$NX/launch.sh" && grep -q 'start-action' "$NX/launch.sh" && ok "NXT launch.sh đã vá (BT_DATA_DIR + start-action)" || bad "NXT launch.sh chưa vá (thiếu BT_DATA_DIR/start-action)"
+  [ "$(sha256sum "$NX/bricktok-resolver" | cut -d' ' -f1)" = "$(cut -d' ' -f1 "$NX/bricktok-resolver.sha256")" ] && ok "bricktok-resolver khớp sha256" || bad "bricktok-resolver KHÔNG khớp sha256"
+  [ -d "$NX/userdata" ] && bad "NXT có thư mục userdata (dữ liệu người dùng)" || ok "NXT không chứa userdata"
   echo "== Cú pháp"
   for s in launch.sh install.sh uninstall.sh scripts/*.sh Relax/TikTokLite/launch.sh Relax/GiaiTri/launch.sh; do
     [ -f "$ROOT/$s" ] || continue; sh -n "$ROOT/$s" 2>/dev/null && ok "sh -n $s" || bad "cú pháp lỗi: $s"; done
@@ -57,6 +63,7 @@ else
   grep -aq "One All - v$VER" "$P/oneall" && ok "binary ghi đúng 'One All - v$VER'" || bad "binary KHÔNG chứa 'One All - v$VER' (binary cũ, chưa build lại?)"
   [ -x "$P/oneall" ] && ok "oneall có quyền chạy" || bad "oneall thiếu quyền chạy"
   [ -x "$P/Relax/TikTokLite/bin/mpv" ] && ok "mpv có quyền chạy" || bad "bin/mpv thiếu quyền chạy"
+  for x in launch.sh bricktok.elf bricktok-resolver; do [ -x "$P/Relax/TikTokLite/NXT_Retro_BrickTok/$x" ] && ok "NXT $x có quyền chạy" || bad "NXT $x thiếu quyền chạy"; done
   if find "$P" \( -name __pycache__ -o -name '*.pyc' -o -name '*.log' -o -name .zigbuild -o -name 'ota.conf' -o -name 'guard.conf' -o -name '.guard' -o -name 'wifi.conf' -o -name 'settings.conf' -o -name '*.key' \) | grep -q .; then
     bad "gói chứa file không nên có (pycache/log/cấu hình riêng/khóa)"; find "$P" \( -name __pycache__ -o -name '*.pyc' -o -name '*.log' -o -name '*.key' \) | head -5
   else ok "không có file rác/khóa/cấu hình riêng"; fi

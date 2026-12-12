@@ -20,25 +20,12 @@ UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like
       "Chrome/124.0.0.0 Safari/537.36")
 SESSION_FILE = "session.json"
 POLL_SECS = 2.0
-def _make_ctx():
-    """Kiem tra chung chi TLS (truoc day tat hoan toan, nguy hiem vi phien dang nhap di qua day).
-    Dung cacert.pem di kem One All hoac CA he thong; chi tat khi dat TIKTOK_INSECURE=1."""
-    if os.environ.get("TIKTOK_INSECURE") == "1":
-        return ssl._create_unverified_context()
-    here = os.path.dirname(os.path.abspath(__file__))
-    for ca in (os.environ.get("SSL_CERT_FILE"), os.path.join(here, "..", "..", "assets", "cacert.pem"),
-               "/mnt/SDCARD/.system/shared/ssl/ca-certificates.crt", "/etc/ssl/certs/ca-certificates.crt"):
-        if ca and os.path.isfile(ca):
-            try:
-                return ssl.create_default_context(cafile=ca)
-            except Exception:
-                pass
-    return ssl.create_default_context()
-
-
+# Tat: TikTok tra error_code 7 ngay lan dau (client khong phai trinh duyet, da xac nhan qua log tiktok_debug.log).
+# Chi bat lai khi co trinh duyet that de dang nhap.
+QR_LOGIN_ENABLED = False
 try:
-    CTX = _make_ctx()
-except Exception:
+    CTX = ssl._create_unverified_context()
+except AttributeError:
     CTX = None
 
 LAST_ERROR = [""]
@@ -59,7 +46,7 @@ def _log(msg):
 def load():
     """-> dict {"cookies": {...}, "name": str, "avatar": str, "ts": int} hoac None"""
     d = store.load(SESSION_FILE, None)
-    if isinstance(d, dict) and ((d.get("cookies") or {}).get("sessionid") or d.get("source") == "nxt"):
+    if isinstance(d, dict) and (d.get("cookies") or {}).get("sessionid"):
         return d
     return None
 
@@ -78,11 +65,6 @@ def user_label():
 def logout():
     try:
         os.remove(os.path.join(store.DATA, SESSION_FILE))
-    except Exception:
-        pass
-    try:                    # xoa luon phien cua core Native (launch.sh dung o lan mo sau)
-        import shutil
-        shutil.rmtree(os.path.join(store.DATA, "nxt"), ignore_errors=True)
     except Exception:
         pass
 
@@ -211,7 +193,7 @@ class QrSession:
         p = self._base_params()
         p.update(extra or {})
         code, txt = self._req(BASE + path, p)
-        _log("%s -> HTTP %s len=%d" % (path, code, len(txt or "")))
+        _log("%s -> HTTP %s %s" % (path, code, (txt or "").replace("\n", " ")[:260]))
         if code != 200:
             LAST_ERROR[0] = "HTTP %s %s" % (code, (txt or "")[:60])
             raise AuthError(LAST_ERROR[0])
@@ -305,10 +287,6 @@ class QrSession:
         name, avatar = self.profile()
         ck = {k: v for k, v in self.cookies().items() if v}
         store.save(SESSION_FILE, {"cookies": ck, "name": name or "TikTok", "avatar": avatar, "ts": int(time.time())})
-        try:
-            os.chmod(os.path.join(store.DATA, SESSION_FILE), 0o600)
-        except Exception:
-            pass
         _log("da luu phien dang nhap: %s (%d cookie)" % (name or "?", len(ck)))
         return name or "TikTok"
 

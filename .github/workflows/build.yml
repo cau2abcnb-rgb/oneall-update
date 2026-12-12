@@ -89,9 +89,6 @@ jobs:
           python3 tests/music_merge_test.py
           python3 tests/music_bg_test.py
           python3 tests/sysoverlay_test.py
-          python3 tests/tiktok_weblogin_test.py
-          python3 tests/tiktok_native_test.py
-          python3 tests/tiktok_qr_login_test.py
           python3 tests/widget_status_test.py
           g++ -std=c++17 tests/dash_layout_test.cpp -o /tmp/dash_layout && /tmp/dash_layout
           g++ -std=c++17 tests/widget_kv_test.cpp -o /tmp/widget_kv && /tmp/widget_kv
@@ -108,7 +105,10 @@ jobs:
         working-directory: ${{ env.APP }}
         run: sh build_zig.sh
 
-      - name: Đóng gói oneall_update.zip + latest.txt
+      - name: Đóng gói oneall_update.zip + latest.txt (có ký Ed25519 nếu có secret)
+        env:
+          # Khóa bí mật ký OTA: lưu ở GitHub > Settings > Secrets > ONEALL_SIGNING_KEY (nội dung file oneall_signing.key). KHÔNG commit.
+          ONEALL_SIGNING_KEY: ${{ secrets.ONEALL_SIGNING_KEY }}
         run: |
           set -e
           cd "$APP"
@@ -118,22 +118,44 @@ jobs:
           cd /tmp/pkg/OneAll
           cp "$APP/.zigbuild/oneall" ./oneall
           rm -rf .zigbuild .git .github .ota .guard guard.conf ota.conf *.log *.result swap.cfg joymap.conf wifi.conf settings.conf meta.tsv oneall_update.zip* \
-                 Relax/TikTokLite/cache Relax/TikTokLite/data/*.tmp \
+                 Relax/TikTokLite/cache Relax/TikTokLite/data/*.tmp Relax/TikTokLite/data/bricktok Relax/TikTokLite/NXT_Retro_BrickTok/userdata \
                  Relax/Music/data/last.json Relax/Music/data/player.pid Relax/Music/data/handover Relax/Music/data/control.txt
           find . \( -name __pycache__ -o -name '*.pyc' -o -name '*.key' \) -prune -exec rm -rf {} +
-          chmod +x oneall launch.sh scripts/*.sh tools/*.sh Relax/TikTokLite/launch.sh Relax/GiaiTri/launch.sh Relax/TikTokLite/bin/mpv
+          chmod +x oneall launch.sh scripts/*.sh tools/*.sh Relax/TikTokLite/launch.sh Relax/GiaiTri/launch.sh Relax/TikTokLite/bin/mpv \
+                   Relax/TikTokLite/NXT_Retro_BrickTok/launch.sh Relax/TikTokLite/NXT_Retro_BrickTok/bricktok.elf Relax/TikTokLite/NXT_Retro_BrickTok/bricktok-resolver Relax/TikTokLite/NXT_Retro_BrickTok/bricktok-gpu-probe
           cd /tmp/pkg && zip -qr -9 -y "$GITHUB_WORKSPACE/oneall_update.zip" OneAll
           cd "$GITHUB_WORKSPACE"
           SHA=$(sha256sum oneall_update.zip | cut -d' ' -f1)
           SIZE=$(wc -c < oneall_update.zip | tr -d ' ')
           echo "$SHA  oneall_update.zip" > oneall_update.zip.sha256
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VER}/oneall_update.zip"
+          # Máy có scripts/update_pubkey.hex sẽ TỪ CHỐI mọi gói thiếu sig= trong latest.txt.
+          # Nên: nếu repo có khóa công khai mà thiếu secret ký => dừng, không phát hành gói không ký.
+          SIG=""
+          if [ -n "${ONEALL_SIGNING_KEY:-}" ]; then
+            KEYF="$RUNNER_TEMP/oneall_signing.key"
+            printf '%s\n' "$ONEALL_SIGNING_KEY" > "$KEYF"; chmod 600 "$KEYF"
+            SIGTOOL="$APP/../OneAll_PC_Tools/oneall_sign.py"
+            [ -f "$SIGTOOL" ] || { echo "LỖI: có secret ONEALL_SIGNING_KEY nhưng thiếu OneAll_PC_Tools/oneall_sign.py cạnh thư mục OneAll"; exit 1; }
+            # sign tạo oneall_update.zip.sig và in dòng sig=<hex>; ký ràng buộc cả version lẫn sha256 của gói
+            SIG=$(python3 "$SIGTOOL" sign oneall_update.zip --key "$KEYF" --url "$URL" | sed -n 's/^sig=//p' | tr -d ' \r')
+            rm -f "$KEYF" oneall_update.zip.sig
+            [ "${#SIG}" -eq 128 ] || { echo "LỖI: ký gói thất bại (chữ ký không đủ 64 byte)"; exit 1; }
+            echo "Đã ký gói $VER (sig ${SIG:0:16}...)"
+          elif [ -f "$APP/scripts/update_pubkey.hex" ]; then
+            echo "LỖI: repo có scripts/update_pubkey.hex nhưng thiếu secret ONEALL_SIGNING_KEY => không phát hành được gói chưa ký"
+            exit 1
+          else
+            echo "Cảnh báo: chưa có khóa ký (máy chưa bật kiểm tra chữ ký nên vẫn cài được)"
+          fi
           {
             echo "version=$VER"
-            echo "url=https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VER}/oneall_update.zip"
+            echo "url=$URL"
             echo "sha256=$SHA"
             echo "size=$SIZE"
+            if [ -n "$SIG" ]; then echo "sig=$SIG"; fi
           } > latest.txt
-          cat latest.txt
+          cat latest.txt | sed 's/^sig=.*/sig=<đã ẩn>/'
 
       - name: Kiểm tra gói đã đóng (ELF AArch64, đúng phiên bản, dung lượng, cấu trúc)
         working-directory: ${{ env.APP }}

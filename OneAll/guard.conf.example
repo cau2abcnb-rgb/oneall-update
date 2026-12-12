@@ -15,3 +15,7 @@ GUARD_AI_KEY=
 #GUARD_AI_URL=https://api.openai.com/v1/chat/completions
 #GUARD_AI_MODEL=ten-mo-hinh
 #GUARD_AI_FORMAT=openai
+
+# TỰ SỬA lỗi đơn giản (mặc định BẬT): với launch script của app trong Apps/, Tổng quản tự bỏ CRLF cuối dòng và cấp quyền chạy,
+# luôn sao lưu <file>.oneall.bak trước, không ghi đè backup cũ, rồi ghi vào báo cáo mục [ĐÃ TỰ SỬA]. Đặt 0 để tắt.
+#GUARD_AUTOFIX=0

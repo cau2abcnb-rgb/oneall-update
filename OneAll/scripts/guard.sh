@@ -7,7 +7,10 @@
 #   guard.sh chatreset    xóa lịch sử trò chuyện
 # Nguồn lỗi: (1) app/game thoát lỗi hoặc crash (events.log do One All ghi khi app đóng),
 #            (2) lỗi trong log các app (Traceback, FATAL, ERROR, lỗi...), (3) hệ thống: hết RAM, đầy thẻ, quá nhiệt,
-#            (4) app cài sai: thiếu launch script. Không cần mạng (trừ lệnh ask). Không sửa/xóa gì của app.
+#            (4) app cài sai: thiếu launch script. Không cần mạng (trừ lệnh ask).
+# TỰ SỬA (v1.8.8, bật mặc định, tắt bằng GUARD_AUTOFIX=0 trong guard.conf): chỉ lỗi đơn giản và an toàn của launch script .sh
+#   trong Apps/<app>/ (CRLF cuối dòng, thiếu quyền chạy), luôn sao lưu <file>.oneall.bak trước khi sửa, không ghi đè backup cũ.
+#   Ngoài ra Tổng quản không sửa/xóa gì của app.
 # Mã thoát của ask: 0 xong | 4 chưa cấu hình AI | 5 lỗi mạng | 6 AI trả lỗi (chi tiết .guard/ai_error)
 APP_DIR="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 G="$APP_DIR/.guard"; mkdir -p "$G" 2>/dev/null || exit 1
@@ -119,6 +122,7 @@ fi
 # ---------------------------------------------------------------- scan
 ACK=0; [ -f "$G/ack" ] && ACK=$(cat "$G/ack" 2>/dev/null); case "$ACK" in ''|*[!0-9]*) ACK=0;; esac
 F="$G/findings.tmp"; : > "$F"
+PR="$G/prey.raw"; : > "$PR"   # v1.8.8: lỗi thật của game kèm TÊN THƯ MỤC game (để chim tô đỏ đúng thẻ)
 add(){ printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$4" >> "$F"; }   # mức(E|W) nguồn mô tả vị trí
 
 # (1) app/game thoát lỗi hoặc crash: events.log = epoch|id|tên|mã_thoát|tín_hiệu|giây|thư_mục
@@ -150,6 +154,7 @@ if [ -s "$EV" ]; then
           [ -n "$lg" ] && last="log ${lg#$pa/}: ${last}"
         fi
         add "$lvl" "App/game: $nm (lúc $when)" "$d" "$last"
+        [ "$pa" != "-" ] && printf '%s\t%s\t%s\t%s\n' "$lvl" "$(basename "$pa")" "$d" "$pa" >> "$PR"
       done
 fi
 
@@ -186,7 +191,7 @@ sort -u "$LIST" | head -n 40 | while read -r lf; do
     /FATAL|CRITICAL|Traceback/ {emit("E",substr($0,1,180),"dòng " NR); next}
     /Permission denied|No such file or directory|not found|Không tìm thấy|Thiếu |thiếu file|Từ chối|không tải được|không kiểm tra được|không thể|không ghi được|không mở được|không đọc được|không phát được|Không tạo được/ {emit("W",substr($0,1,180),"dòng " NR); next}
     /(^|[^A-Za-z])(ERROR|Error|error)([^A-Za-z]|$)|LỖI|[Ll]ỗi[: ]|(^|[^a-z])loi([^a-z]|$)|that bai|thất bại|failed|Failed/ {emit("W",substr($0,1,180),"dòng " NR); next}
-    END{for(i=1;i<=no;i++){k=order[i]; m=ms[k]; if(cnt[k]>1)m=m "  (x" cnt[k] ")"; printf "%s\t%s\t%s\t%s\n", lv[k], "Log: " src, m, lc[k]}}' | head -n 6 | while IFS="$TAB" read -r a b c d; do add "$a" "$b" "$c" "$d"; done
+    END{for(i=1;i<=no;i++){k=order[i]; m=ms[k]; if(cnt[k]>1)m=m "  (x" cnt[k] ")"; printf "%s\t%s\t%s\t%s\n", lv[k], "Log: " src, m, lc[k]}}' | head -n 6 | while IFS="$TAB" read -r a b c d; do add "$a" "$b" "$c" "$d"; if [ "$a" = E ] || [ "$a" = W ]; then case "$lf" in "$APPS"/*) printf '%s\t%s\t%s\t%s\n' "$a" "${lf#$APPS/}" "$c" "$d" | awk -F'\t' '{split($2,q,"/"); printf "%s\t%s\t%s\t%s\n",$1,q[1],$3,$4}' >> "$PR";; esac; fi; done
 done
 mv -f "$POSN" "$POS" 2>/dev/null
 
@@ -210,6 +215,39 @@ for z in /sys/class/thermal/thermal_zone*/temp; do
   [ "$t" -ge 75 ] && [ "$t" -lt 85 ] && add W "Hệ thống: nhiệt độ" "Máy nóng: ${t}°C ($z)." "$z"
 done
 
+# (3b) v1.8.8: TỰ SỬA lỗi đơn giản và an toàn của launch script trong Apps/<app>/ (tắt: GUARD_AUTOFIX=0 trong guard.conf).
+# Chỉ làm 2 việc: bỏ CRLF cuối dòng (nguyên nhân "\r: not found"/mã 127) và cấp quyền chạy (mã 126). Luôn sao lưu trước, không ghi đè backup cũ.
+AFX=$(sed -n 's/^GUARD_AUTOFIX=[ ]*//p' "$APP_DIR/guard.conf" 2>/dev/null | head -n1 | tr -d '\r ')
+if [ "$AFX" != 0 ] && [ -d "$APPS" ]; then
+  CR=$(printf '\r')
+  afx(){ add F "Tự sửa: $n" "$1" "$f"; printf '%s: %s\n' "$n" "$1" >> "$G/fixed_new.txt"; printf '%s|%s|%s\n' "$NOW" "$n" "$1" >> "$G/fixed.log"; }
+  for d in "$APPS"/*/; do
+    d="${d%/}"; [ -f "$d/config.json" ] || continue
+    [ "$d" = "$APP_DIR" ] && continue
+    n=$(basename "$d"); l=$(sed -n 's/.*"launch"[ ]*:[ ]*"\([^"]*\)".*/\1/p' "$d/config.json" 2>/dev/null | head -n1)
+    case "$l" in ''|/*|*..*) continue;; *.sh) ;; *) continue;; esac
+    f="$d/$l"; [ -f "$f" ] && [ ! -L "$f" ] || continue
+    sz=$(wc -c < "$f" 2>/dev/null | tr -d ' '); case "$sz" in ''|*[!0-9]*) continue;; esac; [ "$sz" -le 2097152 ] || continue
+    if grep -q "${CR}\$" "$f" 2>/dev/null; then
+      if [ -e "$f.oneall.bak" ]; then
+        add W "App: $n" "Launcher $l có CRLF nhưng đã có $l.oneall.bak nên Tổng quản KHÔNG tự ghi đè; hãy kiểm tra tay" "$f"
+      elif cp -p "$f" "$f.oneall.bak" 2>/dev/null; then
+        if awk '{sub(/\r+$/,""); print}' "$f" > "$f.oneall.tmp" 2>/dev/null && chmod 755 "$f.oneall.tmp" 2>/dev/null && mv -f "$f.oneall.tmp" "$f" 2>/dev/null && ! grep -q "${CR}\$" "$f" 2>/dev/null; then
+          afx "đã bỏ CRLF (xuống dòng kiểu Windows) trong $l, bản gốc lưu ở $l.oneall.bak"
+        else
+          rm -f "$f.oneall.tmp"; [ -e "$f.oneall.bak" ] && cmp -s "$f" "$f.oneall.bak" && rm -f "$f.oneall.bak"
+          add W "App: $n" "Launcher $l có CRLF nhưng Tổng quản không sửa được (thẻ chỉ đọc hoặc không ghi được)" "$f"
+        fi
+      fi
+    fi
+    if [ ! -x "$f" ]; then
+      chmod +x "$f" 2>/dev/null
+      [ -x "$f" ] && afx "đã cấp quyền chạy cho $l"
+    fi
+  done
+  [ -f "$G/fixed.log" ] && { tail -n 100 "$G/fixed.log" > "$G/fixed.log.new" 2>/dev/null && mv -f "$G/fixed.log.new" "$G/fixed.log"; }
+fi
+
 # (4) app cài sai / thiếu file
 if [ -d "$APPS" ]; then
   for d in "$APPS"/*/; do
@@ -217,7 +255,7 @@ if [ -d "$APPS" ]; then
     [ "$d" = "$APP_DIR" ] && continue
     n=$(basename "$d"); l=$(sed -n 's/.*"launch"[ ]*:[ ]*"\([^"]*\)".*/\1/p' "$d/config.json" 2>/dev/null | head -n1)
     if [ -z "$l" ]; then add W "App: $n" "config.json không có khóa \"launch\" (không biết chạy file nào)" "$d/config.json"
-    elif [ ! -f "$d/$l" ]; then add E "App: $n" "Thiếu file khởi chạy \"$l\": app sẽ không mở được" "$d/$l"
+    elif [ ! -f "$d/$l" ]; then add E "App: $n" "Thiếu file khởi chạy \"$l\": app sẽ không mở được" "$d/$l"; printf 'E\t%s\t%s\t%s\n' "$n" "Thiếu file khởi chạy \"$l\": app sẽ không mở được" "$d/$l" >> "$PR"
     fi
   done
 fi
@@ -226,29 +264,37 @@ for d in "$APP_DIR"/Relax/*/; do
   [ -f "$d/launch.sh" ] || add E "App dựng sẵn: $(basename "$d")" "Thiếu launch.sh: app sẽ không mở được" "$d/launch.sh"
 done
 
+# v1.8.8: MỒI CHO CHIM = lỗi thật của game: lvl<TAB>thư_mục_game<TAB>mô_tả<TAB>vị_trí. Chỉ ghi khi có lỗi; không có thì xóa.
+if [ -s "$PR" ]; then
+  head -n 20 "$PR" | tr -d '\r' | cut -c1-400 > "$G/prey.tsv.new" 2>/dev/null && mv -f "$G/prey.tsv.new" "$G/prey.tsv" 2>/dev/null
+else
+  rm -f "$G/prey.tsv"
+fi
+rm -f "$PR"
+
 # ---------------------------------------------------------------- ghi báo cáo
 LASTF=$(cat "$G/last_report" 2>/dev/null)
-NE0=$(grep -c "^E$TAB" "$F" 2>/dev/null); NW0=$(grep -c "^W$TAB" "$F" 2>/dev/null); NE0=${NE0:-0}; NW0=${NW0:-0}
+NE0=$(grep -c "^E$TAB" "$F" 2>/dev/null); NW0=$(grep -c "^W$TAB" "$F" 2>/dev/null); NE0=${NE0:-0}; NW0=${NW0:-0}; NF0=$(grep -c "^F$TAB" "$F" 2>/dev/null); NF0=${NF0:-0}
 SUMNOW=$(cksum < "$F" 2>/dev/null); SUMOLD=$(cat "$G/last_sum" 2>/dev/null)
 # Không đẻ thêm file báo cáo mỗi 10 phút: chỉ viết báo cáo mới khi danh sách lỗi THAY ĐỔI.
-if [ -n "$LASTF" ] && [ -f "$G/$LASTF" ] && { [ "$SUMNOW" = "$SUMOLD" ] || { [ "$NE0" = 0 ] && [ "$NW0" = 0 ]; }; }; then
+if [ -n "$LASTF" ] && [ -f "$G/$LASTF" ] && [ "$NF0" = 0 ] && { [ "$SUMNOW" = "$SUMOLD" ] || { [ "$NE0" = 0 ] && [ "$NW0" = 0 ]; }; }; then
   echo "$NE0|$NW0|$LASTF|$NOW" > "$G/summary"; rm -f "$F" "$LIST"; exit 0
 fi
 echo "$SUMNOW" > "$G/last_sum"
 STAMP=$(date '+%Y%m%d_%H%M' 2>/dev/null || echo "$NOW")
 NAME="BaoCaoLoi_${STAMP}.txt"; OUT="$G/$NAME"
-NE=$(grep -c "^E$TAB" "$F" 2>/dev/null); NW=$(grep -c "^W$TAB" "$F" 2>/dev/null); NE=${NE:-0}; NW=${NW:-0}
+NE=$(grep -c "^E$TAB" "$F" 2>/dev/null); NW=$(grep -c "^W$TAB" "$F" 2>/dev/null); NE=${NE:-0}; NW=${NW:-0}; NF=$NF0
 {
   echo "BÁO CÁO LỖI - ONE ALL v$VER  (Tổng quản)"
   echo "Thời gian: $(date '+%d/%m/%Y %H:%M:%S' 2>/dev/null)"
-  echo "Tóm tắt: $NE lỗi, $NW cảnh báo"
+  if [ "$NF" -gt 0 ]; then echo "Tóm tắt: $NE lỗi, $NW cảnh báo, $NF mục đã tự sửa"; else echo "Tóm tắt: $NE lỗi, $NW cảnh báo"; fi
   echo "============================================================"
-  if [ "$NE" = 0 ] && [ "$NW" = 0 ]; then echo "Không phát hiện lỗi nào."; fi
+  if [ "$NE" = 0 ] && [ "$NW" = 0 ]; then if [ "$NF" -gt 0 ]; then echo "Không còn lỗi nào cần xử lý tay. Tổng quản đã tự sửa $NF mục (bên dưới)."; else echo "Không phát hiện lỗi nào."; fi; fi
   i=0
-  for lvl in E W; do
+  for lvl in E W F; do
     grep "^$lvl$TAB" "$F" | while IFS="$TAB" read -r a b c d; do
       i=$((i+1))
-      if [ "$a" = E ]; then echo "[LỖI] $b"; else echo "[CẢNH BÁO] $b"; fi
+      if [ "$a" = E ]; then echo "[LỖI] $b"; elif [ "$a" = F ]; then echo "[ĐÃ TỰ SỬA] $b"; else echo "[CẢNH BÁO] $b"; fi
       echo "  $c"
       [ -n "$d" ] && echo "  Vị trí: $d" | sed 's/~/\n          /g'
       echo

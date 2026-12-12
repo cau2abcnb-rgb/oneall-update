@@ -29,8 +29,7 @@ std::string shortS(const std::string&s,size_t n){ // n = số KÝ TỰ (không p
 std::string settingsPath(){return appHome()+"/settings.conf";}
 }
 int UI::textWidth(const std::string&s0,int size){const std::string s=tr(s0);
-  if(!font_.ok())return 0;
-  return font_.width(s, basePxFor(size)*tk());   // cung co chu voi text() de can le/dong khung khop
+  int sel=size>=28?2:(size<=17?0:1);const FontFace*f=sel==2?&largeFont_:(sel==0?&smallFont_:&font_);if(!f->ok())f=&font_;return f->ok()?f->width(s):0;
 }
 void UI::applyThemeNow(){themeRef()=buildTheme(modeIdx_,accentIdx_,radiusIdx_);clearTextCache();}
 void UI::loadSettings(){
@@ -38,7 +37,7 @@ void UI::loadSettings(){
   while(std::getline(f,line)){auto eq=line.find('=');if(eq==std::string::npos||line[0]=='#')continue;
     std::string k=trim(line.substr(0,eq));if(k=="lang"){gLang=trim(line.substr(eq+1))=="en"?kLangEn:kLangVi;continue;}if(k=="bg_path"){bgPath_=trim(line.substr(eq+1));continue;}if(k=="bird_name"){birdName_=cleanBirdName(line.substr(eq+1));continue;}int v=0;try{v=std::stoi(trim(line.substr(eq+1)));}catch(...){continue;}
     if(k=="mode")modeIdx_=std::clamp(v,0,2);else if(k=="accent")accentIdx_=std::clamp(v,0,6);else if(k=="radius")radiusIdx_=std::clamp(v,0,2);
-    else if(k=="hints")showHints_=v!=0;else if(k=="grid")grid_=v!=0;else if(k=="zoom"){zoom_=std::clamp(v,-2,3);applyZoomText();}
+    else if(k=="hints")showHints_=v!=0;else if(k=="grid")grid_=v!=0;else if(k=="zoom")zoom_=std::clamp(v,-2,3);
      else if(k=="ring_style")ringStyle_=std::clamp(v,0,11);
      else if(k=="ring_speed")ringSpeed_=std::clamp(v+1,1,3);else if(k=="ring_bright")ringBright_=std::clamp(v+1,1,3); // file cũ (v1.2.7: 3 mức) → đổi sang thang mới
      else if(k=="ring_speed2")ringSpeed_=std::clamp(v,0,4);else if(k=="ring_bright2")ringBright_=std::clamp(v,0,3);
@@ -62,7 +61,7 @@ std::vector<UI::SRow> UI::settingsRows() const {
     v.push_back({"Bo góc","Độ bo của thẻ, nút và hộp thoại",kRadiusNames[radiusIdx_],2,0});
     v.push_back({"Thanh hướng dẫn phím","Dòng gợi ý nút bấm ở cuối màn hình",showHints_?"BẬT":"TẮT",3,0});
     v.push_back({"Dạng xem ứng dụng","Lưới hoặc danh sách ở tab Ứng dụng",grid_?"Lưới":"Danh sách",4,0});
-    v.push_back({"Cỡ hiển thị ứng dụng","Cỡ chữ + số cột ở tab Ứng dụng: Rất bé - Bé - Vừa - Khá to - To - Rất to (◄ ► để đổi)",zoomLabel(),5,0});
+    v.push_back({"Cỡ chữ","Cỡ chữ toàn bộ One All (Rất bé → Rất to, ◄ ► để đổi); tab Ứng dụng đổi cả số cột",zoomLabel(),5,0});
     v.push_back({"Kiểu icon ứng dụng","Gốc · iOS · 3D · Kính · Tròn cho icon tab Ứng dụng",kIconStyleNames[iconStyle_],70,0});
     v.push_back({"Icon cho app không có icon",iconFallback_?"Icon mẫu theo nhóm Game, Công cụ, Fix, Khác":"Khung trống, hiện chữ cái đầu của tên app",iconFallback_?"Icon nhóm":"Chữ cái",71,0});
     v.push_back({"Màu khung bong bóng chim & chat","Đổi màu khung nói của chim và tin nhắn chim trong chat (trái/phải để chọn)",kBubblePals[bubbleColor_].name,78,0});
@@ -120,8 +119,8 @@ void UI::settingsApply(int id,int delta,AppManager&manager){
     case 2:radiusIdx_=(radiusIdx_+d+3)%3;changed(std::string("Bo góc: ")+kRadiusNames[radiusIdx_]);break;
     case 3:showHints_=!showHints_;saveSettings();setToast(showHints_?"Hiện thanh hướng dẫn phím":"Ẩn thanh hướng dẫn phím");break;
     case 4:grid_=!grid_;saveSettings();setToast(grid_?"Dạng lưới":"Dạng danh sách");break;
-    case 5:zoom_=std::clamp(zoom_+d,-2,3);applyZoomText();saveSettings();setToast("Cỡ hiển thị ứng dụng: "+zoomLabel());break;
-    case 6:modeIdx_=0;accentIdx_=0;radiusIdx_=1;showHints_=true;grid_=true;zoom_=0;applyZoomText();iconStyle_=0;iconFallback_=true;changed("Đã đặt lại giao diện về mặc định");break;
+    case 5:zoom_=std::clamp(zoom_+d,-2,3);saveSettings();setToast("Cỡ chữ: "+zoomLabel());break;
+    case 6:modeIdx_=0;accentIdx_=0;radiusIdx_=1;showHints_=true;grid_=true;zoom_=0;iconStyle_=0;iconFallback_=true;changed("Đã đặt lại giao diện về mặc định");break;
     case 75:gLang=gLang==kLangEn?kLangVi:kLangEn;saveSettings();setToast(gLang==kLangEn?"Switched to English":"Đã đổi sang tiếng Việt");break;
     case 70:iconStyle_=(iconStyle_+d+kIconStyleCount)%kIconStyleCount;clearIconCache();saveSettings();setToast(std::string("Kiểu icon: ")+kIconStyleNames[iconStyle_]);break;
     case 71:iconFallback_=!iconFallback_;saveSettings();setToast(iconFallback_?"Icon nhóm cho app không có icon":"Hiện chữ cái đầu cho app không có icon");break;
@@ -176,59 +175,107 @@ bool UI::settingsAction(int action,AppManager&manager){
   if(action==5){if(r.kind<2)settingsApply(r.id,1,manager);return true;}
   return false;
 }
+// Trang Cài đặt phóng theo cùng mục "Cỡ chữ" (zoom_): chữ, ô và khoảng cách cùng tỉ lệ.
+double UI::setScale() const{static const double f[6]={0.85,0.92,1.0,1.12,1.25,1.4};return f[std::clamp(zoom_,-2,3)+2];}
+// Khung "Xem trước" (cho mục Giao diện và Vòng sáng) cao theo cỡ chữ và nằm sát đáy 666.
+static int previewH(double f){return (int)std::lround(112*f);}
+static int previewTop(double f){return 666-previewH(f);}
+int UI::settingsVisible() const{
+  double f=setScale();int step=(int)std::lround(68*f),rowH=(int)std::lround(60*f);
+  const int bottom=setCat_<=1?previewTop(f):566;   // danh sách dừng trên khung xem trước
+  return std::max(2,std::min(5,(bottom-220-6+(step-rowH))/step));
+}
 void UI::renderSettings(const SystemSnapshot&){
-  // Cột trái: danh mục
-  panel({48,176,236,490},TH.card.a?18:18,TH.card);
+  const double f=setScale();
+  auto P=[&](int base){return std::max(9,(int)std::lround(base*f));};            // co chu
+  auto T=[&](const std::string&s,int x,int y,SDL_Color c,int base,int maxW=0){   // chu co gioi han be rong: cat "..."
+    int px=P(base);std::string t=maxW>0?fitPx(s,maxW,px):s;textPx(t,x,y,c,px);};
+  auto W=[&](const std::string&s,int base){return textWidthPx(s,P(base));};
+  const int stepL=(int)std::lround(68*f),hL=(int)std::lround(60*f);
+  // Cot trai: danh muc
+  panel({48,176,236,490},18,TH.card);
   for(int i=0;i<5;i++){
-    SDL_Rect r{58,188+i*68,216,60};bool cur=i==setCat_;
-    if(cur){panel(r,12,setFocus_==0?TH.sel2:TH.sel);panel({r.x,r.y+12,4,r.h-24},2,TH.accent);}
-    text(kCats[i].name,r.x+18,r.y+8,cur?TH.textHi:TH.text,18);
-    if(i==2&&(!otaAvail_.empty()||!appUpd_.empty()))drawBadge(r.x+r.w-16,r.y+16,6); // có cập nhật trong mục Hệ thống
-    text(shortS(kCats[i].sub,30),r.x+18,r.y+34,cur?TH.text2:TH.muted,14);
+    SDL_Rect r{58,188+i*stepL,216,hL};bool cur=i==setCat_;
+    if(cur){panel(r,12,setFocus_==0?TH.sel2:TH.sel);panel({r.x,r.y+10,4,r.h-20},2,TH.accent);}
+    T(kCats[i].name,r.x+18,r.y+(int)std::lround(6*f),cur?TH.textHi:TH.text,18,r.w-30);
+    if(i==2&&(!otaAvail_.empty()||!appUpd_.empty()))drawBadge(r.x+r.w-16,r.y+16,6);
+    T(kCats[i].sub,r.x+18,r.y+(int)std::lround(34*f),cur?TH.text2:TH.muted,14,r.w-30);
   }
-  text("START: mở nhanh Cài đặt",62,628,TH.muted,14);
-  // Cột phải: nội dung
+  T("START: mở nhanh Cài đặt",62,676,TH.muted,14);
+  // Cot phai: noi dung
   auto rows=settingsRows();int n=(int)rows.size();
-  text(kCats[setCat_].name,308,182,TH.accent,22);
-  text("Áp dụng cho toàn bộ One All, tự lưu khi thay đổi.",308+textWidth(kCats[setCat_].name,22)+18,188,TH.muted,14);
-  int first=std::min(scroll_,std::max(0,n-5));
-  for(int i=first;i<n&&i<first+5;i++){
-    const SRow&w=rows[i];SDL_Rect r{300,220+(i-first)*68,668,60};bool cur=setFocus_==1&&i==cursor_;
+  const int vis=settingsVisible();
+  T(kCats[setCat_].name,308,182,TH.accent,22);
+  {  // phụ đề co lại để không đè lên bộ đếm "n/N" (căn phải tới mép 968)
+    const int nameW=W(kCats[setCat_].name,22);
+    const std::string cnt=n>vis?std::to_string(cursor_+1)+"/"+std::to_string(n):std::string();
+    const int cntW=cnt.empty()?0:W(cnt,14);
+    const int subX=308+nameW+18;
+    const int subMax=(cnt.empty()?968:968-cntW-18)-subX;
+    if(subMax>0)T("Áp dụng cho toàn bộ One All, tự lưu khi thay đổi.",subX,188,TH.muted,14,subMax);
+    if(!cnt.empty())T(cnt,968-cntW,182,TH.muted,14);
+  }
+  int first=std::min(scroll_,std::max(0,n-vis));
+  const int step=(int)std::lround(68*f),rowH=(int)std::lround(60*f);
+  for(int i=first;i<n&&i<first+vis;i++){
+    const SRow&w=rows[i];SDL_Rect r{300,220+(i-first)*step,668,rowH};bool cur=setFocus_==1&&i==cursor_;
     panel(r,13,cur?TH.sel:TH.card);
-    if(cur)panel({r.x,r.y+12,4,r.h-24},2,TH.accent);
-    text(shortS(w.title,w.kind==1?46:34),r.x+22,r.y+7,cur?TH.textHi:TH.text,18);
-    if((w.id==16&&!otaAvail_.empty())||(w.id==17&&!appUpd_.empty()))drawBadge(r.x+r.w-112,r.y+r.h/2,7);
-    text(shortS(w.help,w.kind==1?64:(w.kind==2?64:52)),r.x+22,r.y+34,TH.muted,14);
+    if(cur)panel({r.x,r.y+10,4,r.h-20},2,TH.accent);
     int xr=r.x+r.w-20;
-    if(w.id==1){ // hàng ô màu
-      for(int k=6;k>=0;--k){SDL_Rect c{xr-28,r.y+16,28,28};xr-=34;
+    if(w.id==1){ // hang o mau
+      for(int k=6;k>=0;--k){int cs=(int)std::lround(28*f);SDL_Rect c{xr-cs,r.y+(r.h-cs)/2,cs,cs};xr-=cs+6;
         if(k==accentIdx_)panel({c.x-3,c.y-3,c.w+6,c.h+6},17,cur?TH.textHi:TH.text2);
         panel(c,14,SDL_Color{kAccentRgb[k].r,kAccentRgb[k].g,kAccentRgb[k].b,255});}
+      xr=r.x+r.w-20-7*((int)std::lround(28*f)+6);
     }else if(w.kind==0||w.kind==2){
       if(w.value.empty())continue;
       bool on=w.value=="BẬT";SDL_Color vc=cur?TH.accent:(on?TH.good:TH.text);
-      std::string v=cur&&w.kind==0?"‹  "+w.value+"  ›":w.value;int tw=textWidth(v,18);
-      panel({xr-tw-24,r.y+13,tw+24,34},10,cur?TH.sel2:TH.card2);text(v,xr-tw-12,r.y+19,vc,18);
-    }else if(cur){text("Nhấn A",xr-70,r.y+20,TH.accent,16);}
+      std::string v=cur&&w.kind==0?"‹  "+w.value+"  ›":w.value;
+      const int vMax=r.w*45/100-P(24);                       // ô giá trị không chiếm quá ~45% hàng
+      if(W(v,18)>vMax)v=fitPx(v,vMax,P(18));
+      int vw=W(v,18);
+      int bh=(int)std::lround(34*f);
+      panel({xr-vw-24,r.y+(r.h-bh)/2,vw+24,bh},10,cur?TH.sel2:TH.card2);T(v,xr-vw-12,r.y+(r.h-P(18))/2-2,vc,18);
+      xr=xr-vw-30;
+    }else if(cur){T("Nhấn A",xr-70,r.y+(r.h-P(16))/2,TH.accent,16);xr-=80;}
+    T(w.title,r.x+22,r.y+(int)std::lround(7*f),cur?TH.textHi:TH.text,18,xr-(r.x+22)-10);
+    if((w.id==16&&!otaAvail_.empty())||(w.id==17&&!appUpd_.empty()))drawBadge(r.x+r.w-112,r.y+r.h/2,7);
+    T(w.help,r.x+22,r.y+(int)std::lround(34*f),TH.muted,14,xr-(r.x+22)-10);
   }
-  if(n>5){text(std::to_string(cursor_+1)+"/"+std::to_string(n),920,182,TH.muted,14);}
-  // Xem trước (chỉ ở mục Giao diện)
-  if(setCat_==0){
-    SDL_Rect p{300,566,668,100};panel(p,16,TH.card);
-    text("XEM TRƯỚC",p.x+20,p.y+10,TH.muted,14);
-    panel({p.x+20,p.y+36,150,44},12,TH.tabOn);text("Tab đang chọn",p.x+32,p.y+46,TH.accent,16);
-    panel({p.x+184,p.y+36,200,44},12,TH.sel);text("› Hàng được chọn",p.x+198,p.y+46,TH.textHi,16);
-    panel({p.x+398,p.y+36,246,12},6,TH.track);panel({p.x+398,p.y+36,160,12},6,TH.bar);
-    text("Chữ chính",p.x+398,p.y+54,TH.text,15);text("Chữ phụ",p.x+500,p.y+54,TH.text2,15);text("Mờ",p.x+590,p.y+54,TH.muted,15);
-  }else if(setCat_==1){
-    SDL_Rect p{300,566,668,100};panel(p,16,TH.card);
-    SDL_Rect tabd{322,590,150,52},demo{496,586,452,60};panel(tabd,12,TH.tabOn);panel(demo,14,TH.card2);
-    text("Tab",tabd.x+(tabd.w-textWidth("Tab",17))/2,tabd.y+15,TH.accent,17);
-    std::string nm=std::string("Xem trước: ")+kRingNames[ringStyle_];if(ringStyle_>0&&ringColor_>0)nm+=std::string(" · ")+kRingColorNames[ringColor_];
-    text(shortS(nm,44),demo.x+(demo.w-textWidth(shortS(nm,44),17))/2,demo.y+20,TH.text,17);
-    if(ringStyle_>0){drawRing(tabd,12,ringStyle_,17,0.55,true);drawRing(demo,14,ringStyle_,21,0.9,true);}
+  // Xem truoc (chi o muc Giao dien va Vong sang): khung, o va chu deu co theo cung ti le
+  if(setCat_<=1){
+    const int ph=previewH(f),py=previewTop(f),pad=P(20),g=P(12),rowY=py+P(30),rowH2=P(40);
+    SDL_Rect p{300,py,668,ph};panel(p,16,TH.card);
+    const int rightEdge=p.x+p.w-pad;
+    if(setCat_==0){
+      T("XEM TRƯỚC",p.x+pad,p.y+P(8),TH.muted,14);
+      const std::string tabTxt="Tab đang chọn",selTxt="› Hàng được chọn";
+      SDL_Rect tabd{p.x+pad,rowY,W(tabTxt,16)+2*P(12),rowH2};
+      panel(tabd,12,TH.tabOn);T(tabTxt,tabd.x+P(12),tabd.y+(rowH2-P(16))/2,TH.accent,16,tabd.w-P(16));
+      const int selX=tabd.x+tabd.w+g;
+      SDL_Rect seld{selX,rowY,std::min(W(selTxt,16)+2*P(12),rightEdge-selX),rowH2};
+      panel(seld,12,TH.sel);T(selTxt,seld.x+P(12),seld.y+(rowH2-P(16))/2,TH.textHi,16,seld.w-P(24));
+      const int barX=seld.x+seld.w+g;
+      if(rightEdge-barX>P(40)){
+        SDL_Rect bar{barX,rowY+(rowH2-P(12))/2,rightEdge-barX,P(12)};
+        panel(bar,6,TH.track);panel({bar.x,bar.y,bar.w*6/10,bar.h},6,TH.bar);
+      }
+      // chu chinh / phu / mo: mot hang chu duoi cac o
+      const int legY=rowY+rowH2+P(8);int lx=p.x+pad;
+      const std::string l1="Chữ chính",l2="Chữ phụ",l3="Mờ";
+      T(l1,lx,legY,TH.text,15);lx+=W(l1,15)+P(24);
+      T(l2,lx,legY,TH.text2,15);lx+=W(l2,15)+P(24);
+      T(l3,lx,legY,TH.muted,15,std::max(0,rightEdge-lx));
+    }else{
+      SDL_Rect tabd{p.x+pad,rowY,P(150),rowH2};SDL_Rect demo{tabd.x+tabd.w+g,rowY,rightEdge-(tabd.x+tabd.w+g),rowH2};
+      panel(tabd,12,TH.tabOn);panel(demo,14,TH.card2);
+      T("Tab",tabd.x+(tabd.w-W("Tab",17))/2,tabd.y+(rowH2-P(17))/2,TH.accent,17);
+      std::string nm=std::string("Xem trước: ")+kRingNames[ringStyle_];if(ringStyle_>0&&ringColor_>0)nm+=std::string(" · ")+kRingColorNames[ringColor_];
+      T(nm,demo.x+P(10),demo.y+(rowH2-P(17))/2,TH.text,17,demo.w-P(20));
+      if(ringStyle_>0){drawRing(tabd,12,ringStyle_,17,0.55,true);drawRing(demo,14,ringStyle_,21,0.9,true);}
+    }
   }else{
-    text("Trái/Phải đổi giá trị · A áp dụng · B về danh mục",308,590,TH.muted,15);
+    T("Trái/Phải đổi giá trị · A áp dụng · B về danh mục",308,590,TH.muted,15);
   }
 }
 }

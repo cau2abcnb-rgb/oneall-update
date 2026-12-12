@@ -26,7 +26,7 @@ def log(msg):
             pass
 
 
-import gfx, api, store, auth, weblogin, native
+import gfx, api, store, auth
 sys.path.insert(0, os.path.join(HERE, ".."))
 import widget_status
 from theme import Theme, ACCENTS, MODES
@@ -35,7 +35,7 @@ from pad import Pad
 from screens import Screen, Item, ListScreen, SearchScreen, ComposeScreen, AddrScreen, CommentsScreen, QrLoginScreen, hints, badge
 
 TITLE = "TikTok By Cau2abc - Trimui Brick Pro"
-VERSION = "6.6"
+VERSION = "6.7"
 INTRO_SECS = 5.0
 # Logo mở đầu = icon của Giải trí (thay logo TikTok). Không có thì dùng icon của chính app.
 _GT_ICON = os.path.join(HERE, "..", "GiaiTri", "icon.png")
@@ -110,12 +110,6 @@ def fetch_more(feed, cfg, lib):
         if first and batches:
             break
         if s["t"] == "trend":
-            vids = native.feed("foryou", refresh=not first, want=6 if first else 20) if (auth.logged_in() and native.available()) else []
-            vids = [v for v in vids if v["id"] not in feed.ids]
-            if vids:
-                s["more"] = True
-                batches.append(vids)
-                continue
             vids = api.trending(region, seen=feed.ids, want=6 if first else 20, tries=2 if first else 4)
             s["more"] = True
             batches.append(vids)
@@ -624,50 +618,108 @@ class App:
     def _reload(self): self.close_all(); self.reload_current()
 
     # ---- tai khoan TikTok (dang nhap bang QR)
+    # NXT BrickTok đi kèm TikTok Lite (thư mục NXT_Retro_BrickTok/), dữ liệu + đăng nhập nằm trong data/bricktok.
+    # Nếu thư mục đi kèm thiếu thì dùng bản cài riêng Apps/NXT_Retro_BrickTok (dữ liệu ở userdata/ của nó).
+    BRICKTOK_DIR = None
+    BRICKTOK_DATA = None
+    BTK_DIR = "/mnt/SDCARD/Apps/BTK"          # trình duyệt WebKit + thư viện (357 MB) - cài riêng, quá lớn để đi theo OTA
+    EXT_BRICKTOK_DIR = "/mnt/SDCARD/Apps/NXT_Retro_BrickTok"
+
+    def _here(self):
+        import os
+        return os.path.dirname(os.path.abspath(auth.__file__))
+
+    def bt_dir(self):
+        import os
+        if self.BRICKTOK_DIR:
+            return self.BRICKTOK_DIR
+        bundled = os.path.join(self._here(), "NXT_Retro_BrickTok")
+        return bundled if os.path.isfile(os.path.join(bundled, "launch.sh")) else self.EXT_BRICKTOK_DIR
+
+    def bt_data(self):
+        import os
+        if self.BRICKTOK_DATA:
+            return self.BRICKTOK_DATA
+        d = self.bt_dir()
+        if d.startswith(self._here() + os.sep):
+            return os.path.join(self._here(), "data", "bricktok")
+        return os.path.join(d, "userdata")
+
+    def bricktok_ready(self):
+        import os
+        return (os.path.isfile(os.path.join(self.bt_dir(), "launch.sh"))
+                and os.path.isfile(os.path.join(self.BTK_DIR, "bin", "bricktok-web")))
+
+    def tt_logged(self):
+        """Đã đăng nhập TikTok qua BrickTok (có phiên ở native-core/session.json)"""
+        import os
+        try:
+            return os.path.getsize(os.path.join(self.bt_data(), "native-core", "session.json")) > 2
+        except OSError:
+            return False
+
     def account_label(self):
-        return ("Tài khoản: " + auth.user_label()) if auth.logged_in() else "Đăng nhập TikTok (quét QR)"
+        if self.tt_logged():
+            return "Tài khoản TikTok: đã đăng nhập"
+        if auth.QR_LOGIN_ENABLED and not self.bricktok_ready():
+            return "Đăng nhập TikTok (quét QR)"
+        return "Mở TikTok" if self.bricktok_ready() else "Mở TikTok: thiếu BrickTok"
 
     def account_action(self):
-        if auth.logged_in():
+        if self.tt_logged():
             self.open_screen(self.page_account())
-        else:
+        elif self.bricktok_ready():
+            self.start_bricktok("login")
+        elif auth.QR_LOGIN_ENABLED:
             self.open_qr_login()
+        else:
+            self.toast("Cài BrickTok (Apps/NXT_Retro_BrickTok) và BTK (Apps/BTK) trước")
 
-    def open_qr_login(self):
-        """Dang nhap bang trinh duyet that (Apps/BTK). UI thoat ma 7 -> launch.sh chay WebKit roi mo lai UI."""
-        if not weblogin.available():
-            self.toast("Cần cài Apps/BTK (BrickTok Stock) để đăng nhập TikTok", 4)
-            log("login: khong thay Apps/BTK")
-            return
-        log("login: chuyen sang trinh duyet WebKit")
-        self.exit_code = 7
+    def start_bricktok(self, action):
+        """Chạy bước đăng nhập/đăng xuất của BrickTok rồi QUAY VỀ TikTok Lite.
+        BrickTok (launch.sh đã vá) đọc <dữ liệu>/start-action: dòng 1 = login|logout, dòng 2 = return=<thư mục này>."""
+        import os
+        here = self._here()
+        ud = self.bt_data()
+        try:
+            os.makedirs(ud, exist_ok=True)
+            try: os.remove(os.path.join(ud, "login-result"))
+            except OSError: pass
+            with open(os.path.join(ud, "start-action"), "w", encoding="utf-8") as f:
+                f.write("%s\nreturn=%s\n" % (action, here))
+            d = os.path.join(here, "data"); os.makedirs(d, exist_ok=True)
+            with open(os.path.join(d, "next_app"), "w", encoding="utf-8") as f:
+                f.write(self.bt_dir() + "\n")          # launch.sh của TikTok Lite mở BrickTok khi app này thoát
+        except OSError:
+            self.toast("Không ghi được dữ liệu BrickTok"); return
+        self.toast("Đang mở TikTok để đăng nhập QR..." if action == "login" else "Đang đăng xuất TikTok...", 2)
         self.quit()
 
-    def login_result_toast(self):
-        """launch.sh ghi data/login_result.txt sau khi dang nhap xong; doc 1 lan roi xoa"""
-        p = os.path.join(store.DATA, "login_result.txt")
+    def check_login_result(self):
+        """Lần mở lại sau khi BrickTok chạy xong: báo kết quả một lần"""
+        import os
+        f = os.path.join(self.bt_data(), "login-result")
         try:
-            with open(p) as f:
-                r = f.read().strip()
-            os.remove(p)
-        except Exception:
+            r = open(f, encoding="utf-8").read().strip()
+            os.remove(f)
+        except OSError:
             return
-        msg = {"ok": "Đã đăng nhập TikTok",
-               "nosession": "Chưa đăng nhập được - quét QR rồi chờ trang TikTok tải xong",
-               "nobtk": "Không tìm thấy Apps/BTK",
-               "runtime": "Runtime WebKit của BTK lỗi - xem data/web-login.log"}.get(r, "Đăng nhập: " + r)
-        self.toast(msg, 4)
+        if r == "ok":
+            self.toast("TikTok: thao tác thành công" + (" - đã đăng nhập" if self.tt_logged() else ""), 4)
+        elif r == "fail":
+            self.toast("TikTok: chưa đăng nhập được - xem BrickTok/userdata/tiktok.log", 5)
+
+    def open_qr_login(self):
+        self.open_screen(QrLoginScreen(on_done=self._login_done))
 
     def _login_done(self):
         self.hud_dirty = True
         self.render_hud()
 
     def page_account(self):
-        def out():
-            auth.logout(); self.close_screen(); self.toast("Đã đăng xuất TikTok")
-        items = [Item("Đã đăng nhập: " + auth.user_label(), kind="info"),
-                 Item("Đăng nhập lại bằng QR", act=lambda: (self.close_screen(), self.open_qr_login()), icon="user"),
-                 Item("Đăng xuất", act=out, icon="pause")]
+        items = [Item("Đã đăng nhập TikTok (qua BrickTok)", kind="info"),
+                 Item("Đăng nhập lại bằng QR", act=lambda: self.start_bricktok("login"), icon="user"),
+                 Item("Đăng xuất", act=lambda: self.start_bricktok("logout"), icon="pause")]
         return ListScreen("Tài khoản TikTok", items, dock="right", pause=False, backdrop=False, width=470,
                           footer=[("A", "Chọn"), ("B", "Quay lại")])
 
@@ -1434,7 +1486,6 @@ class App:
         for ev in self.mpv.read():
             self.on_mpv(ev)
         log("start: screen %dx%d backend=%s" % (self.W, self.H, gfx.BACKEND_NAME))
-        self.login_result_toast()
         # first feed starts loading right away, in the background, while the intro plays
         feed = self.feed_topics()
         # Co video luu gan day (con tuoi): hien ngay, tai feed moi o nen roi bo sung
@@ -1506,6 +1557,9 @@ class App:
         now = time.time()
         if self.mode == "intro":
             self.intro_tick(); return
+        if not getattr(self, "_login_checked", False) and self.mode == "run":
+            self._login_checked = True
+            self.check_login_result()
         if now - self.batt_t >= 30:
             self.update_saver()
         if self.toast_until and now > self.toast_until:
@@ -1553,7 +1607,7 @@ class App:
                 try: self.on_mpv(ev)
                 except Exception as e: log("mpv ev error: %r" % (e,))
             if not self.mpv.alive:
-                log("mpv gone"); return self.exit_code if not self.running else 3
+                log("mpv gone"); return 0 if not self.running else 3
             if self.pad.fileno() < 0 or pf in r or True:
                 for n, st in self.pad.read() + self.pad.repeats():
                     try: self.on_pad(n, st)

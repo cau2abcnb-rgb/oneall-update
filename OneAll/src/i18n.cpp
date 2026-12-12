@@ -82,9 +82,10 @@ const char* const kPairs[][2] = {
   {"Màu nhấn","Accent color"},{"Bo góc","Corner radius"},{"Độ bo của thẻ, nút và hộp thoại","Roundness of cards, buttons and dialogs"},
   {"Thanh hướng dẫn phím","Button hint bar"},{"Dòng gợi ý nút bấm ở cuối màn hình","Button hints at the bottom of the screen"},
   {"BẬT","ON"},{"TẮT","OFF"},{"Dạng xem ứng dụng","App view"},{"Lưới hoặc danh sách ở tab Ứng dụng","Grid or list on the Apps tab"},
-  {"Lưới","Grid"},{"Danh sách","List"},{"Cỡ hiển thị ứng dụng","App size"},
-  {"Cỡ chữ + số cột ở tab Ứng dụng: Rất bé - Bé - Vừa - Khá to - To - Rất to (◄ ► để đổi)","Text size + columns on the Apps tab: Tiny - Small - Medium - Large - Larger - Huge (◄ ► to change)"},
-  {"Rất bé","Tiny"},{"Bé","Small"},{"Vừa","Medium"},{"Khá to","Large"},{"To","Larger"},{"Rất to","Huge"},{"Cỡ hiển thị: ","Display size: "},{"Cỡ hiển thị ứng dụng: ","App size: "},
+  {"Lưới","Grid"},{"Danh sách","List"},
+  
+  {"Cỡ chữ","Text size"},{"Cỡ chữ toàn bộ One All (Rất bé → Rất to, ◄ ► để đổi); tab Ứng dụng đổi cả số cột","Text size for all of One All (Tiny → Huge, ◄ ► to change); the Apps tab also changes its columns"},{"Cỡ chữ: ","Text size: "},
+  {"Rất bé","Tiny"},{"Bé","Small"},{"Vừa","Medium"},{"Khá to","Large"},{"To","Larger"},{"Rất to","Huge"},{"Cỡ hiển thị: ","Display size: "},
   {"Kiểu icon ứng dụng","App icon style"},{"Gốc · iOS · 3D · Kính · Tròn cho icon tab Ứng dụng","Original · iOS · 3D · Glass · Round for Apps tab icons"},
   {"Icon cho app không có icon","Icon for apps without one"},{"Icon mẫu theo nhóm Game, Công cụ, Fix, Khác","Sample icons by group: Game, Tools, Fix, Other"},
   {"Khung trống, hiện chữ cái đầu của tên app","Empty frame showing the first letter of the name"},

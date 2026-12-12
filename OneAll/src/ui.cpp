@@ -129,6 +129,12 @@ void UI::pollNotify(){
   startNotifyJob(false);
 }
 // Chấm đỏ có viền sáng, nhấp nhẹ để dễ thấy.
+// v1.8.8: thư mục của app (Apps/<tên>) có nằm trong danh sách lỗi của Tổng quản không.
+bool UI::gameHasErr(const AppEntry& a) const{
+  std::string p=a.path;while(!p.empty()&&p.back()=='/')p.pop_back();
+  const size_t k=p.find_last_of('/');const std::string folder=k==std::string::npos?p:p.substr(k+1);
+  return std::find(preyFolders_.begin(),preyFolders_.end(),folder)!=preyFolders_.end();
+}
 void UI::drawBadge(int cx,int cy,int r){
   if(!renderer_||r<3)return;
   cy+=dyOff_;
@@ -226,16 +232,14 @@ void UI::drawIcon(const AppEntry&a,int x,int y,int S,bool sel){
     std::string ch=nm.substr(0,n);if(n==1)ch[0]=(char)std::toupper(c0);int sz=S>=56?28:(S>=40?20:16);int tw=textWidth(ch,sz);text(ch,x+(S-tw)/2,y+(int)((S-sz*1.25)/2),TH.accent,sz);}
 }
 void UI::clearTextCache(){for(auto&kv:textCache_)if(kv.second.tex)SDL_DestroyTexture(kv.second.tex);textCache_.clear();}
-// Co chu theo \"Cỡ hiển thị\": moi cỡ (size) quy ve pixel co so (16/21/30 nhu truoc), nhan he so tk().
-// Tk()=1 (mac dinh) cho ket qua giong het ban cu; khac 1 thi chu doi co that su, khong chi nhay theo nguong.
 void UI::text(const std::string&s0,int x,int y,SDL_Color color,int size){const std::string s=tr(s0);
-  if(!renderer_||s.empty()||!font_.ok())return;
-  const float px=basePxFor(size)*tk();
-  char head[40];std::snprintf(head,sizeof(head),"t%d|%02x%02x%02x%02x|",(int)std::lround(px*10),color.r,color.g,color.b,color.a);std::string key=head+s;
+  if(!renderer_||s.empty())return;
+  int sel=size>=28?2:(size<=17?0:1);const FontFace*f=sel==2?&largeFont_:(sel==0?&smallFont_:&font_);if(!f->ok())f=&font_;if(!f->ok())return;
+  char head[24];std::snprintf(head,sizeof(head),"%d|%02x%02x%02x%02x|",sel,color.r,color.g,color.b,color.a);std::string key=head+s;
   auto it=textCache_.find(key);
   if(it==textCache_.end()){
     if(textCache_.size()>700)clearTextCache(); // giữ RAM thấp trên máy 1 GB
-    SDL_Surface*surf=font_.render(s,color,px);TextTex tt;if(surf){tt.tex=SDL_CreateTextureFromSurface(renderer_,surf);tt.w=surf->w;tt.h=surf->h;SDL_FreeSurface(surf);}
+    SDL_Surface*surf=f->render(s,color);TextTex tt;if(surf){tt.tex=SDL_CreateTextureFromSurface(renderer_,surf);tt.w=surf->w;tt.h=surf->h;SDL_FreeSurface(surf);}
     it=textCache_.emplace(key,tt).first;
   }
   if(it->second.tex){SDL_Rect r{x,y+dyOff_,it->second.w,it->second.h};SDL_RenderCopy(renderer_,it->second.tex,nullptr,&r);}
@@ -256,11 +260,7 @@ const ZoomLv&zoomLv(int z){return kZoom[std::clamp(z,-2,3)+2];}
 int UI::gridCols() const{return zoomLv(zoom_).cols;}
 int UI::listRowH() const{return zoomLv(zoom_).rowH;}
 std::string UI::zoomLabel() const{return std::string(zoomLv(zoom_).name);}
-// Co chu toan app theo "Cỡ hiển thị ứng dụng": Rất bé..Rất to (zoom -2..3). Mac dinh (Vừa) = 1.0 nen khong doi gi.
-float UI::textScaleFor(int z){static const float K[6]={0.85f,0.92f,1.0f,1.12f,1.25f,1.4f};return K[std::clamp(z,-2,3)+2];}
-void UI::applyZoomText(){textK_=textScaleFor(zoom_);}
 void UI::textPx(const std::string&s0,int x,int y,SDL_Color color,int px){const std::string s=tr(s0);
-  px=(int)std::lround(px*tk());
   if(!renderer_||s.empty()||!font_.ok())return;px=std::clamp(px,8,64);
   char head[32];std::snprintf(head,sizeof(head),"p%d|%02x%02x%02x%02x|",px,color.r,color.g,color.b,color.a);std::string key=head+s;
   auto it=textCache_.find(key);
@@ -271,7 +271,7 @@ void UI::textPx(const std::string&s0,int x,int y,SDL_Color color,int px){const s
   }
   if(it->second.tex){SDL_Rect r{x,y+dyOff_,it->second.w,it->second.h};SDL_RenderCopy(renderer_,it->second.tex,nullptr,&r);}
 }
-int UI::textWidthPx(const std::string&s0,int px){const std::string s=tr(s0);px=(int)std::lround(px*tk());return font_.ok()?font_.width(s,(float)std::clamp(px,8,64)):0;}
+int UI::textWidthPx(const std::string&s0,int px){const std::string s=tr(s0);return font_.ok()?font_.width(s,(float)std::clamp(px,8,64)):0;}
 std::string UI::fitPx(const std::string&s0,int maxW,int px){
   if(maxW<=0)return std::string();if(textWidthPx(s0,px)<=maxW)return s0;
   std::vector<size_t> cuts;for(size_t k=0;k<s0.size();++k)if((static_cast<unsigned char>(s0[k])&0xC0)!=0x80)cuts.push_back(k);
@@ -385,7 +385,7 @@ void UI::input(AppManager&manager,const std::vector<AppEntry>&apps){
   }
   // Giữ D-pad để cuộn nhanh.
   if(window_&&heldDir_&&SDL_GetTicks()>=nextRepeat_){nextRepeat_=SDL_GetTicks()+90;handleAction(heldDir_,manager,apps);}
-  if(window_&&(page_==3||page_==4)){if(cursor_<scroll_)scroll_=cursor_;if(cursor_>=scroll_+5)scroll_=cursor_-4;}
+  if(window_&&(page_==3||page_==4)){int vis=settingsVisible();if(cursor_<scroll_)scroll_=cursor_;if(cursor_>=scroll_+vis)scroll_=cursor_-vis+1;}
   if(window_&&(page_==1||page_==2)){int rowH=listRowH();int visible=page_==2?7:(page_==1&&grid_?(gridCols()*3):std::max(1,466/rowH));if(cursor_<scroll_)scroll_=cursor_;if(cursor_>=scroll_+visible)scroll_=cursor_-visible+1;}
 }
 void UI::handleAction(int action,AppManager&manager,const std::vector<AppEntry>&apps){
@@ -494,7 +494,7 @@ void UI::handleAction(int action,AppManager&manager,const std::vector<AppEntry>&
   if(page_==1&&action==7){menu_=true;menuCursor_=0;return;}
   if(page_==1&&action==8){selMode_=true;sel_.clear();setToast("Chế độ chọn nhiều: A chọn, X tất cả, SELECT áp dụng");return;}
   if(page_==0&&action==8){startWifiJob("toggle");return;}
-  if((action==8||action==9)&&(page_==1||page_==3)){zoom_=std::clamp(zoom_+(action==8?1:-1),-2,3);applyZoomText();saveSettings();setToast("Cỡ hiển thị: "+zoomLabel());return;}
+  if((action==8||action==9)&&(page_==1||page_==3)){zoom_=std::clamp(zoom_+(action==8?1:-1),-2,3);saveSettings();setToast("Cỡ hiển thị: "+zoomLabel());return;}
   if(action!=5)return;
   if(page_==5){if(cursor_>=0&&cursor_<(int)relaxItems_.size()){std::string msg;launchPid_=manager.launchBuiltin(relaxItems_[cursor_],msg);setToast(msg);}return;}
   if(page_==1){if(cursor_<(int)apps.size()){std::string msg;launchPid_=manager.launch(apps[cursor_],msg);setToast(msg);}return;}
@@ -688,7 +688,7 @@ void UI::drawOtaModal(){
   text(otaDone_?"A / B: đóng":"Đang xử lý — vui lòng đợi, chưa thao tác được...",box.x+28,box.y+250,otaDone_?TH.muted:TH.warn,16);
 }
 void UI::renderPage(AppManager&,const std::vector<AppEntry>&apps,const SystemSnapshot&s){
-  iconLoads_=0;
+  iconLoads_=0;cards_.clear();
   SDL_SetRenderDrawColor(renderer_,TH.bg.r,TH.bg.g,TH.bg.b,255);SDL_RenderClear(renderer_);
   if(bgTex_){SDL_Rect full{0,0,1024,768};SDL_RenderCopy(renderer_,bgTex_,nullptr,&full);} // ảnh nền (v1.3.0), nằm dưới khung chính
   panel({22,18,980,732},22,winColor());
@@ -730,11 +730,11 @@ void UI::renderPage(AppManager&,const std::vector<AppEntry>&apps,const SystemSna
     }else drawDashWidgets(apps);
   }else if(page_==1){
     if(selMode_)text("CHỌN NHIỀU  ·  đã chọn "+std::to_string(sel_.size())+"/"+std::to_string(apps.size())+"  ·  A chọn  ·  X tất cả  ·  SELECT áp dụng  ·  B thoát",56,174,TH.warn,16);else {static const char* gn[]={"Tất cả","★ Yêu thích","Game","Công cụ","Fix","Khác"};text("Ứng dụng: "+std::to_string(apps.size())+"  ·  Nhóm: "+gn[groupFilter_]+(search_.empty()?std::string():"  ·  Tìm: \""+shortName(search_,16)+"\"")+"  ·  A mở  ·  X tùy chọn",56,174,TH.text2,16);}
-    appsTab_=true;
     int base=194;if(grid_){const ZoomLv&Z=zoomLv(zoom_);int cols=Z.cols;int visible=cols*3;int cardW=(916-(cols-1)*12)/cols;int start=std::min(scroll_,std::max(0,(int)apps.size()-visible));int shown=0;
-      for(int i=start;i<(int)apps.size()&&shown<visible;i++,shown++){int col=shown%cols,row=shown/cols;SDL_Rect r{50+col*(cardW+12),base+row*145,cardW,128};panel(r,16,i==cursor_?TH.sel:TH.card);
+      for(int i=start;i<(int)apps.size()&&shown<visible;i++,shown++){int col=shown%cols,row=shown/cols;SDL_Rect r{50+col*(cardW+12),base+row*145,cardW,128};cards_.push_back({apps[i].path,r});panel(r,16,i==cursor_?TH.sel:TH.card);
         const int tS=Z.title,sS=Z.sub,S=Z.icon;int ix=r.x+r.w-S-12;drawIcon(apps[i],ix,r.y+(r.h-S)/2,S,i==cursor_);
         const bool upd=appUpd_.count(apps[i].id)>0;if(upd)drawBadge(ix+S-3,r.y+(r.h-S)/2+3,cols==2?9:8);
+        if(gameHasErr(apps[i]))drawBadge(r.x+18,r.y+18,cols==2?9:8);   // v1.8.8: chấm đỏ: game này có lỗi (chim báo)
         const int h1=(int)(tS*1.3),h2=(int)(sS*1.3),blockH=h1+6+h2+4+h2;const int ty=r.y+std::max(6,(r.h-blockH)/2),sy=ty+h1+6,hy=sy+h2+4;
         const int bx=r.x+12,tx=bx+textWidthPx("[ ]",sS)+8;
         textPx(selMode_?(sel_.count(apps[i].id)?"[x]":"[ ]"):(i==cursor_?"●":"○"),bx,ty+(h1-h2)/2,i==cursor_?TH.accent:TH.muted,sS);
@@ -743,9 +743,10 @@ void UI::renderPage(AppManager&,const std::vector<AppEntry>&apps,const SystemSna
         textPx(fitPx(st,ix-bx-8,sS),bx,sy,upd?TH.warn:(apps[i].hidden?TH.good:TH.text2),sS);
         textPx("A  Mở",bx,hy,TH.muted,sS);}}
     else{const ZoomLv&Z=zoomLv(zoom_);int rowH=Z.rowH;int visible=std::max(1,466/rowH);int start=std::min(scroll_,std::max(0,(int)apps.size()-visible));
-      for(int i=start;i<(int)apps.size()&&i<start+visible;i++){SDL_Rect r{52,base+(i-start)*rowH,916,rowH-8};panel(r,12,i==cursor_?TH.sel:TH.card);
+      for(int i=start;i<(int)apps.size()&&i<start+visible;i++){SDL_Rect r{52,base+(i-start)*rowH,916,rowH-8};cards_.push_back({apps[i].path,r});panel(r,12,i==cursor_?TH.sel:TH.card);
         const int fs=Z.fs,sm=Z.small;int S=rowH-16;const int mw=textWidthPx("[x]",fs)+4;const int ixx=r.x+12+mw;
         drawIcon(apps[i],ixx,r.y+(rowH-8-S)/2,S,i==cursor_);const bool upd=appUpd_.count(apps[i].id)>0;if(upd)drawBadge(ixx+S-2,r.y+(rowH-8-S)/2+3,zoom_<=-1?6:7);
+        if(gameHasErr(apps[i]))drawBadge(r.x+r.w-20,r.y+rowH/2,zoom_<=-1?6:7);   // v1.8.8: chấm đỏ: game này có lỗi
         const int ty=r.y+std::max(2,(rowH-8-(int)(fs*1.3))/2),sy=r.y+std::max(2,(rowH-8-(int)(sm*1.3))/2);
         textPx(selMode_?(sel_.count(apps[i].id)?"[x]":"[ ]"):(i==cursor_?"›":"·"),r.x+12,ty,i==cursor_?TH.accent:TH.muted,fs);
         const int nx=ixx+S+12;const int nMax=(upd?r.x+512:r.x+632)-nx;
@@ -753,7 +754,6 @@ void UI::renderPage(AppManager&,const std::vector<AppEntry>&apps,const SystemSna
         if(upd)textPx(fitPx("Có bản mới",116,sm),r.x+520,sy,TH.warn,sm);
         textPx(fitPx(apps[i].group,172,sm),r.x+640,sy,TH.muted,sm);
         textPx(apps[i].hidden?"ẨN":"HIỆN",r.x+820,sy,apps[i].hidden?TH.good:TH.text2,sm);}}
-    appsTab_=false;
     if(apps.empty())text("Không tìm thấy app: config.json trong Apps/ (Stock, SpruceOS) hoặc .pak trong Tools/<máy>/ (NextUI).",64,230,TH.text2,20);
   }else if(page_==2){text("Chẩn đoán tĩnh — không tự chạy app, không khẳng định sửa được mọi lỗi.",56,174,TH.text2,16);int start=std::min(scroll_,std::max(0,(int)apps.size()-7));for(int i=start;i<(int)apps.size()&&i<start+7;i++){SDL_Rect r{52,198+(i-start)*62,916,54};panel(r,12,i==cursor_?TH.sel:TH.card);text(i==cursor_?"›":"·",r.x+18,r.y+14,i==cursor_?TH.accent:TH.muted,21);text(shortName(apps[i].name),r.x+54,r.y+14,TH.text,18);text("A  Kiểm tra",r.x+790,r.y+16,TH.text2,14);}if(apps.empty())text("Không có ứng dụng để kiểm tra.",64,230,TH.text2,20);
   }else if(page_==5){
