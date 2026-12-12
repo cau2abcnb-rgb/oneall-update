@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.8.9
+Số phiên bản **1.8.9** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`. TikTok Lite giữ **6.7**.
+
+- **Chim đi tuần đậu yên**: mỗi lượt tuần tra kéo dài đúng 10 giây, tối đa 3 điểm đậu. Giữa các điểm chim chỉ bay 0,9 giây, còn lại đậu yên (không vỗ cánh liên tục).
+- **Chim về tổ đúng lúc**: hết 10 giây (hoặc khi bấm phím) chim về tổ, không còn chờ 5 phút.
+- **Chu kỳ khoảng 30 giây**: sau khi về tổ, khoảng 30 giây sau chim lại bay ra (trước đây 10–15 giây khi đi tuần).
+- **Giảm giật**: quét thư mục Apps chạy mỗi 5 giây (trước là 2 giây), ít khựng hình hơn khi chim đang bay.
+- Kiểm thử `tests/bird_hunt_test.cpp` cập nhật theo chu kỳ 30–33 giây.
+
 ## v1.8.8
 Số phiên bản **1.8.8** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`. TikTok Lite giữ **6.7** (phiên bản riêng của app); chỉ sửa lỗi hiển thị phiên bản sai (6.6 → 6.7) ở Menu > Phiên bản.
 
