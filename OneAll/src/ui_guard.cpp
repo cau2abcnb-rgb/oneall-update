@@ -382,7 +382,7 @@ void UI::drawHunt(){
   }
   const double nx=birdRect_.x+birdRect_.w/2.0,ny=birdRect_.y+birdRect_.h/2.0;
   const int n=(int)quest_.size();
-  const Uint32 total=(Uint32)std::clamp(n*5000,30000,60000),per=total/n,t=now-huntStart_;
+  const Uint32 total=10000,per=total/n,t=now-huntStart_;   // v1.8.9: tuần tra 10 giây, đậu yên giữa các điểm
   const int i=std::min(n-1,(int)(std::min(t,total)/per));
   const QuestStop&q=quest_[i];
   std::string err;for(const auto&l:preyLines_)if(l.rfind(q.folder+": ",0)==0){err=l;break;}
@@ -401,7 +401,7 @@ void UI::drawHunt(){
     }
   }else{
     p=flyBetween(now-questBack_,questFx_,questFy_,nx,ny,1200);msg="Về tổ báo cáo đây!";
-    if(!p.flying){huntStart_=0;questBack_=0;huntNext_=now+300000;questReportEnd_=now+15000;return;}   // 5 phút sau mới đi lại
+    if(!p.flying){huntStart_=0;questBack_=0;huntNext_=now+(Uint32)(huntDelaySec(huntSeed_++)*1000.0);questReportEnd_=now+15000;return;}   // v1.8.9: khoảng 30 giây sau mới bay lại
   }
   const int bw0=(int)std::lround(birdRect_.w*p.scale),bh0=(int)std::lround(birdRect_.h*p.scale*(p.flying?1.0+0.05*std::sin(now/45.0):1.0));
   const SDL_Rect br{(int)std::lround(p.cx-bw0/2.0),(int)std::lround(p.cy-bh0/2.0),bw0,bh0};
@@ -419,7 +419,8 @@ void UI::startQuest(Uint32 now){
   }else{                                               // tab khác: đậu trên thanh tab
     for(int k=0;k<(int)viewApps_.size()&&k<12;k++)add(viewApps_[k],48+(k%6)*155+73,104);
   }
-  if(quest_.empty()){huntNext_=now+60000;return;}
+  if(quest_.empty()){huntNext_=now+30000;return;}
+  if(quest_.size()>3)quest_.resize(3);   // v1.8.9: tối đa 3 điểm đậu trong 10 giây
   huntStart_=now;trickT0_=0;
 }
 void UI::drawQuestReport(){

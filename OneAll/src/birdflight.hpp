@@ -74,8 +74,8 @@ struct HuntPose{double cx{0}, cy{0}, scale{1}, angle{0}; bool flying{false}, cau
 // 64-bit -> 32-bit trộn bit (splitmix kiểu đơn giản), để chọn ngẫu nhiên có thể kiểm thử.
 inline uint32_t huntMix(uint32_t x){x+=0x9E3779B9u;x=(x^(x>>16))*0x85EBCA6Bu;x=(x^(x>>13))*0xC2B2AE35u;return x^(x>>16);}
 inline double huntUnit(uint32_t seed){return (huntMix(seed)>>8)/16777216.0;}   // [0,1)
-// Khoảng cách giữa hai lần kiểm tra: 10-15 giây.
-inline double huntDelaySec(uint32_t seed){return 10.0+5.0*huntUnit(seed);}   // v1.8.8: 10-15 giây một lần kiểm tra
+// Khoảng cách giữa hai lượt bay ra kiểm tra: khoảng 30 giây (30-33 giây, ngẫu nhiên nhẹ).
+inline double huntDelaySec(uint32_t seed){return 30.0+3.0*huntUnit(seed);}
 // Vị trí con sâu: trong vùng menu, tránh mép và header.
 inline void huntTarget(uint32_t seed,double&bx,double&by){bx=120.0+780.0*huntUnit(seed*7u+1u);by=230.0+410.0*huntUnit(seed*13u+5u);}
 

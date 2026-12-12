@@ -47,8 +47,8 @@ int main(){
   CK(tgtOk,"con sâu luôn nằm trong vùng menu");
   // --- lịch: mỗi lần săn cách nhau 5-10 giây
   bool delayOk=true;std::set<long> distinct;
-  for(uint32_t s=1;s<=2000;s++){double d=huntDelaySec(s);if(d<10.0||d>15.0)delayOk=false;distinct.insert((long)(d*100));}
-  CK(delayOk,"khoảng cách giữa hai lần săn trong 5-10 giây");
+  for(uint32_t s=1;s<=2000;s++){double d=huntDelaySec(s);if(d<30.0||d>33.0)delayOk=false;distinct.insert((long)(d*100));}
+  CK(delayOk,"khoảng cách giữa hai lần bay ra khoảng 30 giây");
   CK(distinct.size()>100,"khoảng cách thay đổi ngẫu nhiên (không cố định)");
   // --- câu nói: không rỗng, không quá dài, ngẫu nhiên
   std::set<std::string> lines;bool lenOk=true;
