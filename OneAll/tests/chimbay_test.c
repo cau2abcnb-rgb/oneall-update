@@ -92,6 +92,8 @@ int main(void) {
       CK(fabs(b.x - home.x) < 0.01 && fabs(b.y - home.y) < 0.01 && fabs(b.scale - home.scale) < 1e-9 && b.deg == kRestDeg && b.ang == 0.0, "ha canh: dung cho dau, canh xep");
       CK(worst < 12.0, "duong bay lien mach (khong nhay vot)");
       CK(inside, "chim bay trong man hinh");
+      { Pose m; double far = 0; for (double t = 0; t <= len; t += 0.05) { fly_pose(&e, &h, t, len, d, &m); double q = hypot(m.x - (h.x + h.t->cx), m.y - (h.y + h.t->h * 0.5)); if (q > far) far = q; }
+        CK(far < 420.0, "chim luon quanh icon One All"); }
       CK(dmax - dmin >= 40.0, "co vo canh khi bay");
     }
   }

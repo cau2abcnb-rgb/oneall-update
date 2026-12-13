@@ -6,6 +6,7 @@ Số phiên bản **1.9.6** ở `VERSION`, `src/common.hpp`, `config.json`, `Rel
 - Nút **"Mở TikTok"** đổi thành **"Đăng nhập TikTok"**.
 - **Không hiện mã QR**: nguyên nhân CHƯA xác định chắc (trang QR do trình duyệt trong `Apps/BTK` vẽ). Đã sửa một nguyên nhân khả nghi: BrickTok và trình duyệt kế thừa `HOME`, `PATH`, `LD_LIBRARY_PATH`, `MPV_HOME` của TikTok Lite / One All; nay được trả về môi trường gốc.
 - Đăng nhập thất bại thì ghi `/mnt/SDCARD/bricktok_login_debug.log` (log, `start-web.sh`, danh sách file BTK; không có cookie/session).
+- **Chim ngoài menu máy không hiện**: `chimbay` nay nhận icon One All rộng 48-330 px (trước 72-300), cả khi menu kéo icon thành hình vuông, và vẫn dò khi màn hình có chuyển động. Chim lượn **quanh icon One All** 10 giây rồi đậu 30 giây. Chưa thử trên máy thật.
 - **Không tải được video** (`'dict' object has no attribute 'strip'`): nguồn TikWM có lúc trả tiêu đề dạng object; nay đọc an toàn.
 
 ## v1.9.5

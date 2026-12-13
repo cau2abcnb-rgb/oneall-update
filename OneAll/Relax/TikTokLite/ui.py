@@ -36,8 +36,7 @@ from screens import Screen, Item, ListScreen, SearchScreen, ComposeScreen, AddrS
 
 TITLE = "TikTok By Cau2abc - Trimui Brick Pro"
 VERSION = "6.7"
-# v6.8: intro ngan hon (2.5s; 1s khi vua quay ve tu dang nhap) - truoc day luon 5s
-INTRO_SECS = 1.0 if os.environ.get("TT_RET_MARK") else 2.5
+INTRO_SECS = 5.0
 # Logo mở đầu = icon của Giải trí (thay logo TikTok). Không có thì dùng icon của chính app.
 _GT_ICON = os.path.join(HERE, "..", "GiaiTri", "icon.png")
 LOGO_PATH = _GT_ICON if os.path.exists(_GT_ICON) else os.path.join(HERE, "icon.png")
@@ -610,7 +609,6 @@ class App:
             Item("Tải lại nguồn video", act=self._reload, icon="download"),
             Item("Tải lại bằng cách khác", sub=api.method_label(), act=self.alt_reload, icon="download"),
             Item(self.account_label(), act=self.account_action, icon="user"),
-            Item("Mở BrickTok (video & tài khoản của tôi)", act=self.open_bricktok_ui, icon="play"),
             Item("Cài đặt", act=lambda: self.open_screen(self.settings_root()), icon="gear"),
             Item("Trợ giúp phím", act=lambda: self.open_screen(self.help_screen()), icon="note"),
             Item("Thoát ứng dụng", act=self.quit, icon="pause"),
@@ -671,19 +669,13 @@ class App:
         if self.tt_logged():
             self.open_screen(self.page_account())
         elif self.bricktok_ready():
-            self.start_bricktok("login", into_ui=True)
+            self.start_bricktok("login")
         elif auth.QR_LOGIN_ENABLED:
             self.open_qr_login()
         else:
             self.toast("Cài BrickTok (Apps/NXT_Retro_BrickTok) và BTK (Apps/BTK) trước")
 
-    def open_bricktok_ui(self):
-        """v6.8: mo thang giao dien BrickTok (feed/tai khoan that cua ban). Chua dang nhap -> dang nhap QR roi vao thang."""
-        if not self.bricktok_ready():
-            self.toast("Cài BrickTok (Apps/NXT_Retro_BrickTok) và BTK (Apps/BTK) trước"); return
-        self.start_bricktok("" if self.tt_logged() else "login", into_ui=True)
-
-    def start_bricktok(self, action, into_ui=False):
+    def start_bricktok(self, action):
         """Chạy bước đăng nhập/đăng xuất của BrickTok rồi QUAY VỀ TikTok Lite.
         BrickTok (launch.sh đã vá) đọc <dữ liệu>/start-action: dòng 1 = login|logout, dòng 2 = return=<thư mục này>."""
         import os
@@ -693,23 +685,14 @@ class App:
             os.makedirs(ud, exist_ok=True)
             try: os.remove(os.path.join(ud, "login-result"))
             except OSError: pass
-            sa = os.path.join(ud, "start-action")
-            if into_ui:
-                # khong co "return=" -> BrickTok chay buoc login (neu co) roi VAO THANG giao dien BrickTok
-                if action:
-                    with open(sa, "w", encoding="utf-8") as f: f.write("%s\n" % action)
-                else:
-                    try: os.remove(sa)
-                    except OSError: pass
-            else:
-                with open(sa, "w", encoding="utf-8") as f:
-                    f.write("%s\nreturn=%s\n" % (action, here))
+            with open(os.path.join(ud, "start-action"), "w", encoding="utf-8") as f:
+                f.write("%s\nreturn=%s\n" % (action, here))
             d = os.path.join(here, "data"); os.makedirs(d, exist_ok=True)
             with open(os.path.join(d, "next_app"), "w", encoding="utf-8") as f:
                 f.write(self.bt_dir() + "\n")          # launch.sh của TikTok Lite mở BrickTok khi app này thoát
         except OSError:
             self.toast("Không ghi được dữ liệu BrickTok"); return
-        self.toast("Đang mở BrickTok..." if not action else ("Đang mở trang đăng nhập TikTok, chờ mã QR..." if action == "login" else "Đang đăng xuất TikTok..."), 2)
+        self.toast("Đang mở trang đăng nhập TikTok, chờ mã QR..." if action == "login" else "Đang đăng xuất TikTok...", 2)
         self.quit()
 
     def check_login_result(self):
@@ -738,8 +721,7 @@ class App:
 
     def page_account(self):
         items = [Item("Đã đăng nhập TikTok (qua BrickTok)", kind="info"),
-                 Item("Mở BrickTok (video & tài khoản của tôi)", act=self.open_bricktok_ui, icon="play"),
-                 Item("Đăng nhập lại bằng QR", act=lambda: self.start_bricktok("login", into_ui=True), icon="user"),
+                 Item("Đăng nhập lại bằng QR", act=lambda: self.start_bricktok("login"), icon="user"),
                  Item("Đăng xuất", act=lambda: self.start_bricktok("logout"), icon="pause")]
         return ListScreen("Tài khoản TikTok", items, dock="right", pause=False, backdrop=False, width=470,
                           footer=[("A", "Chọn"), ("B", "Quay lại")])
@@ -1136,7 +1118,6 @@ class App:
         self.open_screen(ListScreen("Chia sẻ", items, footer=[("B", "Đóng")], height=330, pause=False))
 
     def quit(self):
-        log("quit: nguoi dung chon thoat")
         self.running = False
         self.mpv.cmd("quit", 0)
 
@@ -1225,11 +1206,6 @@ class App:
             if ev.get("reason") == "error":
                 self.on_video_error(ev.get("file_error") or "error")
         elif e == "shutdown":
-            # v6.8: mpv tu tat (khong phai do nguoi dung chon Thoat) -> ma 3: launch.sh mo lai mpv + giao dien
-            # thay vi am tham thoat ve One All (nguyen nhan "dang nhap xong la thoat ra").
-            if self.running:
-                self.exit_code = 3
-                log("mpv shutdown ngoai y muon -> exit 3 (launch.sh se mo lai)")
             self.running = False
 
     def relayout(self):
