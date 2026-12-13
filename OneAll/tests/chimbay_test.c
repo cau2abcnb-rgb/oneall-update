@@ -51,16 +51,14 @@ int main(void) {
     Hit n; memset(&n, 0, sizeof n); CK(!tpl_find(&e, fb, &ts, &n), "tab khong co One All: khong nhan nham");
   }
 
-  // ---- Chu kỳ: bay 10-15 giây (ngẫu nhiên) -> đậu đúng 30 giây -> bay lại
+  // ---- Chu kỳ (v1.9.4): bay ĐÚNG 10 giây -> đậu đúng 30 giây -> bay lại
   {
-    int in_range = 1; double lo = 1e9, hi = -1e9;
+    int exact = 1;
     for (uint32_t seed = 1; seed <= 500; seed++) {
       Cycle c; memset(&c, 0, sizeof c); c.rng = seed * 2654435761u; cyc_fly(&c, 0.0);
-      if (c.len < 10.0 || c.len > 15.0) in_range = 0;
-      if (c.len < lo) lo = c.len; if (c.len > hi) hi = c.len;
+      if (fabs(c.len - 10.0) > 1e-9) exact = 0;
     }
-    CK(in_range, "moi luot bay dai tu 10 den 15 giay");
-    CK(hi - lo > 3.0, "do dai luot bay ngau nhien that (khong co dinh)");
+    CK(exact, "moi luot bay dung 10 giay (khong ngau nhien)");
     Cycle c; memset(&c, 0, sizeof c); c.rng = 12345; cyc_fly(&c, 100.0);
     double flen = c.len, t1 = -1, t2 = -1; int phase = 0;
     for (double now = 100.0; now < 200.0 && phase < 2; now += 0.01) {
@@ -80,7 +78,7 @@ int main(void) {
     menu(1, 300, 300, 180);
     Hit h; memset(&h, 0, sizeof h); CK(tpl_find(&e, fb, &ts, &h), "tim o One All cho duong bay");
     Pose home; perch_pose(&h, &home);
-    for (int li = 100; li <= 150; li += 25) for (int d = -1; d <= 1; d += 2) {
+    for (int li = 100; li <= 100; li += 25) for (int d = -1; d <= 1; d += 2) {
       double len = li / 10.0, worst = 0, dmin = 99, dmax = -99; int n = 0, inside = 1; Pose pr; memset(&pr, 0, sizeof pr);
       for (double t = 0; t <= len + 1e-9; t += 1.0 / 60.0) {
         Pose p; fly_pose(&e, &h, t, len, d, &p);

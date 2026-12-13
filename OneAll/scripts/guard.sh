@@ -1,6 +1,7 @@
 #!/bin/sh
 # One All - TỔNG QUẢN: quản lý lỗi của hệ thống và mọi app/game, báo đúng lỗi nào, ở file nào, dòng nào.
 #   guard.sh scan         quét và ghi báo cáo .guard/BaoCaoLoi_<ngày>_<giờ>.txt + .guard/summary (loi|canhbao|tên_file|epoch)
+#   guard.sh sweep        (v1.9.4) chim ở menu máy gọi: quét như scan + đếm số thẻ đã quét + bật cờ .guard/away để One All báo cáo khi chim về tổ
 #   guard.sh ack          đánh dấu "đã xem": chỉ báo lại lỗi MỚI phát sinh sau thời điểm này (xóa luôn .guard/alert.tsv)
 #   guard.sh ask <file>   gửi báo cáo cho AI online (guard.conf) để giải thích nguyên nhân + cách sửa -> <file>.ai.txt
 #   guard.sh chat         trò chuyện với chim AThu (AI online): hỏi .guard/chat_in.txt -> trả lời .guard/chat_out.txt
@@ -9,7 +10,7 @@
 #            (2) lỗi trong log các app (Traceback, FATAL, ERROR, lỗi...), (3) hệ thống: hết RAM, đầy thẻ, quá nhiệt,
 #            (4) app cài sai: thiếu launch script. Không cần mạng (trừ lệnh ask).
 # TỰ SỬA (v1.8.8, bật mặc định, tắt bằng GUARD_AUTOFIX=0 trong guard.conf): chỉ lỗi đơn giản và an toàn của launch script .sh
-#   trong Apps/<app>/ (CRLF cuối dòng, thiếu quyền chạy), luôn sao lưu <file>.oneall.bak trước khi sửa, không ghi đè backup cũ.
+#   trong Apps/<app>/ (CRLF cuối dòng, thiếu quyền chạy; v1.9.5: dấu BOM đầu file, config.json ghi sai chữ hoa/thường tên launch script), luôn sao lưu <file>.oneall.bak trước khi sửa, không ghi đè backup cũ.
 #   Ngoài ra Tổng quản không sửa/xóa gì của app.
 # Mã thoát của ask: 0 xong | 4 chưa cấu hình AI | 5 lỗi mạng | 6 AI trả lỗi (chi tiết .guard/ai_error)
 APP_DIR="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
@@ -117,7 +118,61 @@ $REPTXT"
   exit 0
 fi
 
-[ "$MODE" = scan ] || { echo "dùng: guard.sh scan | ack | ask <file> | chat | chatreset"; exit 1; }
+# ---------------------------------------------------------------- sweep (v1.9.4)
+# Chim chimbay đậu trên ô One All ở menu máy thì gọi lệnh này. Quét THẬT mọi thẻ app/game (đúng bộ kiểm tra của "scan"),
+# ĐẾM số thẻ đã quét, rồi mới bật cờ .guard/away. Quét hỏng hoặc chưa xong thì KHÔNG có cờ => One All không báo gì (không báo giả).
+#   .guard/sweep.stat : epoch_xong|số_thẻ_đã_quét|số_thẻ_có_lỗi|số_lỗi|số_cảnh_báo|số_lỗi_chim_đã_tự_sửa (chi tiết ở .guard/fixed_away.txt)
+#   .guard/prey.away  : lvl<TAB>thư_mục<TAB>mô_tả<TAB>vị_trí, chỉ của thẻ có lỗi (không có lỗi thì xóa file)
+# Mã thoát: 0 xong | 3 đang có lượt quét khác chạy | khác 0: lượt quét hỏng (không bật cờ)
+if [ "$MODE" = sweep ]; then
+  [ -f "$APP_DIR/.fw/env.sh" ] && . "$APP_DIR/.fw/env.sh"          # chạy lúc mới bật máy thì chưa có biến môi trường: lấy từ hồ sơ firmware
+  APPS="${ONEALL_APPS_ROOT:-$APPS}"
+  if [ -z "${ONEALL_APPS_ROOT:-}" ] && [ ! -d "$APPS" ] && [ -d "$SD/App" ]; then APPS="$SD/App"; fi
+  export ONEALL_SD="$SD" ONEALL_APPS_ROOT="$APPS"
+  RUN="$G/sweep.run"
+  if [ -f "$RUN" ]; then t=$(cat "$RUN" 2>/dev/null); case "$t" in ''|*[!0-9]*) t=0;; esac; [ $((NOW-t)) -lt 120 ] && exit 3; fi
+  echo "$NOW" > "$RUN" 2>/dev/null || exit 1
+  trap 'rm -f "$RUN" "$G/bad.tmp"' EXIT
+  rm -f "$G/away"
+  sh "$APP_DIR/scripts/guard.sh" scan || exit $?
+  N=0
+  for d in "$APPS"/*/; do
+    d="${d%/}"; b="${d##*/}"; case "$b" in .*) continue;; esac
+    [ "$d" = "$APP_DIR" ] && continue
+    [ -f "$d/config.json" ] || continue
+    N=$((N+1))
+  done
+  if [ -n "${ONEALL_PAK_ROOT:-}" ] && [ -d "$ONEALL_PAK_ROOT" ]; then     # NextUI/MinUI: app .pak có launch.sh
+    for d in "$ONEALL_PAK_ROOT"/*.pak/; do
+      d="${d%/}"; b="${d##*/}"; [ "$b" = "OneAll.pak" ] && continue
+      [ -f "$d/launch.sh" ] || continue
+      N=$((N+1))
+    done
+  fi
+  BAD=0; : > "$G/bad.tmp"
+  if [ -s "$G/prey.tsv" ]; then
+    cut -f2 "$G/prey.tsv" | sort -u | while read -r f; do [ -n "$f" ] && [ -d "$APPS/$f" ] && echo "$f"; done > "$G/bad.tmp"
+    BAD=$(wc -l < "$G/bad.tmp" 2>/dev/null | tr -d ' '); BAD=${BAD:-0}
+  fi
+  if [ "$BAD" -gt 0 ]; then
+    awk -F'\t' 'NR==FNR{b[$1]=1;next} ($2 in b)' "$G/bad.tmp" "$G/prey.tsv" > "$G/prey.away.new" 2>/dev/null && mv -f "$G/prey.away.new" "$G/prey.away"
+  else
+    rm -f "$G/prey.away"
+  fi
+  SE=$(cut -d'|' -f1 "$G/summary" 2>/dev/null); SW=$(cut -d'|' -f2 "$G/summary" 2>/dev/null)
+  case "$SE" in ''|*[!0-9]*) SE=0;; esac; case "$SW" in ''|*[!0-9]*) SW=0;; esac
+  # v1.9.5: những gì chim vừa TỰ SỬA ở lượt này chuyển sang fixed_away.txt để One All báo khi chim về tổ (không để One All báo trùng bằng thông báo chữ)
+  NFIX=0
+  if [ -s "$G/fixed_new.txt" ]; then cat "$G/fixed_new.txt" >> "$G/fixed_away.txt"; rm -f "$G/fixed_new.txt"; fi
+  [ -s "$G/fixed_away.txt" ] && NFIX=$(grep -c . "$G/fixed_away.txt" 2>/dev/null)
+  NFIX=${NFIX:-0}
+  END=$(date +%s 2>/dev/null || echo "$NOW")
+  echo "$END|$N|$BAD|$SE|$SW|$NFIX" > "$G/sweep.stat.new" && mv -f "$G/sweep.stat.new" "$G/sweep.stat" || exit 1
+  : > "$G/away"          # bật cờ CUỐI CÙNG: có cờ nghĩa là sweep.stat và prey.away đã đầy đủ
+  exit 0
+fi
+
+[ "$MODE" = scan ] || { echo "dùng: guard.sh scan | sweep | ack | ask <file> | chat | chatreset"; exit 1; }
 
 # ---------------------------------------------------------------- scan
 ACK=0; [ -f "$G/ack" ] && ACK=$(cat "$G/ack" 2>/dev/null); case "$ACK" in ''|*[!0-9]*) ACK=0;; esac
@@ -226,7 +281,30 @@ if [ "$AFX" != 0 ] && [ -d "$APPS" ]; then
     [ "$d" = "$APP_DIR" ] && continue
     n=$(basename "$d"); l=$(sed -n 's/.*"launch"[ ]*:[ ]*"\([^"]*\)".*/\1/p' "$d/config.json" 2>/dev/null | head -n1)
     case "$l" in ''|/*|*..*) continue;; *.sh) ;; *) continue;; esac
+    # v1.9.5: config.json ghi sai HOA/thường tên launch script (vd "Launch.sh" mà file thật là "launch.sh"): chỉ sửa khi có ĐÚNG MỘT file khớp, sao lưu config.json trước.
+    if [ ! -e "$d/$l" ]; then
+      case "$l" in *[!A-Za-z0-9._-]*) ;; *)
+        m=$(ls -1 "$d" 2>/dev/null | awk -v w="$l" 'BEGIN{w=tolower(w)} tolower($0)==w{print}')
+        if [ -n "$m" ] && [ "$(printf '%s\n' "$m" | grep -c .)" = 1 ] && [ "$m" != "$l" ]; then
+          case "$m" in *[!A-Za-z0-9._-]*) ;; *)
+            if [ ! -e "$d/config.json.oneall.bak" ] && cp -p "$d/config.json" "$d/config.json.oneall.bak" 2>/dev/null; then
+              if sed "s|\"launch\"[ ]*:[ ]*\"$l\"|\"launch\": \"$m\"|" "$d/config.json" > "$d/config.json.oneall.tmp" 2>/dev/null && grep -q "\"launch\": \"$m\"" "$d/config.json.oneall.tmp" && mv -f "$d/config.json.oneall.tmp" "$d/config.json" 2>/dev/null; then
+                f="$d/config.json"; afx "config.json ghi sai chữ hoa/thường: \"$l\" -> \"$m\" (bản gốc lưu ở config.json.oneall.bak)"; l="$m"
+              else rm -f "$d/config.json.oneall.tmp" "$d/config.json.oneall.bak"; fi
+            fi;; esac
+        fi;; esac
+    fi
     f="$d/$l"; [ -f "$f" ] && [ ! -L "$f" ] || continue
+    # v1.9.5: dấu BOM (EF BB BF) ở đầu launch script làm dòng #!/bin/sh hỏng (mã 127): bỏ BOM (và CRLF nếu có) trong một lần, sao lưu trước.
+    if [ "$(head -c3 "$f" 2>/dev/null | od -An -tx1 | tr -d ' \n')" = efbbbf ]; then
+      if [ -e "$f.oneall.bak" ]; then
+        add W "App: $n" "Launcher $l có BOM nhưng đã có $l.oneall.bak nên Tổng quản KHÔNG tự ghi đè; hãy kiểm tra tay" "$f"
+      elif cp -p "$f" "$f.oneall.bak" 2>/dev/null; then
+        if tail -c +4 "$f" | awk '{sub(/\r+$/,""); print}' > "$f.oneall.tmp" 2>/dev/null && chmod 755 "$f.oneall.tmp" 2>/dev/null && mv -f "$f.oneall.tmp" "$f" 2>/dev/null; then
+          afx "đã bỏ dấu BOM đầu file (và CRLF nếu có) trong $l, bản gốc lưu ở $l.oneall.bak"
+        else rm -f "$f.oneall.tmp" "$f.oneall.bak"; add W "App: $n" "Launcher $l có BOM nhưng Tổng quản không sửa được (thẻ chỉ đọc?)" "$f"; fi
+      fi
+    fi
     sz=$(wc -c < "$f" 2>/dev/null | tr -d ' '); case "$sz" in ''|*[!0-9]*) continue;; esac; [ "$sz" -le 2097152 ] || continue
     if grep -q "${CR}\$" "$f" 2>/dev/null; then
       if [ -e "$f.oneall.bak" ]; then

@@ -1,5 +1,33 @@
 # Changelog
 
+## v1.9.5
+Số phiên bản **1.9.5** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`. TikTok Lite giữ **6.7**. `chimbay/chimbay` giữ nguyên bản v1.9.4 (không đổi mã); `oneall` dựng lại từ mã nguồn.
+
+### Chim được cấp quyền tự sửa lỗi nhỏ, lỗi khó thì báo chủ nhân
+- Chim vẫn dùng bộ tự sửa của Tổng quản (bật mặc định, tắt bằng `GUARD_AUTOFIX=0` trong `guard.conf`) và nay sửa được **4 loại lỗi nhỏ** của launch script trong `Apps/<app>/`: CRLF cuối dòng, thiếu quyền chạy (đã có từ v1.8.8), **dấu BOM đầu file** (làm dòng `#!/bin/sh` hỏng, thoát mã 127) và **config.json ghi sai chữ hoa/thường tên launch script** (chỉ sửa khi có đúng một file khớp). Luôn sao lưu `*.oneall.bak` trước khi sửa, không ghi đè bản sao lưu cũ, sửa không được thì trả nguyên trạng.
+- Không sửa gì ngoài bốn loại trên: thiếu file thật, crash, hết RAM, đầy thẻ, quá nhiệt, lỗi trong code app... đều **không tự sửa**, chim ghi vào báo cáo và báo chủ nhân.
+- Lúc chim đậu ở menu máy (`guard.sh sweep`), những gì chim vừa tự sửa được ghi vào `.guard/fixed_away.txt` và số lượng vào trường thứ 6 của `sweep.stat`. Mở One All, chim về tổ nói: "Mình đã tự sửa K lỗi nhỏ: ..." và "M thẻ lỗi khó, mình chưa tự sửa được nên báo chủ nhân". Thẻ vừa sửa xong không còn bị tính là lỗi.
+- Kiểm thử: `tests/guard_sweep_test.sh` thêm 13 kiểm tra (34 tổng): bỏ BOM + CRLF cùng lúc, sao lưu, script sau sửa qua `sh -n`, sửa tên launch trong config.json, lỗi khó không bị bịa file, đếm đúng số lỗi đã sửa và số thẻ lỗi còn lại. Các bài test Tổng quản cũ vẫn đạt. **Chưa thử trên máy Brick thật.**
+
+## v1.9.4
+Số phiên bản **1.9.4** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`. TikTok Lite giữ **6.7**. Binary `oneall` và `chimbay/chimbay` được **dựng lại từ mã nguồn** (aarch64, glibc <= 2.27, không phụ thuộc libstdc++); `src/` có đổi (ui_guard.cpp, ui.hpp).
+
+### Chim trên menu máy: bay 10 giây, đậu 30 giây và QUÉT THẬT thẻ game/app (chimbay)
+- **Chu kỳ cố định**: ở mục Apps (thấy icon One All), chim bay vòng quanh vỗ cánh **đúng 10 giây** (trước là ngẫu nhiên 10-15 giây) -> đậu trên ô One All **đúng 30 giây** -> bay lại. Sang Game/tab khác thì chim ẩn.
+- **Mỗi lần chim đậu xuống, quét thật**: `chimbay` gọi `scripts/guard.sh sweep` ở nền (nice 19, không chen vào việc vẽ). `sweep` chạy đúng bộ kiểm tra của Tổng quản trên **mọi thẻ app/game**, ĐẾM số thẻ đã quét và số thẻ có lỗi, ghi `.guard/sweep.stat` (giờ xong | số thẻ quét | số thẻ lỗi | lỗi | cảnh báo) và `.guard/prey.away` (chỉ thẻ có lỗi), rồi **bật cờ `.guard/away` CUỐI CÙNG**. Quét hỏng hoặc chưa xong thì không có cờ.
+- **Báo cáo chính xác khi về tổ**: mở One All thì chim bay về tổ và nói: "Lúc HH:MM mình đã quét N thẻ game/app: M thẻ có lỗi" kèm tên thẻ lỗi. Số N lấy từ `sweep.stat` (số thẻ chim thật sự đã quét), không còn lấy số thẻ đang hiện trên màn hình. Không có `sweep.stat` hợp lệ, hoặc lượt quét cũ hơn 20 phút, thì chim **im lặng**, không báo số liệu không có thật. (v1.9.1-v1.9.3 đã bỏ phần quét này nên chim không báo gì khi về tổ.)
+- **Bớt giật**: chim kiểm tra "icon còn đó không" 5 lần/giây thay vì 12 lần/giây (đọc framebuffer chậm gây khựng); trong One All, khung chữ lúc chim bay về tổ đứng yên ở giữa phía trên thay vì bám theo chim (chữ không còn rung từng pixel), nhịp co giãn thân chim lúc bay nhẹ và chậm hơn.
+- **Nhận thêm tên tiến trình menu máy** (`MainUI`, `nextui`, `minui`, `PyUI`) để chim không bị tắt oan trên firmware khác.
+- **Chẩn đoán khi chim không ra**: nếu menu máy đang chạy mà không thấy icon One All quá 20 giây, `chimbay.log` ghi rõ (kèm số lần dò, độ phân giải) và `chimbay` tự chụp **một** ảnh màn hình `chimbay/screen9.ppm`. Gửi hai file này lại để chỉnh cho đúng máy. Tạo file `chimbay/nosweep` để tắt việc quét, `chimbay/off` để tắt chim.
+- Chim chỉ bắt đầu chạy sau khi thoát One All lần đầu mỗi lần bật máy (hoặc tự chạy lúc bật máy nếu có thư mục `System/starts`).
+
+### Kiểm thử
+- `tests/guard_sweep_test.sh` (mới, 21 kiểm tra): đếm đúng số thẻ (bỏ thư mục ẩn, thư mục không có config.json), đúng số thẻ lỗi, `prey.away` chỉ chứa thẻ lỗi, cờ `away` chỉ có sau khi quét xong, khóa chống quét chồng (mã 3, khóa cũ bị bỏ qua), không lỗi thì xóa `prey.away`, không có thư mục Apps thì số thẻ = 0.
+- `tests/chimbay_test.c` cập nhật: mỗi lượt bay đúng 10 giây, đậu đúng 30 giây (49 kiểm tra).
+- Chạy thật `chimbay` (bản x86, framebuffer giả, `guard.sh` thật, 3 app giả gồm 1 thiếu file khởi chạy và 1 crash): bay 10,0 s, đậu xuống thì tự chạy `sweep` -> `sweep.stat` = 3 thẻ quét, 2 thẻ lỗi, có cờ `away`.
+- Các bài test cũ (guard, guard_fresh, guard_prey, guard_autofix, bird_alert, bird_hunt, bird_name, bubble_palette) vẫn đạt.
+- **Chưa thử trên máy Brick thật**: việc chim nhận ra icon One All trên menu máy thật, độ mượt khi vẽ, và dòng báo cáo trong One All chưa được kiểm chứng trên thiết bị.
+
 ## v1.9.3
 Số phiên bản **1.9.3** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`. TikTok Lite giữ **6.7**. Binary `oneall` là bản v1.9.0, chỉ đổi chuỗi phiên bản (cùng độ dài) vì `src/` không đổi gì khác. Sửa lỗi **bấm "Mở TikTok" bị văng về One All**.
 

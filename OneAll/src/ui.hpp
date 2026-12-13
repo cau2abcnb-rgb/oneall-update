@@ -154,10 +154,11 @@ class UI {
   Uint32 huntStart_{0}, huntNext_{0}; uint32_t huntSeed_{1}; double huntBx_{0}, huntBy_{0}; std::string huntSay_;
   std::vector<std::string> preyLines_, preyFolders_;   // preyFolders_: thư mục game có lỗi (chấm đỏ)
   void readPrey();
+  bool readSweepStat(long long& when,int& cards,int& bad);
   // Quest (v1.8.9): chim đậu lần lượt lên từng game 30-60 giây, rồi về tổ báo cáo.
   struct QuestStop{std::string name, folder; int x, y;};
   std::vector<QuestStop> quest_; std::vector<std::pair<std::string,SDL_Rect>> cards_;   // cards_: thẻ game đang hiện ở tab Ứng dụng
-  Uint32 questBack_{0}, questReportEnd_{0}; int questDone_{0}, questTotal_{0}; bool guardScanned_{false}; double questFx_{0}, questFy_{0}; std::vector<std::string> questBad_;
+  Uint32 questBack_{0}, questReportEnd_{0}; int questDone_{0}, questTotal_{0}; std::string questWhen_, questFixTxt_; int questFixN_{0}; bool guardScanned_{false}; double questFx_{0}, questFy_{0}; std::vector<std::string> questBad_;   // questWhen_ (v1.9.4): giờ chim quét ở menu máy (HH:MM); rỗng = tuần tra trong app
   void startQuest(Uint32 now); void drawQuestReport(); bool gameHasErr(const AppEntry& a) const;
   void drawHunt();
   // v1.8.4: chim bay đến tab Cài đặt và đậu khi có/đang cập nhật OTA; về ổ khi xong. Trạng thái: 0 ổ, 1 đang bay tới, 2 đậu, 3 đang bay về.

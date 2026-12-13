@@ -100,6 +100,15 @@ void UI::readGuardSummary(){
   if(p.size()<3)return;
   guardE_=std::max(0,std::atoi(p[0].c_str()));guardW_=std::max(0,std::atoi(p[1].c_str()));guardFile_=p[2];guardHave_=true;
 }
+// v1.9.4: kết quả lượt quét thật của chim ở menu máy: .guard/sweep.stat = epoch_xong|số_thẻ_đã_quét|số_thẻ_có_lỗi|lỗi|cảnh_báo
+bool UI::readSweepStat(long long& when,int& cards,int& bad){
+  const std::string l=readFirstLine(guardDir()+"/sweep.stat");if(l.empty())return false;
+  std::vector<std::string> p;std::string cur;for(char c:l){if(c=='|'){p.push_back(cur);cur.clear();}else cur.push_back(c);}p.push_back(cur);
+  if(p.size()<3)return false;
+  for(int k=0;k<3;k++){if(p[k].empty())return false;for(char ch:p[k])if(ch<'0'||ch>'9')return false;}
+  when=std::atoll(p[0].c_str());cards=std::atoi(p[1].c_str());bad=std::atoi(p[2].c_str());
+  return when>0&&cards>=0;
+}
 // v1.8.8: lỗi thật của app/game để chim săn (.guard/prey.tsv: lvl<TAB>nguồn<TAB>mô tả<TAB>vị trí). Không có file = không có mồi.
 void UI::readPrey(){
   preyLines_.clear();preyFolders_.clear();
@@ -371,9 +380,20 @@ void UI::drawHunt(){
     if(now<questReportEnd_){trickNext_=0;trickT0_=0;drawQuestReport();return;}
     const std::string away=guardDir()+"/away";                      // chim vừa ở ngoài menu máy -> bay về tổ báo cáo
     if(guardScanned_&&!viewApps_.empty()&&access(away.c_str(),F_OK)==0){
-      unlink(away.c_str());questTotal_=questDone_=(int)viewApps_.size();questBad_.clear();
-      for(const auto&f:preyFolders_)for(const auto&l:preyLines_)if(l.rfind(f+": ",0)==0){questBad_.push_back(l);break;}
-      quest_.assign(1,{"","",-80,400});huntStart_=questBack_=now;questFx_=-80;questFy_=400;return;
+      unlink(away.c_str());
+      // v1.9.4: báo cáo CHỈ dựa trên lượt quét thật của chim ở menu máy (.guard/sweep.stat do guard.sh sweep ghi TRƯỚC khi bật cờ away).
+      // Không có sweep.stat hợp lệ hoặc quá cũ (> 20 phút) thì im lặng, không báo số liệu không có thật.
+      long long when=0;int cards=0,bad=0;
+      if(readSweepStat(when,cards,bad)&&(long long)time(nullptr)-when<=1200&&(long long)time(nullptr)-when>=-300){
+        questTotal_=questDone_=cards;questBad_.clear();
+        for(const auto&f:preyFolders_)for(const auto&l:preyLines_)if(l.rfind(f+": ",0)==0){questBad_.push_back(l);break;}
+        questFixN_=0;questFixTxt_.clear();   // v1.9.5: lỗi nhỏ chim vừa tự sửa lúc ở menu máy (.guard/fixed_away.txt), báo một lần rồi xóa
+        {const std::string fp=guardDir()+"/fixed_away.txt";std::ifstream f(fp);std::string l;
+         while(std::getline(f,l)){while(!l.empty()&&(l.back()=='\r'||l.back()==' '))l.pop_back();if(l.empty())continue;if(questFixN_<2){if(!questFixTxt_.empty())questFixTxt_+="; ";questFixTxt_+=l;}++questFixN_;}
+         f.close();std::remove(fp.c_str());}
+        {char hm[16]="";const time_t tt=(time_t)when;struct tm lt;if(localtime_r(&tt,&lt))std::strftime(hm,sizeof hm,"%H:%M",&lt);questWhen_=hm;}
+        quest_.assign(1,{"","",-80,400});huntStart_=questBack_=now;questFx_=-80;questFy_=400;return;
+      }
     }
     if(now-lastInputAt_<5000||!guardHave_||guardPid_>0)return;       // đang bấm phím hoặc chưa quét xong: chưa đi
     if(huntNext_==0){huntNext_=now+(Uint32)(huntDelaySec(huntSeed_++)*1000.0);return;}
@@ -403,13 +423,14 @@ void UI::drawHunt(){
     p=flyBetween(now-questBack_,questFx_,questFy_,nx,ny,1200);msg="Về tổ báo cáo đây!";
     if(!p.flying){huntStart_=0;questBack_=0;huntNext_=now+(Uint32)(huntDelaySec(huntSeed_++)*1000.0);questReportEnd_=now+15000;return;}   // v1.8.9: khoảng 30 giây sau mới bay lại
   }
-  const int bw0=(int)std::lround(birdRect_.w*p.scale),bh0=(int)std::lround(birdRect_.h*p.scale*(p.flying?1.0+0.05*std::sin(now/45.0):1.0));
+  const int bw0=(int)std::lround(birdRect_.w*p.scale),bh0=(int)std::lround(birdRect_.h*p.scale*(p.flying?1.0+0.03*std::sin(now/70.0):1.0));   // v1.9.4: vỗ cánh nhẹ hơn, chậm hơn (đỡ giật)
   const SDL_Rect br{(int)std::lround(p.cx-bw0/2.0),(int)std::lround(p.cy-bh0/2.0),bw0,bh0};
   drawBird(br,p.flying?kTalk:(err.empty()?kThink:kSad),p.angle);
-  if(!msg.empty())drawBubble(msg,(int)std::lround(p.cx),std::min(700,(int)std::lround(p.cy)+bh0/2+4));
+  // v1.9.4: lúc chim đang bay về tổ, khung chữ đứng YÊN ở giữa phía trên (trước đây bám theo chim nên chữ rung từng pixel); lúc đậu thì ở ngay dưới chim.
+  if(!msg.empty()){if(p.flying)drawBubble(msg,512,168);else drawBubble(msg,(int)std::lround(p.cx),std::min(700,(int)std::lround(p.cy)+bh0/2+4));}
 }
 void UI::startQuest(Uint32 now){
-  quest_.clear();questBack_=0;questTotal_=(int)viewApps_.size();
+  quest_.clear();questBack_=0;questWhen_.clear();questFixN_=0;questFixTxt_.clear();questTotal_=(int)viewApps_.size();
   auto add=[&](const AppEntry&a,int x,int y){
     std::string f=a.path;while(!f.empty()&&f.back()=='/')f.pop_back();
     const size_t k=f.find_last_of('/');if(k!=std::string::npos)f=f.substr(k+1);
@@ -425,7 +446,9 @@ void UI::startQuest(Uint32 now){
 }
 void UI::drawQuestReport(){
   std::vector<std::string> ln{"Chủ nhân ơi, mình về rồi!",
-    "Đã soi "+std::to_string(questDone_)+"/"+std::to_string(questTotal_)+" game, "+std::to_string(questBad_.size())+" game có lỗi."};
+    questWhen_.empty()?"Đã soi "+std::to_string(questDone_)+"/"+std::to_string(questTotal_)+" game, "+std::to_string(questBad_.size())+" game có lỗi."
+                      :"Lúc "+questWhen_+" mình đã quét "+std::to_string(questTotal_)+" thẻ game/app: "+(questBad_.empty()?std::string("không còn lỗi nào."):std::to_string(questBad_.size())+" thẻ lỗi khó, mình chưa tự sửa được nên báo chủ nhân.")};
+  if(questFixN_>0)ln.insert(ln.begin()+2,"Mình đã tự sửa "+std::to_string(questFixN_)+" lỗi nhỏ: "+clipChars(questFixTxt_,150));
   for(size_t k=0;k<questBad_.size()&&k<4;k++)ln.push_back("• "+clipChars(questBad_[k],60));
   if(questBad_.size()>4)ln.push_back("... và "+std::to_string(questBad_.size()-4)+" game nữa (chấm đỏ)");
   const int w=700,h=24+(int)ln.size()*28,x=(1024-w)/2,y=168;

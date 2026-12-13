@@ -1,5 +1,6 @@
 #!/bin/sh
-# Bật chim ở mục Apps của menu máy: bay vòng 10-15 giây rồi đậu trên ô One All 30 giây (chỉ hiện khi thấy ô đó). Tắt hẳn: tạo file tên "off" trong thư mục này.
+# Bật chim ở mục Apps của menu máy: bay vòng ĐÚNG 10 giây rồi đậu trên ô One All 30 giây (chỉ hiện khi thấy ô đó); mỗi lần đậu quét thật mọi thẻ game/app.
+# Tắt hẳn: tạo file "off" trong thư mục này. Chỉ tắt việc quét: tạo file "nosweep". Nhật ký: chimbay.log.
 cd "$(dirname "$0")" || exit 0
 [ -f off ] && exit 0
 chmod +x ./chimbay 2>/dev/null

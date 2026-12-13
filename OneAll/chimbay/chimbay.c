@@ -1,8 +1,10 @@
 // chimbay - chim AThu trên menu máy (MainUI) của TrimUI Brick. Vẽ thẳng vào /dev/fb0.
-// v1.9.2: chim CHỈ hiện ở mục Apps (khi thấy icon One All). Mỗi lượt: bay vòng quanh màn hình 10-15 giây
+// v1.9.4: chim CHỈ hiện ở mục Apps (khi thấy icon One All). Mỗi lượt: bay vòng quanh màn hình ĐÚNG 10 giây
 // (vỗ cánh, nghiêng theo hướng bay) -> hạ cánh ĐẬU TRÊN ô One All 30 giây -> lại bay... cho tới khi rời mục Apps.
+// Mỗi lần đậu, chim gọi "scripts/guard.sh sweep": quét THẬT mọi thẻ app/game rồi mới bật cờ .guard/away.
+// Khi chủ nhân mở One All, chim bay về tổ và báo đúng số thẻ đã quét + thẻ có lỗi (xem src/ui_guard.cpp).
 // Sang mục Game hay tab khác (không còn thấy icon) thì chim ẩn ngay; quay lại Apps thì chim bay ra lại từ đầu.
-// Không bong bóng chữ. Dịch: sh chimbay/build.sh  (cần: pip install ziglang)
+// Không có bong bóng chữ ở menu máy. Dịch: sh chimbay/build.sh  (cần: pip install ziglang)
 //
 // Chống nhấp nháy: vẽ lại chim ở mọi trang framebuffer mỗi nhịp, không xóa rồi vẽ lại,
 // chỉ trả nền nếu điểm ảnh còn đúng giá trị mình vẽ.
@@ -397,10 +399,10 @@ static int tpl_still_there(const Eng *e, const uint32_t *scr, const Hit *h) { re
 
 // ------------------------------------------------------------------ dáng chim: đậu và bay
 #ifndef FLY_MIN
-#define FLY_MIN 10.0            // mỗi lượt bay kéo dài ngẫu nhiên từ FLY_MIN đến FLY_MAX giây
+#define FLY_MIN 10.0            // mỗi lượt bay kéo dài từ FLY_MIN đến FLY_MAX giây (v1.9.4: cố định 10 giây)
 #endif
 #ifndef FLY_MAX
-#define FLY_MAX 15.0
+#define FLY_MAX 10.0
 #endif
 #ifndef PERCH_SEC
 #define PERCH_SEC 30.0          // rồi đậu trên ô One All đúng PERCH_SEC giây
@@ -485,6 +487,23 @@ static void on_sig(int s) { (void)s; g_stop = 1; }
 static double now_s(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec + ts.tv_nsec * 1e-9; }
 static int file_exists(const char *p) { return access(p, F_OK) == 0; }
 
+#ifndef CHIM_LIB
+// v1.9.4: chim đậu xuống ô One All -> quét thật mọi thẻ app/game ở nền (nice 19, không chen vào việc vẽ).
+// Cờ .guard/away chỉ do guard.sh bật SAU KHI quét xong, nên hỏng/chưa xong thì One All không báo gì. Tạo file "nosweep" để tắt.
+static void spawn_sweep(void) {
+  if (file_exists("nosweep") || !file_exists("../scripts/guard.sh")) return;
+  pid_t p = fork();
+  if (p != 0) return;
+  setsid();
+  signal(SIGCHLD, SIG_DFL); signal(SIGPIPE, SIG_DFL);      // exec giữ nguyên SIG_IGN: sh cần SIGCHLD/SIGPIPE mặc định để $(...) và pipe chạy đúng
+  int nul = open("/dev/null", O_RDWR);
+  if (nul >= 0) { dup2(nul, 0); dup2(nul, 1); dup2(nul, 2); if (nul > 2) close(nul); }
+  (void)!nice(19);
+  execl("/bin/sh", "sh", "../scripts/guard.sh", "sweep", (char *)NULL);
+  _exit(127);
+}
+#endif
+
 static int menu_running(void) {                          // MainUI đang chạy (chỉ vẽ khi ở menu máy)
   DIR *d = opendir("/proc"); if (!d) return 1;
   struct dirent *de; int found = 0;
@@ -492,7 +511,10 @@ static int menu_running(void) {                          // MainUI đang chạy 
     if (de->d_name[0] < '0' || de->d_name[0] > '9') continue;
     char path[64], buf[64]; snprintf(path, sizeof path, "/proc/%.20s/comm", de->d_name);
     FILE *f = fopen(path, "r"); if (!f) continue;
-    if (fgets(buf, sizeof buf, f) && strncmp(buf, "MainUI", 6) == 0) found = 1;
+    if (fgets(buf, sizeof buf, f)) {
+      static const char *const menus[] = {"MainUI", "nextui", "minui", "PyUI"};      // menu máy của các firmware One All hỗ trợ
+      for (unsigned k = 0; k < sizeof menus / sizeof menus[0]; k++) if (strncmp(buf, menus[k], strlen(menus[k])) == 0) found = 1;
+    }
     fclose(f); if (found) break;
   }
   closedir(d); return found;
@@ -532,7 +554,7 @@ int main(void) {
   }   // giữ rgba: cần để dựng mẫu đúng cỡ khi tinh chỉnh
   if (!ts.n) { fprintf(stderr, "khong co mau icon\n"); return 3; }
 
-  signal(SIGTERM, on_sig); signal(SIGINT, on_sig); signal(SIGHUP, on_sig); signal(SIGPIPE, SIG_IGN);
+  signal(SIGTERM, on_sig); signal(SIGINT, on_sig); signal(SIGHUP, on_sig); signal(SIGPIPE, SIG_IGN); signal(SIGCHLD, SIG_IGN);   // SIGCHLD bỏ qua: tiến trình quét tự được dọn, không thành zombie
 #ifndef FB_PATH
 #define FB_PATH "/dev/fb0"
 #endif
@@ -556,7 +578,7 @@ int main(void) {
   e.rgbmask = (0xFFu << e.rs) | (0xFFu << e.gs) | (0xFFu << e.bs);
   e.fb = (uint8_t *)mmap(NULL, maplen, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
   if (e.fb == MAP_FAILED) { perror("mmap"); return 4; }
-  fprintf(stderr, "chimbay 1.9.2: fb %dx%d stride %d trang %d, %d co icon\n", e.W, e.H, e.stride, e.pages, ts.n);
+  fprintf(stderr, "chimbay 1.9.4: fb %dx%d stride %d trang %d, %d co icon\n", e.W, e.H, e.stride, e.pages, ts.n);
   if (!flap_build(&fly, &flap)) { fprintf(stderr, "het bo nho\n"); return 6; }
 
   const int always = getenv("CHIM_ALWAYS") != NULL;
@@ -565,13 +587,13 @@ int main(void) {
   Cycle cy; memset(&cy, 0, sizeof cy);
   { struct timespec ts0; clock_gettime(CLOCK_MONOTONIC, &ts0); cy.rng = (uint32_t)(ts0.tv_nsec ^ (ts0.tv_sec << 7) ^ (uint32_t)getpid()); }
   int visible = 0, active = 0, shot = 0, vsync_ok = 1;      // active: đang thấy icon One All (chim đang bay hoặc đậu)
-  uint32_t last_hash = 0; double nextchk = 0, nextlook = 0, nextshot = 0;
+  uint32_t last_hash = 0; double nextchk = 0, nextlook = 0, nextshot = 0, lost_since = 0, nextdiag = 0; int tries = 0, auto_shot = 0;
   while (!g_stop) {
     double now = now_s();
     if (now >= nextchk) { nextchk = now + 0.5; if (file_exists("off")) break; visible = always || menu_running(); }
     if (!visible) {                                        // đang ở game/app khác: không vẽ, trả nền, nghỉ
       if (active) { eng_present(&e, NULL); active = 0; }
-      last_hash = 0; usleep(300000); continue;
+      last_hash = 0; lost_since = 0; usleep(300000); continue;
     }
     int page = 0;
     if (real && ioctl(fd, FBIOGET_VSCREENINFO, &vi) == 0 && vi.yres) page = (int)(vi.yoffset / vi.yres);
@@ -580,7 +602,7 @@ int main(void) {
     if (now >= nextshot && file_exists("chup")) { nextshot = now + 5; save_screen(&e, scr, shot++ % 3); }
     if (now >= nextlook) {
       if (active) {                                        // icon không còn ở chỗ cũ (đổi tab, cuộn): ẩn ngay. Đọc nền thật dưới chim nên chim bay đè lên icon cũng không sao
-        nextlook = now + 0.08;
+        nextlook = now + 0.2;                       // 5 lần/giây là đủ: đọc framebuffer chậm, kiểm tra dày làm chim khựng
         const Set *under = &e.pg[page].s[e.pg[page].cur];
         if (!tpl_still_there_u(&e, scr, &hit, under)) { eng_present(&e, NULL); active = 0; last_hash = 0; nextlook = now + 0.15; }
       } else {                                             // chỉ tìm lại khi màn hình đã đổi và đang đứng yên
@@ -589,18 +611,27 @@ int main(void) {
         if (hs != last_hash) {
           usleep(120000);
           if (screen_hash(&e, scr) == hs) {
-            last_hash = hs;
+            last_hash = hs; tries++;
             if (tpl_find(&e, scr, &ts, &hit)) {
-              active = 1; cyc_fly(&cy, now_s());           // vào mục Apps: chim bay ra trước, rồi mới đậu
+              active = 1; lost_since = 0; cyc_fly(&cy, now_s());           // vào mục Apps: chim bay ra trước, rồi mới đậu
               fprintf(stderr, "thay o One All %d,%d rong %d: bay %.1fs roi dau %.0fs\n", hit.x, hit.y, hit.t->w, cy.len, (double)PERCH_SEC); fflush(stderr);
             }
           }
         }
       }
     }
-    if (!active) { usleep(80000); continue; }
+    if (!active) {
+      // Chẩn đoán (v1.9.4): menu máy đang chạy mà không thấy icon One All thì ghi rõ vào chimbay.log và chụp 1 ảnh (screen9.ppm) để gửi lại.
+      if (lost_since == 0) lost_since = now;
+      if (now - lost_since >= 20 && now >= nextdiag) {
+        nextdiag = now + 30;
+        fprintf(stderr, "menu may dang chay %.0fs nhung chua thay o One All (da do %d lan, man hinh %dx%d)\n", now - lost_since, tries, e.W, e.H); fflush(stderr);
+        if (!auto_shot) { auto_shot = 1; save_screen(&e, scr, 9); fprintf(stderr, "da luu anh man hinh: chimbay/screen9.ppm\n"); fflush(stderr); }
+      }
+      usleep(80000); continue;
+    }
     now = now_s();
-    cyc_tick(&cy, now);
+    if (cyc_tick(&cy, now) && !cy.flying) { spawn_sweep(); fprintf(stderr, "dau xuong o One All: quet the game/app (dau %.0fs)\n", (double)PERCH_SEC); fflush(stderr); }
     Pose pose;
     if (cy.flying) fly_pose(&e, &hit, now - cy.t0, cy.len, cy.dir, &pose); else perch_pose(&hit, &pose);
     build_bird(&sc, &flap, &e, &pose);
