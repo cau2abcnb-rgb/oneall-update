@@ -212,6 +212,7 @@ if [ -s "$NEXT_FILE" ]; then
         # BrickTok di kem (nam trong thu muc nay): luu du lieu/dang nhap vao data/bricktok de OTA giu lai
         case "$NEXT" in "$APPDIR"/*) mkdir -p "$APPDIR/data/bricktok" && export BT_DATA_DIR="$APPDIR/data/bricktok" ;; esac
         chmod u+x "$NEXT/bricktok.elf" "$NEXT/bricktok-resolver" "$NEXT/bricktok-gpu-probe" 2>/dev/null
+        cleanup; trap - EXIT INT TERM   # exec không chạy trap EXIT: dọn proxy/mpv trước, trả RAM cho BrickTok (WebKit rất nặng)
         cd "$NEXT" && exec sh ./launch.sh
     fi
 fi

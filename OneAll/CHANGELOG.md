@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.9.0
+Số phiên bản **1.9.0** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`. TikTok Lite giữ **6.7**. Thay đổi chính ở `chimbay/` (chim trên menu máy) + một dòng dọn dẹp trong `Relax/TikTokLite/launch.sh`. Binary `oneall` là bản v1.8.9 đã có, chỉ đổi chuỗi phiên bản (cùng độ dài) vì mã nguồn `src/` không đổi gì khác.
+
+### Chim trên menu máy (chimbay)
+
+- **Hết nhấp nháy**: `chimbay` viết lại bằng C (`chimbay/chimbay.c`, dịch bằng `sh chimbay/build.sh`; bản cũ không có mã nguồn, giữ làm `chimbay.old.v189`). Chim được vẽ lại ở **mọi trang framebuffer** mỗi nhịp (~60 Hz) kể cả khi đứng yên; không còn "xóa rồi vẽ lại" (nền không lộ giữa hai khung); chỉ trả nền nếu điểm ảnh còn đúng giá trị mình vẽ, nên không làm hỏng hình MainUI vẽ đè; đồng bộ vsync nếu driver hỗ trợ.
+- **Chu kỳ mới**: bay vòng quanh khu vực ứng dụng **10 giây** (vỗ cánh thật: cánh xoay quanh vai, 6,5 nhịp/giây) → hạ cánh **đậu trên ô One All** (xếp cánh, đứng yên) **30 giây** → bay tiếp. Chỉnh số giây trong `chimbay/timing.conf` ("10 30"), chỗ đậu trong `chimbay/perch.conf` ("x y", mặc định `210 274`). Mẫu: `*.conf.example`.
+- Giữ nguyên hành vi cũ: chỉ vẽ khi `MainUI` đang chạy (đặt `CHIM_ALWAYS=1` để vẽ luôn), tạo file `chimbay/off` để tắt, mỗi lượt bay vẫn kích hoạt quét lỗi game của Tổng quản (`.guard/away`, `prey.away`, `scan.done`) và bong bóng "Thấy lỗi rồi!/Quest xong".
+- Kiểm thử mới `tests/chimbay_test.c` (đường bay liên tục, đúng 10 s bay / 30 s đậu, và 26 triệu lần MainUI giả vẽ đè mà không sai một điểm ảnh nào). **Chưa thử trên máy Brick thật.**
+- `Relax/TikTokLite/launch.sh`: trước khi chuyển sang BrickTok (đăng nhập) dọn proxy/mpv đang chạy nền (trước đây `exec` bỏ qua dọn dẹp, chiếm RAM của BrickTok).
+
 ## v1.8.9
 Số phiên bản **1.8.9** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`. TikTok Lite giữ **6.7**.
 

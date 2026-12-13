@@ -93,6 +93,7 @@ jobs:
           g++ -std=c++17 tests/dash_layout_test.cpp -o /tmp/dash_layout && /tmp/dash_layout
           g++ -std=c++17 tests/widget_kv_test.cpp -o /tmp/widget_kv && /tmp/widget_kv
           g++ -std=c++17 -Isrc tests/bird_name_test.cpp -o /tmp/bird_name && /tmp/bird_name
+          (cd chimbay && gcc -O2 -DCHIM_LIB -I. ../tests/chimbay_test.c -o /tmp/chimbay_test -lm && /tmp/chimbay_test)
           g++ -std=c++17 -Isrc tests/bird_hunt_test.cpp -o /tmp/bird_hunt && /tmp/bird_hunt
           g++ -std=c++17 -Isrc tests/bubble_palette_test.cpp -o /tmp/bubble_palette && /tmp/bubble_palette
           g++ -std=c++17 -Wall -Wextra -Isrc tests/telex_test.cpp -o /tmp/telex_test && /tmp/telex_test tests/telex_cases.txt
