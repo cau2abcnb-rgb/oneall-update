@@ -489,11 +489,21 @@ PROBES = {
 def _probe(name):
     """True if the backend imports and draws in a throw-away process (guards against segfaults)."""
     import subprocess
+    # v6.8: probe chay 1 tien trinh Python rieng (cham tren may) -> nho ket qua OK, lan sau khoi dong nhanh hon
+    ok_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "gfx_ok_" + name)
+    if os.path.exists(ok_file):
+        return True
     code = PROBES[name] % (PYLIB, FONT_PATH)
     try:
         r = subprocess.run([sys.executable, "-c", code], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=25)
         if r.returncode != 0:
             PROBE_ERR[name] = (r.stderr or b"").decode("utf-8", "ignore")[-200:] or ("rc=%d" % r.returncode)
+        if r.returncode == 0:
+            try:
+                os.makedirs(os.path.dirname(ok_file), exist_ok=True)
+                open(ok_file, "w").write("1")
+            except Exception:
+                pass
         return r.returncode == 0
     except Exception as e:
         PROBE_ERR[name] = repr(e)[:200]
@@ -517,6 +527,8 @@ def init_backend(prefer=None, probe=True):
                 PilCanvas.init(); BACKEND, BACKEND_NAME = PilCanvas, "pillow"; return BACKEND
         except Exception as e:
             PROBE_ERR[name] = repr(e)[:200]
+            try: os.remove(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "gfx_ok_" + name))
+            except Exception: pass
             continue
     return None
 

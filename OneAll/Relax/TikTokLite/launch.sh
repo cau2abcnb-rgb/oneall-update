@@ -17,8 +17,48 @@ RUNTT="$APPDIR/../../runtime/tiktok"   # runtime rieng (TikTok_runtime.zip giai 
 BASE_LD="/usr/trimui/lib:/usr/lib:/lib"
 SYS_PATH="$PATH"
 SYS_HOME="${HOME:-/}"   # HOME ban dau, tra lai cho BrickTok
+mkdir -p "$APPDIR/data" 2>/dev/null
+
+###### 0. v6.8: vua quay ve tu BrickTok (dang nhap) -> tien trinh trinh duyet/resolver cua BrickTok co the con chay
+# va dang chiem man hinh/GPU/RAM => mpv khong hien video. Dung chung truoc khi mo mpv.
+kill_stale_bricktok() {
+    killed=""
+    for p in /proc/[0-9]*; do
+        pid="${p#/proc/}"
+        [ "$pid" = "$$" ] && continue
+        [ "$pid" = "$PPID" ] && continue
+        cmd="$(tr '\0' ' ' < "$p/cmdline" 2>/dev/null)"
+        case "$cmd" in
+            *bricktok-resolver*|*bricktok.elf*|*bricktok-web*|*/Apps/BTK/*)
+                kill "$pid" 2>/dev/null && killed="$killed $pid" ;;
+        esac
+    done
+    if [ -n "$killed" ]; then
+        sleep 0.4
+        for pid in $killed; do kill -0 "$pid" 2>/dev/null && kill -9 "$pid" 2>/dev/null; done
+        say "da dung tien trinh BrickTok con sot:$killed"
+    fi
+}
+[ -n "$TT_RET_MARK" ] && kill_stale_bricktok
+
+###### 0b. v6.8: nho ket qua tim python/mpv/vo (data/launch.cache) -> khoi dong nhanh hon (khong chay thu nhieu lan)
+CACHE="$APPDIR/data/launch.cache"
+FASTOK=0; C_PY=; C_PYHOME=; C_PYLD=; C_MPV=; C_MPVLD=; C_VO=
+if [ -f "$CACHE" ]; then
+    . "$CACHE" 2>/dev/null
+    if [ -n "$C_PY" ] && [ -x "$C_PY" ] && [ -n "$C_MPV" ] && [ -f "$C_MPV" ]; then
+        PY="$C_PY"; PYHOME="$C_PYHOME"; PYLD="$C_PYLD"; MPV="$C_MPV"; MPVLD="$C_MPVLD"; FASTOK=1
+        say "launch.cache: dung python/mpv da nho (khoi dong nhanh)"
+    fi
+fi
+save_cache() {
+    [ -n "$PY" ] && [ -n "$MPV" ] || return 0
+    printf "C_PY='%s'\nC_PYHOME='%s'\nC_PYLD='%s'\nC_MPV='%s'\nC_MPVLD='%s'\nC_VO='%s'\n" \
+        "$PY" "$PYHOME" "$PYLD" "$MPV" "$MPVLD" "$C_VO" > "$CACHE" 2>/dev/null
+}
 
 ###### 1. find python3 (own copy, tctmusic runtime, or anywhere under Apps/Tools) ######
+if [ "$FASTOK" != 1 ]; then
 PY=""; PYHOME=""; PYLD=""
 try_py() {   # $1 = python executable
     [ -x "$1" ] || return 1
@@ -71,9 +111,11 @@ if [ -z "$MPV" ]; then
     done
 fi
 say "mpv=$MPV ld=$MPVLD"
+fi   # FASTOK
 
 fail() {
     say "LOI: $*"
+    rm -f "$CACHE"
     cp "$LOG" "$DBG" 2>/dev/null
     if [ -n "$MPV" ] && [ -f "$APPDIR/error.jpg" ]; then
         LD_LIBRARY_PATH="$MPVLD:$BASE_LD" "$MPV" --no-config --vo="${VO_ONE:-fbdev}" --ao=null \
@@ -101,6 +143,10 @@ export HOME="$APPDIR"
 ###### 3b. mpv config staging: keep only options this mpv build knows ######
 STAGE=/tmp/tiktok_cfg
 rm -rf "$STAGE"; mkdir -p "$STAGE"
+STAGED="$APPDIR/data/mpv.staged.conf"
+if [ "$FASTOK" = 1 ] && [ -s "$STAGED" ] && [ "$STAGED" -nt "$APPDIR/mpv.conf" ]; then
+    cp "$STAGED" "$STAGE/mpv.conf"
+else
 LD_LIBRARY_PATH="$MPVLD:$BASE_LD" "$MPV" --no-config --list-options 2>/dev/null \
     | awk '{print $1}' | sed 's/^--//' > "$STAGE/.opts"
 : > "$STAGE/mpv.conf"
@@ -114,6 +160,8 @@ while IFS= read -r line; do
     fi
 done < "$APPDIR/mpv.conf"
 [ -s "$STAGE/.opts" ] || cp "$APPDIR/mpv.conf" "$STAGE/mpv.conf"
+[ -s "$STAGE/.opts" ] && cp "$STAGE/mpv.conf" "$STAGED" 2>/dev/null
+fi
 export MPV_HOME="$STAGE"
 
 ###### 4. clean-up on exit ######
@@ -159,12 +207,19 @@ PROXYPID=$!
 MPVENV="LD_LIBRARY_PATH=$MPVLD:$BASE_LD"
 VOS=""
 [ -f "$APPDIR/vo.txt" ] && VOS="$(cat "$APPDIR/vo.txt")"
+if [ "$FASTOK" = 1 ] && [ -n "$C_VO" ]; then
+    # v6.8: khong chay mpv --vo=help nua; thu vo da chay tot truoc, hong thi thu tiep cac vo con lai
+    OUT=""
+    for v in $VOS $C_VO sdl drm fbdev gpu; do case " $OUT " in *" $v "*) ;; *) OUT="$OUT $v" ;; esac; done
+    VOS="$(echo $OUT)"
+else
 VOLIST="$(env $MPVENV "$MPV" --no-config --vo=help 2>&1)"
 say "vo available: $(echo "$VOLIST" | tr '\n' ' ' | cut -c1-300)"
 for v in sdl drm fbdev gpu; do
     echo "$VOLIST" | grep -q "^ *$v " && VOS="$VOS $v"
 done
 [ -n "$VOS" ] || VOS="sdl fbdev drm"
+fi
 VO_ONE="$(echo $VOS | cut -d' ' -f1)"
 
 ###### 7. run: mpv (idle window) + ui.py (intro, menus, gamepad). ui.py exit: 0 quit, 3 mpv died ######
@@ -184,7 +239,7 @@ while [ $RUNS -lt 100 ]; do
             --input-ipc-server="$SOCK" --msg-level=all=error >>"$LOG" 2>&1 &
         MPVPID=$!
         n=0; while [ $n -lt 40 ] && [ ! -S "$SOCK" ] && kill -0 "$MPVPID" 2>/dev/null; do sleep 0.1; n=$((n+1)); done
-        sleep 1
+        sleep 0.4
         if ! kill -0 "$MPVPID" 2>/dev/null; then
             say "mpv vo=$vo died at start"; MPVPID=""; continue
         fi
@@ -194,6 +249,7 @@ while [ $RUNS -lt 100 ]; do
         DT=$(( $(date +%s) - T0 ))
         say "ui exit=$RC after ${DT}s (vo=$vo)"
         kill "$MPVPID" 2>/dev/null; wait "$MPVPID" 2>/dev/null; MPVPID=""
+        [ $DT -ge 8 ] && [ "$C_VO" != "$vo" ] && { C_VO="$vo"; save_cache; }
         [ "$RC" = 0 ] && break 2
         if [ $DT -ge 8 ]; then GOOD="$vo"; STARTED=1; break; fi
     done
