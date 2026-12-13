@@ -1,0 +1,33 @@
+NXT Retro BrickTok - third-party components
+============================================
+
+FFmpeg 6.1 (libavformat, libavcodec, libavutil, libswresample, libswscale)
+  https://ffmpeg.org - linked statically, configured with --enable-version3,
+  so it is distributed under the GNU Lesser General Public License v3.
+  The complete BrickTok source and the exact FFmpeg configure line
+  (tools/build_deps.sh) are included so the program can be relinked
+  against a modified FFmpeg.
+
+Mbed TLS 2.28 - https://github.com/Mbed-TLS/mbedtls - Apache License 2.0
+
+SDL2, SDL2_ttf, SDL2_image - provided by the device firmware - zlib license
+
+Be Vietnam Pro (Lâm Bảo, Tony Le, ViệtAnh Nguyễn) - SIL Open Font License 1.1 (res/fonts/OFL.txt)
+Press Start 2P (CodeMan38) - SIL Open Font License 1.1 (res/fonts/OFL-PressStart2P.txt)
+
+Parson - https://github.com/kgabis/parson - MIT License
+QR Code generator library - https://github.com/nayuki/QR-Code-generator - MIT License
+Gear icon outline adapted from Feather Icons - https://feathericons.com - MIT License
+
+Video content is fetched at runtime from public TikTok pages, PeerTube instances
+(each video keeps the licence chosen by its author), or the user's SD card / JSON.
+No third-party TikTok video file is bundled in the release.
+Unmodified FFmpeg/mbedTLS source archives are in third_party/source_archives
+in the companion source ZIP. The build commands are in DEVELOPER.md.
+
+1.0.3 adds a separate bricktok-resolver helper, GPL-3.0-only; complete source
+and license are in bridge/. It uses Go (BSD-3-Clause) and vendored
+golang.org/x/image v0.25.0 (BSD-3-Clause) for WebP decoding. Notices are included
+in licenses/ and vendor/. The uploaded SDL frontend remains separate and uses
+its existing third-party components. No vendor SDK/runtime SDL/libc files are
+redistributed. Runtime TikTok media is not packaged.
