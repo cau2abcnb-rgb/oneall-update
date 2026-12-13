@@ -1,5 +1,29 @@
 # Changelog
 
+## v1.9.3
+Số phiên bản **1.9.3** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`. TikTok Lite giữ **6.7**. Binary `oneall` là bản v1.9.0, chỉ đổi chuỗi phiên bản (cùng độ dài) vì `src/` không đổi gì khác. Sửa lỗi **bấm "Mở TikTok" bị văng về One All**.
+
+### Lỗi: bấm Menu > "Mở TikTok" thì thoát thẳng về One All
+- **Hiện tượng** (quay video trên máy): bấm "Mở TikTok" -> màn hình đen -> One All hiện báo `TikTok thoát với mã lỗi 2 sau 23 giây`. Mã 2 là BrickTok tự thoát giữa chừng; vì TikTok Lite `exec` sang BrickTok nên không còn ai mở lại TikTok Lite -> One All lấy lại màn hình.
+- **Gốc có thể kiểm chứng trong code**: `NXT_Retro_BrickTok/launch.sh` có `mkdir -p <data> /mnt/SDCARD/Videos/BrickTok || exit 2`: chỉ cần thư mục video tải về không tạo được (hoặc một thư mục dữ liệu bị file trùng tên chiếm chỗ) là app thoát **im lặng** mã 2. Mọi đường thoát khác của BrickTok (mã 79, 127, mã của giao diện) cũng văng thẳng về One All, không có log.
+- **Sửa**:
+  - `mkdir` tách riêng từng thư mục: thư mục dữ liệu vẫn bắt buộc nhưng **ghi rõ thư mục nào lỗi** vào `data/bricktok/tiktok.log`; thư mục `Videos/BrickTok` chỉ để lưu video tải nên **lỗi thì bỏ qua**, không còn làm chết app.
+  - TikTok Lite chạy BrickTok như **tiến trình con** (trước là `exec`). BrickTok chết với mã khác 0 thì TikTok Lite **tự mở lại** và hiện thông báo "BrickTok bị lỗi (mã N)", đồng thời ghi chẩn đoán ra **`/mnt/SDCARD/bricktok_debug.log`** (40 dòng cuối log, BrickTok.txt) để gửi lại. Không còn văng im lặng.
+  - Khi BrickTok quay về TikTok Lite đúng cách (đăng nhập xong), nó **dọn biến môi trường riêng** (`SDL_VIDEODRIVER=mali`, `LD_LIBRARY_PATH`, `GO*`, `BT_*`, `umask 077`) trước khi mở lại, để mpv/pygame của TikTok Lite không bị ảnh hưởng. Có cơ chế đánh dấu để không mở TikTok Lite hai lần.
+  - `data/bricktok/tiktok.log` ghi thêm: lúc BrickTok khởi động, thư mục dữ liệu, mã thoát lúc dọn dẹp.
+- **Đã thử**: chạy chuỗi TikTok Lite -> BrickTok -> quay về bằng bản giả lập (python/mpv/resolver giả) dưới `dash`, busybox 1.36 và busybox 1.27: (1) BrickTok thoát mã 2 -> TikTok Lite mở lại, thấy `login-result=fail:2`, có `bricktok_debug.log`; (2) chỉ `Videos/BrickTok` lỗi -> chạy tiếp bình thường; (3) đăng nhập thành công -> quay về đúng 1 lần, biến môi trường đã dọn. **Chưa thử trên máy Brick thật** (cần `bricktok-resolver` aarch64 và `Apps/BTK`).
+- Nếu vẫn lỗi: gửi `Relax/TikTokLite/data/bricktok/tiktok.log` và `/mnt/SDCARD/bricktok_debug.log`.
+
+## v1.9.2
+Số phiên bản **1.9.2** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`. TikTok Lite giữ **6.7**. Binary `oneall` là bản v1.9.0, chỉ đổi chuỗi phiên bản (cùng độ dài) vì `src/` không đổi gì khác. Thay đổi chính ở `chimbay/` (chim trên menu máy).
+
+### Chim trên menu máy (chimbay)
+- **Chim bay rồi mới đậu, chỉ ở mục Apps**: khi thấy icon One All (mục Apps), chim cất cánh từ ô One All, **bay vòng quanh màn hình 10-15 giây** (mỗi lượt bốc thăm ngẫu nhiên trong khoảng này; vỗ cánh 6 nhịp/giây, nghiêng người theo hướng bay) rồi **hạ cánh đậu trên ô One All đúng 30 giây**, hết 30 giây lại bay tiếp, cứ thế cho tới khi rời mục Apps.
+- **Sang mục Game hay tab khác thì không có chim**: không thấy icon One All là chim ẩn ngay (trả lại nền đúng từng điểm ảnh). Quay lại mục Apps thì chim bay ra lại từ đầu.
+- **Nhận ra icon cả khi chim bay đè lên**: lúc đang bay, chim có thể che ô One All; chimbay đọc nền thật phía dưới chim (đã lưu sẵn) nên không báo nhầm là mất icon, và vẫn ẩn kịp khi đổi tab ngay lúc chim đang che ô đó.
+- Không bong bóng chữ, không quét lỗi game (như v1.9.1). Chỉnh số giây lúc dịch: `FLY_MIN`, `FLY_MAX`, `PERCH_SEC` (mặc định 10, 15, 30) ở đầu mục "dáng chim" trong `chimbay/chimbay.c`.
+- Kiểm thử `tests/chimbay_test.c` viết lại (70 kiểm tra): độ dài lượt bay luôn 10-15 giây và có ngẫu nhiên thật, đậu đúng 30 giây rồi bay lại, cất/hạ cánh đúng chỗ đậu với cánh xếp, đường bay liền mạch trong màn hình có vỗ cánh, bay cả lượt trên menu giả bị "MainUI" vẽ đè mà ẩn chim xong nền vẫn y nguyên từng điểm ảnh, chim che kín giữa icon vẫn thấy icon, đổi tab lúc chim đang che thì báo mất icon. Đã chạy cả `chimbay` thật (bản x86, framebuffer giả) với thời gian thật: bay 13,8 s, đậu ~30 s, bay lại 12,3 s; đổi tab thì chim biến mất ngay, quay lại thì bay ra lại. **Chưa thử trên máy Brick thật.**
+
 ## v1.9.1
 Số phiên bản **1.9.1** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`. TikTok Lite giữ **6.7**. Binary `oneall` là bản v1.9.0, chỉ đổi chuỗi phiên bản (cùng độ dài) vì `src/` không đổi gì khác.
 

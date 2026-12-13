@@ -204,16 +204,43 @@ while [ $RUNS -lt 100 ]; do
     [ "$(wc -c < "$LOG")" -gt 500000 ] && tail -c 100000 "$LOG" > "$LOG.tmp" && mv -f "$LOG.tmp" "$LOG"
 done
 # Chuyen app: neu giao dien ghi data/next_app (vd: mo BrickTok de dang nhap), chay app do roi thoat.
+# v1.9.3: BrickTok chay nhu tien trinh CON (truoc day exec) de neu no chet giua chung (vd thoat ma 2) thi TikTok Lite
+# duoc mo lai kem thong bao loi, thay vi roi thang ve One All khong ro ly do. Ma thoat + log: data/bricktok/tiktok.log.
 NEXT_FILE="$APPDIR/data/next_app"
 if [ -s "$NEXT_FILE" ]; then
     NEXT=$(head -n 1 "$NEXT_FILE" | tr -d '\r')
     rm -f "$NEXT_FILE"
     if [ -n "$NEXT" ] && [ -f "$NEXT/launch.sh" ]; then
         # BrickTok di kem (nam trong thu muc nay): luu du lieu/dang nhap vao data/bricktok de OTA giu lai
-        case "$NEXT" in "$APPDIR"/*) mkdir -p "$APPDIR/data/bricktok" && export BT_DATA_DIR="$APPDIR/data/bricktok" ;; esac
+        BTD="$NEXT/userdata"
+        case "$NEXT" in "$APPDIR"/*) mkdir -p "$APPDIR/data/bricktok" && BTD="$APPDIR/data/bricktok" && export BT_DATA_DIR="$BTD" ;; esac
         chmod u+x "$NEXT/bricktok.elf" "$NEXT/bricktok-resolver" "$NEXT/bricktok-gpu-probe" 2>/dev/null
-        cleanup; trap - EXIT INT TERM   # exec không chạy trap EXIT: dọn proxy/mpv trước, trả RAM cho BrickTok (WebKit rất nặng)
-        cd "$NEXT" && exec sh ./launch.sh
+        cleanup; trap - EXIT INT TERM   # don proxy/mpv truoc, tra RAM cho BrickTok (WebKit rat nang)
+        TT_RET_MARK="$BTD/returned.$$"; export TT_RET_MARK
+        rm -f "$TT_RET_MARK" 2>/dev/null
+        BTLOG="$BTD/tiktok.log"
+        printf 'tiktoklite: mo BrickTok %s (pid %s)\n' "$NEXT" "$$" >> "$BTLOG" 2>/dev/null
+        T_BT0=$(date +%s)
+        ( cd "$NEXT" && exec sh ./launch.sh )
+        BTRC=$?
+        T_BT1=$(date +%s)
+        printf 'tiktoklite: BrickTok thoat ma=%s sau %ss\n' "$BTRC" "$((T_BT1 - T_BT0))" >> "$BTLOG" 2>/dev/null
+        if [ -f "$TT_RET_MARK" ]; then
+            # BrickTok da tu quay ve TikTok Lite (ban long ben trong da chay xong) -> khong mo lai lan nua
+            rm -f "$TT_RET_MARK" 2>/dev/null
+            exit "$BTRC"
+        fi
+        if [ "$BTRC" != 0 ]; then
+            # BrickTok chet giua chung: luu chan doan ra the nho de gui lai, bao loi, mo lai TikTok Lite
+            { echo "== $(date) BrickTok thoat ma=$BTRC sau $((T_BT1 - T_BT0))s (NEXT=$NEXT)"
+              tail -n 40 "$BTLOG" 2>/dev/null
+              echo "-- BrickTok.txt"; tail -n 20 "$BTD/BrickTok.txt" 2>/dev/null
+              echo "-- /tmp/bricktok_launch.log"; tail -n 10 /tmp/bricktok_launch.log 2>/dev/null; } > /mnt/SDCARD/bricktok_debug.log 2>&1
+            printf 'fail:%s' "$BTRC" > "$BTD/login-result" 2>/dev/null
+            unset SDL_VIDEODRIVER SDL_NOMOUSE GOMAXPROCS GOMEMLIMIT GOGC GODEBUG BT_ROM BT_APP_DIR BT_DATA BT_DATA_DIR BT_WEB_SESSION_DIR BT_RES BT_WEB_MANAGED BT_AUTH_FAILED BT_RUNTIME_PREPARED TT_RET_MARK
+            umask 022
+            cd "$APPDIR" && exec sh ./launch.sh
+        fi
     fi
 fi
 exit 0

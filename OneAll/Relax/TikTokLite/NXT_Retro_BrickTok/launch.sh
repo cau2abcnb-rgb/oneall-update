@@ -20,7 +20,18 @@ fi
 DATA="${BT_DATA_DIR:-$PAK_DIR/userdata}"   # TikTok Lite (OneAll) tro vao data/bricktok cua no de OTA giu dang nhap
 export BT_APP_DIR="$PAK_DIR" BT_DATA="$DATA" BT_WEB_SESSION_DIR="$DATA/web-session" BT_RES="$PAK_DIR/res" SDL_NOMOUSE=1
 export BT_WEB_MANAGED=1 BT_AUTH_FAILED=0 GOMAXPROCS=2 GOMEMLIMIT=64MiB GOGC=80 GODEBUG=
-mkdir -p "$BT_WEB_SESSION_DIR" "$DATA/native-core" /mnt/SDCARD/Videos/BrickTok || exit 2
+# v1.9.3: trước đây gộp một lệnh mkdir ... || exit 2 nên chỉ cần Videos/BrickTok không tạo được là app thoát im lặng mã 2 (văng về One All).
+# Nay: thư mục dữ liệu bắt buộc (ghi log rõ thư mục nào lỗi), thư mục video tải về chỉ là phụ -> lỗi thì bỏ qua.
+bt_log(){ printf '%s\n' "$*" >> "$DATA/tiktok.log" 2>/dev/null || printf '%s\n' "$*" >> /tmp/bricktok_launch.log 2>/dev/null; }
+for BT_MK in "$BT_WEB_SESSION_DIR" "$DATA/native-core"; do
+ if ! mkdir -p "$BT_MK" 2>/dev/null; then
+  mkdir -p "$DATA" 2>/dev/null; bt_log "launcher FATAL mkdir_failed dir=$BT_MK"
+  printf 'launcher FATAL mkdir_failed dir=%s\n' "$BT_MK" >> /tmp/bricktok_launch.log 2>/dev/null
+  exit 2
+ fi
+done
+mkdir -p /mnt/SDCARD/Videos/BrickTok 2>/dev/null || bt_log "launcher warn mkdir_failed dir=/mnt/SDCARD/Videos/BrickTok (bo qua)"
+bt_log "launcher start pid=$$ pak=$PAK_DIR data=$DATA ret_mark=${TT_RET_MARK:-} sdl=${SDL_VIDEODRIVER:-}"
 unset BT_RUNTIME_PREPARED
 # One-time migration of the already logged-in Test5 profile. Later guest choices stay off.
 if [ ! -f "$DATA/native-core/migrated-v1" ]; then
@@ -58,7 +69,9 @@ stop_core(){
  unset BT_NATIVE_PROVIDER_PID BT_TIKTOK_ENDPOINT
 }
 cleanup(){
+ BT_RC=$?
  trap - EXIT INT TERM HUP
+ bt_log "launcher cleanup rc=$BT_RC"
  if [ -n "$APP_PID" ]; then
   kill "$APP_PID" 2>/dev/null
   count=0
@@ -243,6 +256,11 @@ while :; do
   if [ "${BT_AUTH_FAILED:-1}" = 0 ]; then printf '%s' ok > "$DATA/login-result"; else printf '%s' fail > "$DATA/login-result"; fi
   printf 'launcher return_to=%s result=%s\n' "$RETURN_DIR" "$(cat "$DATA/login-result" 2>/dev/null)" >> "$DATA/tiktok.log"
   cleanup
+  # v1.9.3: báo cho TikTok Lite biết đã quay về đúng cách, và bỏ biến môi trường của BrickTok (SDL_VIDEODRIVER=mali, LD_LIBRARY_PATH, GO*, umask 077...)
+  # vì TikTok Lite dùng mpv/SDL/pygame riêng - để nguyên thì mpv --vo=sdl và pygame có thể không khởi động được.
+  [ -n "$TT_RET_MARK" ] && : > "$TT_RET_MARK" 2>/dev/null
+  unset SDL_VIDEODRIVER SDL_NOMOUSE LD_LIBRARY_PATH GOMAXPROCS GOMEMLIMIT GOGC GODEBUG BT_ROM BT_APP_DIR BT_DATA BT_DATA_DIR BT_WEB_SESSION_DIR BT_RES BT_WEB_MANAGED BT_AUTH_FAILED BT_RUNTIME_PREPARED SSL_CERT_FILE NX_CA_BUNDLE CURL_CA_BUNDLE
+  umask 022
   cd "$RETURN_DIR" && exec sh ./launch.sh
   exit 0
  fi

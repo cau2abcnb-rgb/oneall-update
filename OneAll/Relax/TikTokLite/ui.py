@@ -707,7 +707,10 @@ class App:
         if r == "ok":
             self.toast("TikTok: thao tác thành công" + (" - đã đăng nhập" if self.tt_logged() else ""), 4)
         elif r == "fail":
-            self.toast("TikTok: chưa đăng nhập được - xem BrickTok/userdata/tiktok.log", 5)
+            self.toast("TikTok: chưa đăng nhập được - xem data/bricktok/tiktok.log", 5)
+        elif r.startswith("fail:"):
+            # v1.9.3: BrickTok thoát giữa chừng (mã sau dấu :) - TikTok Lite được mở lại thay vì văng về One All
+            self.toast("BrickTok bị lỗi (mã %s) - chi tiết: bricktok_debug.log trên thẻ nhớ" % r[5:].strip(), 6)
 
     def open_qr_login(self):
         self.open_screen(QrLoginScreen(on_done=self._login_done))

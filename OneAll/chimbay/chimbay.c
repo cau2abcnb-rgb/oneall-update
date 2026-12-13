@@ -1,7 +1,8 @@
-// chimbay - chim AThu đậu trên ô One All ở menu máy (MainUI) của TrimUI Brick. Vẽ thẳng vào /dev/fb0.
-// v1.9.1: chim CHỈ hiện khi nhìn thấy icon One All trên màn hình (mục Apps), đậu yên ngay trên ô đó.
-// Sang mục Game hay tab khác (không còn thấy icon) thì chim ẩn. Không bay, không bong bóng chữ.
-// Dịch: sh chimbay/build.sh  (cần: pip install ziglang)
+// chimbay - chim AThu trên menu máy (MainUI) của TrimUI Brick. Vẽ thẳng vào /dev/fb0.
+// v1.9.2: chim CHỈ hiện ở mục Apps (khi thấy icon One All). Mỗi lượt: bay vòng quanh màn hình 10-15 giây
+// (vỗ cánh, nghiêng theo hướng bay) -> hạ cánh ĐẬU TRÊN ô One All 30 giây -> lại bay... cho tới khi rời mục Apps.
+// Sang mục Game hay tab khác (không còn thấy icon) thì chim ẩn ngay; quay lại Apps thì chim bay ra lại từ đầu.
+// Không bong bóng chữ. Dịch: sh chimbay/build.sh  (cần: pip install ziglang)
 //
 // Chống nhấp nháy: vẽ lại chim ở mọi trang framebuffer mỗi nhịp, không xóa rồi vẽ lại,
 // chỉ trả nền nếu điểm ảnh còn đúng giá trị mình vẽ.
@@ -313,12 +314,25 @@ static int tpl_make(Tpl *t, const uint8_t *rgba, int iw, int ih, int w) {
   }
   return 1;
 }
+// Điểm ảnh NỀN THẬT tại (X,Y): chỗ chim đang vẽ và chưa bị MainUI vẽ đè thì lấy nền đã lưu, nên icon vẫn nhận ra được
+// khi chim bay ngang qua nó. u == NULL: đọc thẳng framebuffer.
+static inline uint32_t px_under(const Eng *e, const uint32_t *scr, const Set *u, int X, int Y) {
+  uint32_t v = scr[(size_t)Y * (e->stride / 4) + X];
+  if (u && u->w > 0) {
+    int ax = X - u->x0, ay = Y - u->y0;
+    if (ax >= 0 && ay >= 0 && ax < u->w && ay < u->h) {
+      size_t i = (size_t)ay * u->w + ax;
+      if (u->mask[i] && v == u->drawn[i]) return u->saved[i];
+    }
+  }
+  return v;
+}
 // so dày đặc: các nét KHÁC màu nền (số 1, chữ ALL, viền) phải trùng, để không nhận nhầm ô cùng tông màu
-static int tpl_dense(const Eng *e, const uint32_t *scr, const Tpl *t, int x, int y, int ymin) {
-  int sp = e->stride / 4; long n = 0, ok = 0, dn = 0, dok = 0, sum = 0;
+static int tpl_dense(const Eng *e, const uint32_t *scr, const Tpl *t, int x, int y, int ymin, const Set *u) {
+  long n = 0, ok = 0, dn = 0, dok = 0, sum = 0;
   for (int j = ymin; j < t->h; j++) for (int i = 0; i < t->w; i++) {
     const uint8_t *c = t->img + ((size_t)j * t->w + i) * 4; if (c[3] < 250) continue;
-    uint32_t v = scr[(size_t)(y + j) * sp + x + i];
+    uint32_t v = px_under(e, scr, u, x + i, y + j);
     int d = (abs((int)((v >> e->rs) & 255) - c[0]) + abs((int)((v >> e->gs) & 255) - c[1]) + abs((int)((v >> e->bs) & 255) - c[2])) / 3;
     n++; sum += d; ok += d < 60;
     if (abs(c[0] - t->bg[0]) + abs(c[1] - t->bg[1]) + abs(c[2] - t->bg[2]) > 130) { dn++; dok += d < 70; }
@@ -331,12 +345,12 @@ static void tpl_set_add(TplSet *ts, const uint8_t *rgba, int iw, int ih) {
 }
 
 // độ lệch trung bình (0..255) của icon đặt tại (x,y); -1 = không khớp. ymin: bỏ phần trên (chim che)
-static int tpl_score(const Eng *e, const uint32_t *scr, const Tpl *t, int x, int y, int ymin, int limit) {
+static int tpl_score(const Eng *e, const uint32_t *scr, const Tpl *t, int x, int y, int ymin, int limit, const Set *u) {
   if (x < 0 || y < 0 || x + t->w > e->W || y + t->h > e->H) return -1;
-  int sp = e->stride / 4, sum = 0, n = 0, bad = 0;
+  int sum = 0, n = 0, bad = 0;
   for (int i = 0; i < t->n; i++) {
     const Pt *p = &t->pt[i]; if (p->y < ymin) continue;
-    uint32_t v = scr[(size_t)(y + p->y) * sp + x + p->x];
+    uint32_t v = px_under(e, scr, u, x + p->x, y + p->y);
     int d = (abs((int)((v >> e->rs) & 255) - p->r) + abs((int)((v >> e->gs) & 255) - p->g) + abs((int)((v >> e->bs) & 255) - p->b)) / 3;
     sum += d; n++; if (d > 48) bad++;
     if (n == 4 && sum > 4 * (limit + 45)) return -1;          // loại sớm cho nhanh
@@ -347,13 +361,13 @@ static int tpl_score(const Eng *e, const uint32_t *scr, const Tpl *t, int x, int
   return sum / n;
 }
 static int tpl_find(const Eng *e, const uint32_t *scr, const TplSet *ts, Hit *h) {
-  if (h->t && h->t->img && tpl_score(e, scr, h->t, h->x, h->y, 0, 24) >= 0 && tpl_dense(e, scr, h->t, h->x, h->y, 0) >= 0) return 1;   // vẫn chỗ cũ: hiện lại ngay
+  if (h->t && h->t->img && tpl_score(e, scr, h->t, h->x, h->y, 0, 24, NULL) >= 0 && tpl_dense(e, scr, h->t, h->x, h->y, 0, NULL) >= 0) return 1;   // vẫn chỗ cũ: hiện lại ngay
   int best = 1 << 30, bx = 0, by = 0, bi = -1;
   for (int i = 0; i < ts->n; i++) {
     const Tpl *t = &ts->t[i];
     for (int y = 0; y + t->h <= e->H; y += 2) for (int x = 0; x + t->w <= e->W; x += 2) {
-      int s = tpl_score(e, scr, t, x, y, 0, 34);
-      if (s >= 0 && s < best && tpl_dense(e, scr, t, x, y, 0) >= 0) { best = s; bx = x; by = y; bi = i; }
+      int s = tpl_score(e, scr, t, x, y, 0, 34, NULL);
+      if (s >= 0 && s < best && tpl_dense(e, scr, t, x, y, 0, NULL) >= 0) { best = s; bx = x; by = y; bi = i; }
     }
   }
   if (bi < 0) return 0;
@@ -365,8 +379,8 @@ static int tpl_find(const Eng *e, const uint32_t *scr, const TplSet *ts, Hit *h)
     if (!tpl_make(&tmp, base->src, base->iw, base->ih, w)) continue;
     int better = 0;
     for (int y = by - 5; y <= by + 5; y++) for (int x = bx - 5; x <= bx + 5; x++) {
-      int sc = tpl_score(e, scr, &tmp, x, y, 0, 24);
-      int q = sc >= 0 ? tpl_dense(e, scr, &tmp, x, y, 0) : -1;
+      int sc = tpl_score(e, scr, &tmp, x, y, 0, 24, NULL);
+      int q = sc >= 0 ? tpl_dense(e, scr, &tmp, x, y, 0, NULL) : -1;
       if (q >= 0 && q < fb) { fb = q; fx = x; fy = y; better = 1; }
     }
     if (better) { free(keep.img); keep = tmp; } else free(tmp.img);
@@ -375,23 +389,94 @@ static int tpl_find(const Eng *e, const uint32_t *scr, const TplSet *ts, Hit *h)
   if (!keep.img) return 0;
   h->x = fx; h->y = fy; h->t = &keep; return 1;
 }
-static int tpl_still_there(const Eng *e, const uint32_t *scr, const Hit *h) {
-  return tpl_score(e, scr, h->t, h->x, h->y, h->t->h / 8 + 3, 36) >= 0 && tpl_dense(e, scr, h->t, h->x, h->y, h->t->h / 4) >= 0;
+// Icon còn đúng chỗ cũ không? u = bộ điểm ảnh chim đang vẽ ở trang đang hiện (chim bay đè lên icon vẫn không làm sai kết quả).
+static int tpl_still_there_u(const Eng *e, const uint32_t *scr, const Hit *h, const Set *u) {
+  return tpl_score(e, scr, h->t, h->x, h->y, h->t->h / 8 + 3, 36, u) >= 0 && tpl_dense(e, scr, h->t, h->x, h->y, h->t->h / 4, u) >= 0;
+}
+static int tpl_still_there(const Eng *e, const uint32_t *scr, const Hit *h) { return tpl_still_there_u(e, scr, h, NULL); }
+
+// ------------------------------------------------------------------ dáng chim: đậu và bay
+#ifndef FLY_MIN
+#define FLY_MIN 10.0            // mỗi lượt bay kéo dài ngẫu nhiên từ FLY_MIN đến FLY_MAX giây
+#endif
+#ifndef FLY_MAX
+#define FLY_MAX 15.0
+#endif
+#ifndef PERCH_SEC
+#define PERCH_SEC 30.0          // rồi đậu trên ô One All đúng PERCH_SEC giây
+#endif
+#define FLAP_HZ 6.0             // nhịp vỗ cánh khi bay
+#define FLY_OMEGA 0.8           // tốc độ lượn vòng (rad/giây): ~270 px/giây trên màn 1024 px
+
+static const double kRestDeg = -30.0;                    // cánh xếp khi đậu
+typedef struct { double x, y, scale, deg, ang; } Pose;   // x,y: tâm ảnh chim; deg: góc cánh; ang: nghiêng người (độ, thuận chiều kim đồng hồ)
+
+static double smooth01(double t) { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }
+static double clampd(double v, double a, double b) { return v < a ? a : v > b ? b : v; }
+
+static void perch_pose(const Hit *h, Pose *p) {
+  double scale = clampd(h->t->w * 0.50 / 161.0, 0.42, 0.75);
+  double feet = h->y + h->t->top + 5;
+  p->x = h->x + h->t->cx; p->y = feet - 0.5 * 128.0 * scale;
+  p->scale = scale; p->deg = kRestDeg; p->ang = 0.0;
 }
 
-// ------------------------------------------------------------------ dựng chim đậu trên ô
-static const double kRestDeg = -30.0;
-static void build_perch(Scene *sc, const Flap *fl, const Eng *e, const Hit *h) {
-  const Img *bird = flap_frame(fl, kRestDeg);
-  double scale = h->t->w * 0.50 / 161.0; if (scale < 0.42) scale = 0.42; if (scale > 0.75) scale = 0.75;
-  double cx = h->x + h->t->cx, feet = h->y + h->t->top + 5;
-  double cy = feet - 0.5 * 128.0 * scale;
-  double hw = bird->w * scale / 2 + 2, hh = bird->h * scale / 2 + 2;
-  int x0 = (int)floor(cx - hw), y0 = (int)floor(cy - hh), x1 = (int)ceil(cx + hw), y1 = (int)ceil(cy + hh);
+// dựng cảnh (khung chữ nhật nhỏ nhất chứa chim, đã cắt theo màn hình)
+static void build_bird(Scene *sc, const Flap *fl, const Eng *e, const Pose *p) {
+  const Img *bird = flap_frame(fl, p->deg);
+  double rad = fabs(p->ang) * PI / 180.0, c = cos(rad), s = sin(rad);
+  double hw = bird->w * p->scale / 2, hh = bird->h * p->scale / 2;
+  double ex = hw * c + hh * s + 2, ey = hw * s + hh * c + 2;
+  int x0 = (int)floor(p->x - ex), y0 = (int)floor(p->y - ey), x1 = (int)ceil(p->x + ex), y1 = (int)ceil(p->y + ey);
   if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > e->W) x1 = e->W; if (y1 > e->H) y1 = e->H;
   if (x1 <= x0 || y1 <= y0) { scene_begin(sc, 0, 0, 0, 0); return; }
   scene_begin(sc, x0, y0, x1 - x0, y1 - y0);
-  draw_xf(sc, bird, cx, cy, scale, 0.0, 1.0);
+  draw_xf(sc, bird, p->x, p->y, p->scale, p->ang, 1.0);
+}
+static void build_perch(Scene *sc, const Flap *fl, const Eng *e, const Hit *h) {
+  Pose p; perch_pose(h, &p); build_bird(sc, fl, e, &p);
+}
+
+// Một lượt bay dài len giây: cất cánh từ chỗ đậu (t=0), lượn vòng quanh màn hình, rồi hạ cánh đúng chỗ đậu (t=len).
+// dir = +1/-1: chiều lượn. Ở hai đầu (t=0, t=len) chim đúng tư thế đậu nên không bị giật.
+static void fly_path(const Eng *e, const Pose *home, double t, double len, double dir, double *x, double *y, double *w) {
+  double cx = e->W * 0.5, cy = e->H * 0.46, rx = e->W * 0.34, ry = e->H * 0.26;
+  double th0 = atan2((home->y - cy) / ry, (home->x - cx) / rx);        // bắt đầu vòng từ phía chỗ đậu
+  double th = th0 + dir * FLY_OMEGA * t;
+  double lx = cx + rx * cos(th) + e->W * 0.035 * sin(2.3 * th + 0.7);
+  double ly = cy + ry * sin(th) + e->H * 0.040 * sin(1.7 * th + 1.9);
+  double k = smooth01(t / 2.2) * smooth01((len - t) / 2.6);             // 0 = đang ở chỗ đậu, 1 = đang lượn
+  *x = home->x + (lx - home->x) * k; *y = home->y + (ly - home->y) * k; *w = k;
+}
+static void fly_pose(const Eng *e, const Hit *h, double t, double len, double dir, Pose *p) {
+  Pose home; perch_pose(h, &home);
+  t = clampd(t, 0.0, len);
+  double x, y, k, xa, ya, xb, yb, tmp;
+  fly_path(e, &home, t, len, dir, &x, &y, &k);
+  fly_path(e, &home, clampd(t - 0.04, 0, len), len, dir, &xa, &ya, &tmp);
+  fly_path(e, &home, clampd(t + 0.04, 0, len), len, dir, &xb, &yb, &tmp);
+  double vx = (xb - xa) / 0.08;                                          // px/giây, để nghiêng người theo hướng bay
+  double wing = smooth01(t / 0.8) * smooth01((len - t) / 1.2);            // cánh bung ra lúc cất cánh, xếp lại lúc hạ cánh
+  double flap = 2.0 + 30.0 * sin(2 * PI * FLAP_HZ * t);
+  p->x = x;
+  p->y = y + 3.0 * k * sin(2 * PI * FLAP_HZ * t + 1.2);                   // nhấp nhô theo nhịp vỗ
+  p->scale = home.scale + (clampd(home.scale * 1.15, 0.0, 0.85) - home.scale) * k;
+  p->deg = kRestDeg + (flap - kRestDeg) * wing;
+  p->ang = clampd(vx * 0.045, -14.0, 14.0) * k;
+}
+
+// Chu kỳ: bay (FLY_MIN..FLY_MAX giây, ngẫu nhiên) -> đậu PERCH_SEC giây -> bay ...
+typedef struct { int flying; double t0, len, dir; uint32_t rng; } Cycle;
+static double rnd01(uint32_t *s) { uint32_t x = *s ? *s : 2463534242u; x ^= x << 13; x ^= x >> 17; x ^= x << 5; *s = x; return (x >> 8) / 16777216.0; }
+static void cyc_fly(Cycle *c, double now) {
+  c->flying = 1; c->t0 = now; c->len = FLY_MIN + (FLY_MAX - FLY_MIN) * rnd01(&c->rng);
+  c->dir = rnd01(&c->rng) < 0.5 ? -1.0 : 1.0;
+}
+static void cyc_perch(Cycle *c, double now) { c->flying = 0; c->t0 = now; c->len = PERCH_SEC; }
+static int cyc_tick(Cycle *c, double now) {              // 1 = vừa đổi pha
+  if (now - c->t0 < c->len) return 0;
+  if (c->flying) cyc_perch(c, now); else cyc_fly(c, now);
+  return 1;
 }
 
 // ------------------------------------------------------------------ hệ thống
@@ -471,19 +556,21 @@ int main(void) {
   e.rgbmask = (0xFFu << e.rs) | (0xFFu << e.gs) | (0xFFu << e.bs);
   e.fb = (uint8_t *)mmap(NULL, maplen, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
   if (e.fb == MAP_FAILED) { perror("mmap"); return 4; }
-  fprintf(stderr, "chimbay 1.9.1: fb %dx%d stride %d trang %d, %d co icon\n", e.W, e.H, e.stride, e.pages, ts.n);
+  fprintf(stderr, "chimbay 1.9.2: fb %dx%d stride %d trang %d, %d co icon\n", e.W, e.H, e.stride, e.pages, ts.n);
   if (!flap_build(&fly, &flap)) { fprintf(stderr, "het bo nho\n"); return 6; }
 
   const int always = getenv("CHIM_ALWAYS") != NULL;
   Scene sc; memset(&sc, 0, sizeof sc);
   Hit hit; memset(&hit, 0, sizeof hit);
-  int visible = 0, perched = 0, shot = 0, vsync_ok = 1;
+  Cycle cy; memset(&cy, 0, sizeof cy);
+  { struct timespec ts0; clock_gettime(CLOCK_MONOTONIC, &ts0); cy.rng = (uint32_t)(ts0.tv_nsec ^ (ts0.tv_sec << 7) ^ (uint32_t)getpid()); }
+  int visible = 0, active = 0, shot = 0, vsync_ok = 1;      // active: đang thấy icon One All (chim đang bay hoặc đậu)
   uint32_t last_hash = 0; double nextchk = 0, nextlook = 0, nextshot = 0;
   while (!g_stop) {
     double now = now_s();
     if (now >= nextchk) { nextchk = now + 0.5; if (file_exists("off")) break; visible = always || menu_running(); }
     if (!visible) {                                        // đang ở game/app khác: không vẽ, trả nền, nghỉ
-      if (perched) { eng_present(&e, NULL); perched = 0; }
+      if (active) { eng_present(&e, NULL); active = 0; }
       last_hash = 0; usleep(300000); continue;
     }
     int page = 0;
@@ -492,9 +579,10 @@ int main(void) {
     const uint32_t *scr = (const uint32_t *)(e.fb + (size_t)page * e.H * e.stride);
     if (now >= nextshot && file_exists("chup")) { nextshot = now + 5; save_screen(&e, scr, shot++ % 3); }
     if (now >= nextlook) {
-      if (perched) {                                       // icon không còn ở chỗ cũ (đổi tab, cuộn): ẩn ngay
+      if (active) {                                        // icon không còn ở chỗ cũ (đổi tab, cuộn): ẩn ngay. Đọc nền thật dưới chim nên chim bay đè lên icon cũng không sao
         nextlook = now + 0.08;
-        if (!tpl_still_there(&e, scr, &hit)) { eng_present(&e, NULL); perched = 0; last_hash = 0; nextlook = now + 0.15; }
+        const Set *under = &e.pg[page].s[e.pg[page].cur];
+        if (!tpl_still_there_u(&e, scr, &hit, under)) { eng_present(&e, NULL); active = 0; last_hash = 0; nextlook = now + 0.15; }
       } else {                                             // chỉ tìm lại khi màn hình đã đổi và đang đứng yên
         nextlook = now + 0.25;
         uint32_t hs = screen_hash(&e, scr);
@@ -502,12 +590,20 @@ int main(void) {
           usleep(120000);
           if (screen_hash(&e, scr) == hs) {
             last_hash = hs;
-            if (tpl_find(&e, scr, &ts, &hit)) { build_perch(&sc, &flap, &e, &hit); perched = 1; fprintf(stderr, "dau tai o %d,%d rong %d\n", hit.x, hit.y, hit.t->w); fflush(stderr); }
+            if (tpl_find(&e, scr, &ts, &hit)) {
+              active = 1; cyc_fly(&cy, now_s());           // vào mục Apps: chim bay ra trước, rồi mới đậu
+              fprintf(stderr, "thay o One All %d,%d rong %d: bay %.1fs roi dau %.0fs\n", hit.x, hit.y, hit.t->w, cy.len, (double)PERCH_SEC); fflush(stderr);
+            }
           }
         }
       }
     }
-    if (!perched) { usleep(80000); continue; }
+    if (!active) { usleep(80000); continue; }
+    now = now_s();
+    cyc_tick(&cy, now);
+    Pose pose;
+    if (cy.flying) fly_pose(&e, &hit, now - cy.t0, cy.len, cy.dir, &pose); else perch_pose(&hit, &pose);
+    build_bird(&sc, &flap, &e, &pose);
     eng_present(&e, &sc);
     double t0 = now_s();
     if (vsync_ok) { uint32_t z = 0; if (ioctl(fd, FBIO_WAITFORVSYNC, &z) != 0) vsync_ok = 0; }
