@@ -1,17 +1,10 @@
-// chimbay - chim AThu bay trên menu máy (MainUI) của TrimUI Brick. Vẽ thẳng vào /dev/fb0.
-// Viết lại từ v1.9.0 (bản cũ không kèm mã nguồn). Dịch: sh chimbay/build.sh  (cần: pip install ziglang)
+// chimbay - chim AThu đậu trên ô One All ở menu máy (MainUI) của TrimUI Brick. Vẽ thẳng vào /dev/fb0.
+// v1.9.1: chim CHỈ hiện khi nhìn thấy icon One All trên màn hình (mục Apps), đậu yên ngay trên ô đó.
+// Sang mục Game hay tab khác (không còn thấy icon) thì chim ẩn. Không bay, không bong bóng chữ.
+// Dịch: sh chimbay/build.sh  (cần: pip install ziglang)
 //
-// Vòng đời (mỗi chu kỳ = FLY_S + PERCH_S giây, mặc định 10 + 30):
-//   * 10 giây đầu : chim cất cánh khỏi ô One All, bay vòng quanh khu vực ứng dụng, VỖ CÁNH liên tục.
-//   * hạ cánh     : đậu trên ô One All, xếp cánh, ĐỨNG YÊN 30 giây (có bong bóng báo kết quả quét vài giây đầu).
-//   * hết 30 giây : bay tiếp.
-//
-// Chống nhấp nháy (lỗi ở bản cũ):
-//   1. Vẽ lại chim ở MỌI trang framebuffer (MainUI đổi trang liên tục) mỗi nhịp ~60 Hz, kể cả khi chim đứng yên.
-//   2. Không xóa rồi vẽ lại: điểm ảnh nào vẫn thuộc chim thì ghi thẳng giá trị mới; chỉ điểm ảnh chim vừa rời
-//      mới được trả về nền. Nền không bao giờ "lộ" giữa hai khung hình.
-//   3. Chỉ trả nền nếu điểm ảnh còn đúng giá trị mình vẽ; nếu MainUI đã vẽ đè thì giữ nền mới của MainUI.
-//   4. Đồng bộ vsync (FBIO_WAITFORVSYNC) nếu driver hỗ trợ.
+// Chống nhấp nháy: vẽ lại chim ở mọi trang framebuffer mỗi nhịp, không xóa rồi vẽ lại,
+// chỉ trả nền nếu điểm ảnh còn đúng giá trị mình vẽ.
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
@@ -255,150 +248,207 @@ static void eng_present(Eng *e, const Scene *sc) {
   }
 }
 
-// ------------------------------------------------------------------ đường bay
-typedef struct {
-  double fly_s, perch_s;        // 10 và 30 giây
-  double px, py;                // chỗ chân chim chạm (giữa mép trên ô One All)
-  int W, H;
-} Cfg;
+// ------------------------------------------------------------------ nhận diện icon One All trên màn hình
+#define MAXPT 110
+#define NSC 60
+typedef struct { int16_t x, y; uint8_t r, g, b; } Pt;
+typedef struct { int w, h, n, top, cx; Pt pt[MAXPT]; uint8_t *img; uint8_t bg[3]; const uint8_t *src; int iw, ih; } Tpl;     // top/cx: mép trên và giữa của phần icon nhìn thấy
+typedef struct { Tpl t[NSC]; int n; } TplSet;
+typedef struct { int x, y; const Tpl *t; } Hit;
 
-typedef struct { double cx, cy, sc, ang, ff; } Pose;   // ff: 0 = đang đậu, 1 = bay hết cỡ
-
-static const double kTO = 0.9, kLD = 1.3, kLoops = 2.0;          // cất cánh, hạ cánh (giây), số vòng
-static const double kFlyScale = 0.85, kPerchScale = 0.65, kSprH = 128.0;
-static const double kFlapHz = 6.5, kFlapAmp = 30.0, kRestDeg = -30.0;
-
-static double ease(double u) { u = u < 0 ? 0 : u > 1 ? 1 : u; return u * u * (3 - 2 * u); }
-static void ellipse(const Cfg *c, double tf, double *x, double *y) {
-  double tl = c->fly_s - kTO - kLD; if (tl < 1) tl = 1;
-  double phi = PI + 2 * PI * kLoops * (tf - kTO) / tl;
-  double ecx = c->W * 0.5, ecy = c->H * 0.43, rx = c->W * 0.37, ry = c->H * 0.20;
-  *x = ecx + rx * cos(phi); *y = ecy + ry * sin(phi);
-}
-static Pose pose_flight_raw(const Cfg *c, double tf) {
-  Pose p; double ex, ey; ellipse(c, tf, &ex, &ey);
-  double hx = c->px, hy = c->py - 0.5 * kSprH * kPerchScale + 4;      // tâm chim khi đậu
-  double ff = 1;
-  p.cx = ex; p.cy = ey; p.sc = kFlyScale;
-  if (tf < kTO) {
-    double e = ease(tf / kTO); ff = e;
-    p.cx = hx + (ex - hx) * e; p.cy = hy + (ey - hy) * e; p.sc = kPerchScale + (kFlyScale - kPerchScale) * e;
-  } else if (tf > c->fly_s - kLD) {
-    double w = ease((tf - (c->fly_s - kLD)) / kLD); ff = 1 - w;
-    p.cx = ex + (hx - ex) * w; p.cy = ey + (hy - ey) * w; p.sc = kFlyScale + (kPerchScale - kFlyScale) * w;
+// thu nhỏ icon (RGBA) về rộng w bằng trung bình vùng, rồi lấy ở mỗi ô lưới điểm "phẳng" nhất (ít lệch khi MainUI co giãn khác mình)
+static int tpl_make(Tpl *t, const uint8_t *rgba, int iw, int ih, int w) {
+  int h = (int)((double)ih * w / iw + 0.5); if (w < 24 || h < 24) return 0;
+  uint8_t *s = (uint8_t *)calloc((size_t)w * h, 4); if (!s) return 0;
+  for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+    int x0 = x * iw / w, x1 = (x + 1) * iw / w, y0 = y * ih / h, y1 = (y + 1) * ih / h;
+    if (x1 <= x0) x1 = x0 + 1; if (y1 <= y0) y1 = y0 + 1;
+    unsigned long r = 0, g = 0, b = 0, a = 0, n = 0;
+    for (int j = y0; j < y1; j++) for (int i = x0; i < x1; i++) {
+      const uint8_t *q = rgba + ((size_t)j * iw + i) * 4;
+      r += (unsigned long)q[0] * q[3]; g += (unsigned long)q[1] * q[3]; b += (unsigned long)q[2] * q[3]; a += q[3]; n++;
+    }
+    uint8_t *d = s + ((size_t)y * w + x) * 4;
+    if (a) { d[0] = (uint8_t)(r / a); d[1] = (uint8_t)(g / a); d[2] = (uint8_t)(b / a); d[3] = (uint8_t)(a / n); }
   }
-  p.ff = ff; p.ang = 0;
-  return p;
-}
-static Pose pose_at(const Cfg *c, double t) {          // t = giây trong chu kỳ [0, fly_s + perch_s)
-  Pose p;
-  if (t < c->fly_s) {
-    p = pose_flight_raw(c, t);
-    Pose q = pose_flight_raw(c, t + 0.02);                           // nghiêng theo hướng bay
-    double vx = (q.cx - p.cx) / 0.02;
-    double a = vx / 450.0; if (a > 1) a = 1; if (a < -1) a = -1;
-    p.ang = 10.0 * a * p.ff;
-    p.cy += -4.0 * p.ff * cos(2 * PI * kFlapHz * t);                 // thân nhấp nhô theo nhịp cánh
-  } else {
-    p.cx = c->px; p.cy = c->py - 0.5 * kSprH * kPerchScale + 4; p.sc = kPerchScale; p.ang = 0; p.ff = 0;
-  }
-  return p;
-}
-static double wing_deg(const Pose *p, double t) {
-  return kRestDeg * (1 - p->ff) + p->ff * kFlapAmp * sin(2 * PI * kFlapHz * t);
-}
-
-// ------------------------------------------------------------------ bong bóng nói
-enum { BUB_NONE = 0, BUB_GO = 1, BUB_WAIT = 2, BUB_BAD = 3, BUB_OK = 4, BUB_SCAN = 5 };
-typedef struct { Img fly, talk, b[6]; Flap flap, flapTalk; int talkOk; } Assets;     // b[1]=b1 ... b[5]=b5
-
-static int file_nonempty(const char *p) { struct stat st; return stat(p, &st) == 0 && st.st_size > 0; }
-static int file_exists(const char *p) { return access(p, F_OK) == 0; }
-
-// chọn bong bóng theo thời điểm trong chu kỳ; alpha 0..1
-static int pick_bubble(const Cfg *c, double t, int scan_done, int prey, double *alpha) {
-  *alpha = 1;
-  if (t < c->fly_s) {
-    if (t < 3.2) { *alpha = ease(t / 0.3) * ease((3.2 - t) / 0.4); return BUB_GO; }   // b1: "Đi tìm lỗi, tìm mồi đây!"
-    return BUB_NONE;
-  }
-  double tp = t - c->fly_s;
-  if (tp < 2.5) { *alpha = ease(tp / 0.3); return BUB_WAIT; }                         // b3: "Đậu đây quest thẻ game đã..."
-  if (tp < 9.0) {
-    if (!scan_done && tp < 8.0) return BUB_SCAN;
-    *alpha = ease((9.0 - tp) / 0.5);
-    return prey ? BUB_BAD : BUB_OK;
-  }
-  return BUB_NONE;
-}
-
-// ------------------------------------------------------------------ dựng cảnh
-static void build_scene(Scene *sc, const Assets *as, const Cfg *c, const Pose *p, double tsec, int bub, double balpha) {
-  double wd = wing_deg(p, tsec);
-  const Img *bird = flap_frame((bub == BUB_BAD && as->talkOk) ? &as->flapTalk : &as->flap, wd);
-  // hộp bao của chim
-  double hw = bird->w * p->sc * 0.5, hh = bird->h * p->sc * 0.5, rad = fabs(p->ang) * PI / 180.0;
-  double ex = hw * cos(rad) + hh * sin(rad) + 2, ey = hw * sin(rad) + hh * cos(rad) + 2;
-  int x0 = (int)floor(p->cx - ex), y0 = (int)floor(p->cy - ey), x1 = (int)ceil(p->cx + ex), y1 = (int)ceil(p->cy + ey);
-  const Img *bi = NULL; int bx = 0, by = 0;
-  if (bub != BUB_NONE && balpha > 0.01) {
-    int idx = bub == BUB_GO ? 1 : bub == BUB_BAD ? 4 : bub == BUB_OK ? 5 : 3;   // b1 đi tìm, b3 đang quét, b4 có lỗi, b5 sạch lỗi (b2 để dành)
-    bi = &as->b[idx]; if (!bi->p) bi = NULL;
-    if (bi) {
-      if (p->ff < 0.5) {                                        // đậu: bong bóng bên phải đầu chim, hết chỗ thì sang trái
-        bx = (int)(p->cx + hw * 0.55 + 6); by = (int)(p->cy - bi->h * 0.5 - 14);
-        if (bx + bi->w > c->W - 6) bx = (int)(p->cx - hw * 0.55 - 6 - bi->w);
-      } else {                                                  // bay: bong bóng ngay dưới chim
-        bx = (int)(p->cx - bi->w / 2.0); by = (int)(p->cy + hh - 6);
+  t->src = rgba; t->iw = iw; t->ih = ih;
+  t->w = w; t->h = h; t->n = 0; t->top = h; int lx = w, rx = 0;
+  for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (s[((size_t)y * w + x) * 4 + 3] > 128) {
+    if (y < t->top) t->top = y; if (x < lx) lx = x; if (x > rx) rx = x; }
+  t->cx = (lx + rx) / 2;
+  const int gx = 11, gy = 9;
+  for (int cy = 0; cy < gy; cy++) for (int cx = 0; cx < gx; cx++) {
+    int best = 1 << 30, bx = -1, by = -1;
+    for (int y = cy * h / gy; y < (cy + 1) * h / gy; y++) for (int x = cx * w / gx; x < (cx + 1) * w / gx; x++) {
+      if (x < 1 || y < 1 || x >= w - 1 || y >= h - 1) continue;
+      const uint8_t *c = s + ((size_t)y * w + x) * 4; if (c[3] < 250) continue;
+      int v = 0;
+      for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+        const uint8_t *q = s + ((size_t)(y + j) * w + x + i) * 4;
+        if (q[3] < 250) v += 1000;
+        v += abs(q[0] - c[0]) + abs(q[1] - c[1]) + abs(q[2] - c[2]);
       }
-      if (bx < 6) bx = 6; if (bx + bi->w > c->W - 6) bx = c->W - 6 - bi->w;
-      if (by < 6) by = 6; if (by + bi->h > c->H - 6) by = c->H - 6 - bi->h;
-      if (bx < x0) x0 = bx; if (by < y0) y0 = by; if (bx + bi->w > x1) x1 = bx + bi->w; if (by + bi->h > y1) y1 = by + bi->h;
+      if (v < best) { best = v; bx = x; by = y; }
+    }
+    if (bx >= 0 && best < 900 && t->n < MAXPT) {
+      const uint8_t *c = s + ((size_t)by * w + bx) * 4; Pt *p = &t->pt[t->n++];
+      p->x = (int16_t)bx; p->y = (int16_t)by; p->r = c[0]; p->g = c[1]; p->b = c[2];
     }
   }
-  if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > c->W) x1 = c->W; if (y1 > c->H) y1 = c->H;
+  if (t->n < 30) { free(s); return 0; }
+  t->img = s;
+  { // màu nền chủ đạo của icon (nhóm màu đông nhất)
+    static int hist[512]; memset(hist, 0, sizeof hist); int bi = 0;
+    for (int i = 0; i < w * h; i++) if (s[i * 4 + 3] >= 250) hist[(s[i * 4] >> 5) << 6 | (s[i * 4 + 1] >> 5) << 3 | (s[i * 4 + 2] >> 5)]++;
+    for (int k = 1; k < 512; k++) if (hist[k] > hist[bi]) bi = k;
+    t->bg[0] = (uint8_t)(((bi >> 6) << 5) + 16); t->bg[1] = (uint8_t)((((bi >> 3) & 7) << 5) + 16); t->bg[2] = (uint8_t)(((bi & 7) << 5) + 16);
+  }
+  // điểm có màu khác màu trung bình nhất xếp trước để loại nhanh chỗ không phải icon
+  int mr = 0, mg = 0, mb = 0; for (int i = 0; i < t->n; i++) { mr += t->pt[i].r; mg += t->pt[i].g; mb += t->pt[i].b; }
+  mr /= t->n; mg /= t->n; mb /= t->n;
+  for (int i = 1; i < t->n; i++) {
+    Pt k = t->pt[i]; int dk = abs(k.r - mr) + abs(k.g - mg) + abs(k.b - mb), j = i - 1;
+    while (j >= 0 && abs(t->pt[j].r - mr) + abs(t->pt[j].g - mg) + abs(t->pt[j].b - mb) < dk) { t->pt[j + 1] = t->pt[j]; j--; }
+    t->pt[j + 1] = k;
+  }
+  return 1;
+}
+// so dày đặc: các nét KHÁC màu nền (số 1, chữ ALL, viền) phải trùng, để không nhận nhầm ô cùng tông màu
+static int tpl_dense(const Eng *e, const uint32_t *scr, const Tpl *t, int x, int y, int ymin) {
+  int sp = e->stride / 4; long n = 0, ok = 0, dn = 0, dok = 0, sum = 0;
+  for (int j = ymin; j < t->h; j++) for (int i = 0; i < t->w; i++) {
+    const uint8_t *c = t->img + ((size_t)j * t->w + i) * 4; if (c[3] < 250) continue;
+    uint32_t v = scr[(size_t)(y + j) * sp + x + i];
+    int d = (abs((int)((v >> e->rs) & 255) - c[0]) + abs((int)((v >> e->gs) & 255) - c[1]) + abs((int)((v >> e->bs) & 255) - c[2])) / 3;
+    n++; sum += d; ok += d < 60;
+    if (abs(c[0] - t->bg[0]) + abs(c[1] - t->bg[1]) + abs(c[2] - t->bg[2]) > 130) { dn++; dok += d < 70; }
+  }
+  if (!(n > 100 && ok * 100 >= n * 86 && (dn < 50 || dok * 100 >= dn * 72))) return -1;
+  return (int)(sum * 16 / n);
+}
+static void tpl_set_add(TplSet *ts, const uint8_t *rgba, int iw, int ih) {
+  for (double w = 72; w <= 300 && ts->n < NSC; w *= 1.05) if (tpl_make(&ts->t[ts->n], rgba, iw, ih, (int)(w + 0.5))) ts->n++;
+}
+
+// độ lệch trung bình (0..255) của icon đặt tại (x,y); -1 = không khớp. ymin: bỏ phần trên (chim che)
+static int tpl_score(const Eng *e, const uint32_t *scr, const Tpl *t, int x, int y, int ymin, int limit) {
+  if (x < 0 || y < 0 || x + t->w > e->W || y + t->h > e->H) return -1;
+  int sp = e->stride / 4, sum = 0, n = 0, bad = 0;
+  for (int i = 0; i < t->n; i++) {
+    const Pt *p = &t->pt[i]; if (p->y < ymin) continue;
+    uint32_t v = scr[(size_t)(y + p->y) * sp + x + p->x];
+    int d = (abs((int)((v >> e->rs) & 255) - p->r) + abs((int)((v >> e->gs) & 255) - p->g) + abs((int)((v >> e->bs) & 255) - p->b)) / 3;
+    sum += d; n++; if (d > 48) bad++;
+    if (n == 4 && sum > 4 * (limit + 45)) return -1;          // loại sớm cho nhanh
+    if (n == 10 && sum > 10 * (limit + 14)) return -1;
+    if (n >= 20 && sum > n * (limit + 8)) return -1;
+  }
+  if (n < 20 || sum > n * limit || bad * 100 > n * (ymin ? 24 : 14)) return -1;
+  return sum / n;
+}
+static int tpl_find(const Eng *e, const uint32_t *scr, const TplSet *ts, Hit *h) {
+  if (h->t && h->t->img && tpl_score(e, scr, h->t, h->x, h->y, 0, 24) >= 0 && tpl_dense(e, scr, h->t, h->x, h->y, 0) >= 0) return 1;   // vẫn chỗ cũ: hiện lại ngay
+  int best = 1 << 30, bx = 0, by = 0, bi = -1;
+  for (int i = 0; i < ts->n; i++) {
+    const Tpl *t = &ts->t[i];
+    for (int y = 0; y + t->h <= e->H; y += 2) for (int x = 0; x + t->w <= e->W; x += 2) {
+      int s = tpl_score(e, scr, t, x, y, 0, 34);
+      if (s >= 0 && s < best && tpl_dense(e, scr, t, x, y, 0) >= 0) { best = s; bx = x; by = y; bi = i; }
+    }
+  }
+  if (bi < 0) return 0;
+  // tinh chỉnh: dựng mẫu đúng từng điểm ảnh quanh cỡ vừa thấy, dò lại vị trí ±4
+  static Tpl keep, tmp; int fb = 1 << 30, fx = 0, fy = 0;
+  const Tpl *base = &ts->t[bi];
+  free(keep.img); keep.img = NULL;
+  for (int w = base->w - 4; w <= base->w + 4; w++) {
+    if (!tpl_make(&tmp, base->src, base->iw, base->ih, w)) continue;
+    int better = 0;
+    for (int y = by - 5; y <= by + 5; y++) for (int x = bx - 5; x <= bx + 5; x++) {
+      int sc = tpl_score(e, scr, &tmp, x, y, 0, 24);
+      int q = sc >= 0 ? tpl_dense(e, scr, &tmp, x, y, 0) : -1;
+      if (q >= 0 && q < fb) { fb = q; fx = x; fy = y; better = 1; }
+    }
+    if (better) { free(keep.img); keep = tmp; } else free(tmp.img);
+    tmp.img = NULL;
+  }
+  if (!keep.img) return 0;
+  h->x = fx; h->y = fy; h->t = &keep; return 1;
+}
+static int tpl_still_there(const Eng *e, const uint32_t *scr, const Hit *h) {
+  return tpl_score(e, scr, h->t, h->x, h->y, h->t->h / 8 + 3, 36) >= 0 && tpl_dense(e, scr, h->t, h->x, h->y, h->t->h / 4) >= 0;
+}
+
+// ------------------------------------------------------------------ dựng chim đậu trên ô
+static const double kRestDeg = -30.0;
+static void build_perch(Scene *sc, const Flap *fl, const Eng *e, const Hit *h) {
+  const Img *bird = flap_frame(fl, kRestDeg);
+  double scale = h->t->w * 0.50 / 161.0; if (scale < 0.42) scale = 0.42; if (scale > 0.75) scale = 0.75;
+  double cx = h->x + h->t->cx, feet = h->y + h->t->top + 5;
+  double cy = feet - 0.5 * 128.0 * scale;
+  double hw = bird->w * scale / 2 + 2, hh = bird->h * scale / 2 + 2;
+  int x0 = (int)floor(cx - hw), y0 = (int)floor(cy - hh), x1 = (int)ceil(cx + hw), y1 = (int)ceil(cy + hh);
+  if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > e->W) x1 = e->W; if (y1 > e->H) y1 = e->H;
   if (x1 <= x0 || y1 <= y0) { scene_begin(sc, 0, 0, 0, 0); return; }
   scene_begin(sc, x0, y0, x1 - x0, y1 - y0);
-  if (bi) draw_xf(sc, bi, bx + bi->w / 2.0, by + bi->h / 2.0, 1.0, 0.0, balpha);
-  draw_xf(sc, bird, p->cx, p->cy, p->sc, p->ang, 1.0);
+  draw_xf(sc, bird, cx, cy, scale, 0.0, 1.0);
 }
 
 // ------------------------------------------------------------------ hệ thống
 static volatile sig_atomic_t g_stop = 0;
 static void on_sig(int s) { (void)s; g_stop = 1; }
 static double now_s(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec + ts.tv_nsec * 1e-9; }
+static int file_exists(const char *p) { return access(p, F_OK) == 0; }
 
 static int menu_running(void) {                          // MainUI đang chạy (chỉ vẽ khi ở menu máy)
   DIR *d = opendir("/proc"); if (!d) return 1;
   struct dirent *de; int found = 0;
   while ((de = readdir(d))) {
     if (de->d_name[0] < '0' || de->d_name[0] > '9') continue;
-    char path[64], buf[64]; snprintf(path, sizeof path, "/proc/%s/comm", de->d_name);
+    char path[64], buf[64]; snprintf(path, sizeof path, "/proc/%.20s/comm", de->d_name);
     FILE *f = fopen(path, "r"); if (!f) continue;
     if (fgets(buf, sizeof buf, f) && strncmp(buf, "MainUI", 6) == 0) found = 1;
     fclose(f); if (found) break;
   }
   closedir(d); return found;
 }
-static void start_scan(void) {                           // như bản cũ: Tổng quản quét lỗi game nền, kết quả vào prey.away
-  FILE *f = fopen("../.guard/away", "w"); if (f) { fputs("1\n", f); fclose(f); }   // One All đọc cờ này để báo cáo khi mở
-  unlink("../.guard/scan.done");
-  if (!file_exists("../scripts/guard.sh")) { FILE *g = fopen("../.guard/scan.done", "w"); if (g) fclose(g); return; }
-  if (system("(sh ../scripts/guard.sh scan; cat ../.guard/prey.tsv >>../.guard/prey.away; touch ../.guard/scan.done) >/dev/null 2>&1 &")) {}
+// Chẩn đoán: có file "chup" thì lưu ảnh màn hình (screen0..2.ppm, xoay vòng) mỗi 5 giây.
+static void save_screen(const Eng *e, const uint32_t *scr, int idx) {
+  char name[32]; snprintf(name, sizeof name, "screen%d.ppm", idx);
+  FILE *f = fopen(name, "wb"); if (!f) return;
+  fprintf(f, "P6\n%d %d\n255\n", e->W, e->H);
+  uint8_t row[4096 * 3];
+  for (int y = 0; y < e->H && e->W <= 4096; y++) {
+    for (int x = 0; x < e->W; x++) { uint32_t v = scr[(size_t)y * (e->stride / 4) + x]; row[x * 3] = (uint8_t)(v >> e->rs); row[x * 3 + 1] = (uint8_t)(v >> e->gs); row[x * 3 + 2] = (uint8_t)(v >> e->bs); }
+    fwrite(row, 3, (size_t)e->W, f);
+  }
+  fclose(f);
+}
+static uint32_t screen_hash(const Eng *e, const uint32_t *scr) {
+  uint32_t h = 2166136261u;
+  for (int y = 0; y < e->H; y += 8) for (int x = 0; x < e->W; x += 8) h = (h ^ (scr[(size_t)y * (e->stride / 4) + x] & e->rgbmask)) * 16777619u;
+  return h;
 }
 
 #ifndef CHIM_LIB
+int chim_load_png(const char *path, uint8_t **rgba, int *w, int *h);   // pngload.cpp
 int main(void) {
-  Assets as; memset(&as, 0, sizeof as);
-  static const char *nm[6] = {"", "b1.raw", "b2.raw", "b3.raw", "b4.raw", "b5.raw"};
-  if (!load_raw("fly.raw", &as.fly)) { fprintf(stderr, "thieu fly.raw\n"); return 3; }
-  if (!load_raw("talk.raw", &as.talk)) { fprintf(stderr, "thieu talk.raw\n"); return 3; }
-  for (int i = 1; i <= 5; i++) if (!load_raw(nm[i], &as.b[i])) { fprintf(stderr, "thieu %s\n", nm[i]); return 3; }
-  if (as.fly.w != 161 || as.fly.h != 128) fprintf(stderr, "canh bao: fly.raw khong phai 161x128, vo canh co the lech\n");
+  Img fly; memset(&fly, 0, sizeof fly);
+  static Flap flap; static TplSet ts;
+  if (!load_raw("fly.raw", &fly)) { fprintf(stderr, "thieu fly.raw\n"); return 3; }
+  static const char *icons[2] = {"../icon.png", "../icon_update.png"};
+  for (int i = 0; i < 2; i++) {
+    uint8_t *rgba = NULL; int w = 0, h = 0;
+    if (!chim_load_png(icons[i], &rgba, &w, &h)) { fprintf(stderr, "khong doc duoc %s\n", icons[i]); continue; }
+    if (i == 0) tpl_set_add(&ts, rgba, w, h);
+    else {                                                    // icon có chấm đỏ: chỉ thêm nửa số cỡ còn chỗ
+      for (double s = 72; s <= 300 && ts.n < NSC; s *= 1.1) if (tpl_make(&ts.t[ts.n], rgba, w, h, (int)(s + 0.5))) ts.n++;
+    }
+  }   // giữ rgba: cần để dựng mẫu đúng cỡ khi tinh chỉnh
+  if (!ts.n) { fprintf(stderr, "khong co mau icon\n"); return 3; }
 
   signal(SIGTERM, on_sig); signal(SIGINT, on_sig); signal(SIGHUP, on_sig); signal(SIGPIPE, SIG_IGN);
-
-  #ifndef FB_PATH
+#ifndef FB_PATH
 #define FB_PATH "/dev/fb0"
 #endif
   int fd = open(FB_PATH, O_RDWR);
@@ -421,55 +471,49 @@ int main(void) {
   e.rgbmask = (0xFFu << e.rs) | (0xFFu << e.gs) | (0xFFu << e.bs);
   e.fb = (uint8_t *)mmap(NULL, maplen, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
   if (e.fb == MAP_FAILED) { perror("mmap"); return 4; }
-  fprintf(stderr, "chimbay 1.9.0: fb %dx%d stride %d trang %d that=%d rgb-shift %d/%d/%d\n", e.W, e.H, e.stride, e.pages, real, e.rs, e.gs, e.bs);
+  fprintf(stderr, "chimbay 1.9.1: fb %dx%d stride %d trang %d, %d co icon\n", e.W, e.H, e.stride, e.pages, ts.n);
+  if (!flap_build(&fly, &flap)) { fprintf(stderr, "het bo nho\n"); return 6; }
 
-  if (!flap_build(&as.fly, &as.flap)) { fprintf(stderr, "het bo nho\n"); return 6; }   // khung cánh chim "báo lỗi" dựng khi cần (xem vòng lặp)
-
-  Cfg cfg; memset(&cfg, 0, sizeof cfg);
-  cfg.W = e.W; cfg.H = e.H; cfg.fly_s = 10; cfg.perch_s = 30;
-  // Chân chim chạm giữa mép trên ô One All. Mặc định ứng với ô One All ở hàng 2, cột 2 của tab Ứng dụng (1024x768).
-  cfg.px = 210; cfg.py = 274;
-  { FILE *f = fopen("perch.conf", "r"); if (f) { int a, b; if (fscanf(f, "%d %d", &a, &b) == 2 && a >= 0 && b >= 0 && a < e.W && b < e.H) { cfg.px = a; cfg.py = b; } fclose(f); } }
-  { FILE *f = fopen("timing.conf", "r"); if (f) { int a, b; if (fscanf(f, "%d %d", &a, &b) == 2 && a >= 4 && a <= 120 && b >= 1 && b <= 600) { cfg.fly_s = a; cfg.perch_s = b; } fclose(f); } }
   const int always = getenv("CHIM_ALWAYS") != NULL;
-  fprintf(stderr, "chim: bay %.0fs, dau %.0fs, chan chim tai %.0f,%.0f\n", cfg.fly_s, cfg.perch_s, cfg.px, cfg.py);
-
   Scene sc; memset(&sc, 0, sizeof sc);
-  double cyc = cfg.fly_s + cfg.perch_s, vt = 0, last = now_s(), nextchk = 0;
-  long cycle_idx = -1, last_cyc = -2; int have_scene = 0, last_wing = -99, last_bub = -1, last_ba = -1; int visible = 0, scan_done = 0, prey = 0, vsync_ok = 1, shown = 0;
+  Hit hit; memset(&hit, 0, sizeof hit);
+  int visible = 0, perched = 0, shot = 0, vsync_ok = 1;
+  uint32_t last_hash = 0; double nextchk = 0, nextlook = 0, nextshot = 0;
   while (!g_stop) {
-    double now = now_s(), dt = now - last; last = now; if (dt > 0.25) dt = 0.25;
-    const double tick0 = now;
-    if (now >= nextchk) {                                  // mỗi 0.5 giây: còn ở menu máy không, có cờ tắt không
-      nextchk = now + 0.5;
-      if (file_exists("off")) break;
-      visible = always || menu_running();
-    }
+    double now = now_s();
+    if (now >= nextchk) { nextchk = now + 0.5; if (file_exists("off")) break; visible = always || menu_running(); }
     if (!visible) {                                        // đang ở game/app khác: không vẽ, trả nền, nghỉ
-      if (shown) { eng_present(&e, NULL); shown = 0; }
-      usleep(200000); last = now_s(); continue;
+      if (perched) { eng_present(&e, NULL); perched = 0; }
+      last_hash = 0; usleep(300000); continue;
     }
-    vt += dt;
-    long k = (long)floor(vt / cyc);
-    if (k != cycle_idx) { cycle_idx = k; start_scan(); scan_done = 0; }
-    double t = vt - k * cyc;
-    if (!scan_done) { scan_done = file_exists("../.guard/scan.done"); if (scan_done) prey = file_nonempty("../.guard/prey.away"); }
-    Pose p = pose_at(&cfg, t);
-    double ba; int bub = pick_bubble(&cfg, t, scan_done, prey, &ba);
-    if (bub == BUB_BAD && !as.talkOk) as.talkOk = flap_build(&as.talk, &as.flapTalk);
-    // Chim đứng yên và bong bóng không đổi thì dùng lại cảnh cũ (vẫn vẽ lại mỗi nhịp để chống MainUI vẽ đè)
-    const int key_wing = (int)floor((wing_deg(&p, t) - FR_MIN) / FR_STEP + 0.5), key_ba = (int)(ba * 255.0);
-    if (!(p.ff == 0 && have_scene && key_wing == last_wing && bub == last_bub && key_ba == last_ba && last_cyc == cycle_idx && sc.w > 0)) {
-      build_scene(&sc, &as, &cfg, &p, t, bub, ba);
-      last_wing = key_wing; last_bub = bub; last_ba = key_ba; last_cyc = cycle_idx; have_scene = (p.ff == 0);
+    int page = 0;
+    if (real && ioctl(fd, FBIOGET_VSCREENINFO, &vi) == 0 && vi.yres) page = (int)(vi.yoffset / vi.yres);
+    if (page < 0 || page >= e.pages) page = 0;
+    const uint32_t *scr = (const uint32_t *)(e.fb + (size_t)page * e.H * e.stride);
+    if (now >= nextshot && file_exists("chup")) { nextshot = now + 5; save_screen(&e, scr, shot++ % 3); }
+    if (now >= nextlook) {
+      if (perched) {                                       // icon không còn ở chỗ cũ (đổi tab, cuộn): ẩn ngay
+        nextlook = now + 0.08;
+        if (!tpl_still_there(&e, scr, &hit)) { eng_present(&e, NULL); perched = 0; last_hash = 0; nextlook = now + 0.15; }
+      } else {                                             // chỉ tìm lại khi màn hình đã đổi và đang đứng yên
+        nextlook = now + 0.25;
+        uint32_t hs = screen_hash(&e, scr);
+        if (hs != last_hash) {
+          usleep(120000);
+          if (screen_hash(&e, scr) == hs) {
+            last_hash = hs;
+            if (tpl_find(&e, scr, &ts, &hit)) { build_perch(&sc, &flap, &e, &hit); perched = 1; fprintf(stderr, "dau tai o %d,%d rong %d\n", hit.x, hit.y, hit.t->w); fflush(stderr); }
+          }
+        }
+      }
     }
-    eng_present(&e, &sc); shown = 1;
+    if (!perched) { usleep(80000); continue; }
+    eng_present(&e, &sc);
+    double t0 = now_s();
     if (vsync_ok) { uint32_t z = 0; if (ioctl(fd, FBIO_WAITFORVSYNC, &z) != 0) vsync_ok = 0; }
-    double spent = now_s() - tick0;                       // vsync trả về ngay (driver giả) thì vẫn nghỉ đủ ~16ms, không ngốn CPU
-    if (!vsync_ok || spent < 0.008) usleep(vsync_ok ? 8000 : 16000);
+    if (!vsync_ok || now_s() - t0 < 0.008) usleep(16000);
   }
   eng_present(&e, NULL);                                   // thoát: trả sạch nền
-  fprintf(stderr, "xong, diem anh bi menu ve de: %ld\n", e.overwritten);
   return 0;
 }
 #endif

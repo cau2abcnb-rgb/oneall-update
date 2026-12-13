@@ -1,5 +1,5 @@
 #!/bin/sh
-# Thả chim ra menu máy. Tắt hẳn: tạo file tên "off" trong thư mục này.
+# Bật chim đậu trên ô One All (chỉ hiện khi thấy ô đó). Tắt hẳn: tạo file tên "off" trong thư mục này.
 cd "$(dirname "$0")" || exit 0
 [ -f off ] && exit 0
 chmod +x ./chimbay 2>/dev/null

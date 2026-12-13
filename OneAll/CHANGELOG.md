@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.9.1
+Số phiên bản **1.9.1** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`. TikTok Lite giữ **6.7**. Binary `oneall` là bản v1.9.0, chỉ đổi chuỗi phiên bản (cùng độ dài) vì `src/` không đổi gì khác.
+
+### Chim trên menu máy (chimbay)
+- **Chỉ đậu trên One All**: chim chỉ hiện khi icon One All đang thấy trên màn hình (mục Apps), đậu yên trên ô đó, đúng theo vị trí ô. Sang Game hay tab khác thì ẩn.
+- **Bỏ** bay vòng, bong bóng chữ và quét lỗi game khi ở ngoài app (`timing.conf`, `perch.conf` không còn dùng).
+- Chẩn đoán: tạo file `chimbay/chup` để lưu ảnh màn hình `chimbay/screen0..2.ppm` mỗi 5 giây.
+- Kiểm thử `tests/chimbay_test.c` viết lại. **Chưa thử trên máy Brick thật.**
+
 ## v1.9.0
 Số phiên bản **1.9.0** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`. TikTok Lite giữ **6.7**. Thay đổi chính ở `chimbay/` (chim trên menu máy) + một dòng dọn dẹp trong `Relax/TikTokLite/launch.sh`. Binary `oneall` là bản v1.8.9 đã có, chỉ đổi chuỗi phiên bản (cùng độ dài) vì mã nguồn `src/` không đổi gì khác.
 
