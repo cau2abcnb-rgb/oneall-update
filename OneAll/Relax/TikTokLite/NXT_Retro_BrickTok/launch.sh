@@ -207,6 +207,17 @@ run_native_gui(){
   --library-path "$BTK_GRAPHICS_LIBRARY_PATH" \
   "$PAK_DIR/bricktok.elf"
 }
+# v1.9.6: dang nhap that bai -> gom chan doan ra goc the nho (KHONG lay cookie/session).
+login_report(){
+ {
+  echo "== $(date) dang nhap TikTok that bai"
+  echo "HOME=$HOME"; echo "PATH=$PATH"; echo "LD_LIBRARY_PATH=$LD_LIBRARY_PATH"; echo "SDL_VIDEODRIVER=$SDL_VIDEODRIVER"
+  echo "-- tiktok.log"; tail -n 30 "$DATA/tiktok.log"
+  echo "-- web-health.log"; tail -n 60 "$DATA/web-health.log"
+  echo "-- BTK"; ls -l "$BTK_RUNTIME" "$BTK_RUNTIME/bin"
+  echo "-- start-web.sh"; head -n 250 "$BTK_RUNTIME/start-web.sh"
+ } > /mnt/SDCARD/bricktok_login_debug.log 2>&1
+}
 # ---- Mo tu TikTok Lite (OneAll) ----------------------------------------------
 # userdata/start-action: dong 1 = login | logout, dong 2 (tuy chon) = return=/mnt/SDCARD/Apps/<App>
 # -> chay dung buoc dang nhap/dang xuat nhu SELECT+X, ghi userdata/login-result (ok|fail),
@@ -253,7 +264,7 @@ while :; do
   *) exit "$APP_STATUS" ;;
  esac
  if [ -n "$BT_RETURN_NOW" ]; then
-  if [ "${BT_AUTH_FAILED:-1}" = 0 ]; then printf '%s' ok > "$DATA/login-result"; else printf '%s' fail > "$DATA/login-result"; fi
+  if [ "${BT_AUTH_FAILED:-1}" = 0 ]; then printf '%s' ok > "$DATA/login-result"; else printf '%s' fail > "$DATA/login-result"; [ "$ACTION" = login ] && login_report; fi
   printf 'launcher return_to=%s result=%s\n' "$RETURN_DIR" "$(cat "$DATA/login-result" 2>/dev/null)" >> "$DATA/tiktok.log"
   cleanup
   # v1.9.3: báo cho TikTok Lite biết đã quay về đúng cách, và bỏ biến môi trường của BrickTok (SDL_VIDEODRIVER=mali, LD_LIBRARY_PATH, GO*, umask 077...)

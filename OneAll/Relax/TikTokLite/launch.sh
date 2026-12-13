@@ -16,6 +16,7 @@ say "== start $(date) app=$APPDIR"
 RUNTT="$APPDIR/../../runtime/tiktok"   # runtime rieng (TikTok_runtime.zip giai nen vao One All)
 BASE_LD="/usr/trimui/lib:/usr/lib:/lib"
 SYS_PATH="$PATH"
+SYS_HOME="${HOME:-/}"   # HOME ban dau, tra lai cho BrickTok
 
 ###### 1. find python3 (own copy, tctmusic runtime, or anywhere under Apps/Tools) ######
 PY=""; PYHOME=""; PYLD=""
@@ -221,7 +222,13 @@ if [ -s "$NEXT_FILE" ]; then
         BTLOG="$BTD/tiktok.log"
         printf 'tiktoklite: mo BrickTok %s (pid %s)\n' "$NEXT" "$$" >> "$BTLOG" 2>/dev/null
         T_BT0=$(date +%s)
-        ( cd "$NEXT" && exec sh ./launch.sh )
+        # v1.9.6: tra lai moi truong goc truoc khi mo BrickTok. Trinh duyet hien ma QR ke thua moi bien tu day,
+        # nen khong de HOME/PATH/LD_LIBRARY_PATH/MPV_HOME cua TikTok Lite va One All lot sang.
+        ( cd "$NEXT" || exit 2
+          unset MPV_HOME TIKTOK_PROXY_PORT TIKTOK_M3U TIKTOK_CACHE TIKTOK_LOG PYTHONHOME
+          HOME="$SYS_HOME" PATH="$SYS_PATH" LD_LIBRARY_PATH=/usr/trimui/lib
+          export HOME PATH LD_LIBRARY_PATH
+          exec sh ./launch.sh )
         BTRC=$?
         T_BT1=$(date +%s)
         printf 'tiktoklite: BrickTok thoat ma=%s sau %ss\n' "$BTRC" "$((T_BT1 - T_BT0))" >> "$BTLOG" 2>/dev/null

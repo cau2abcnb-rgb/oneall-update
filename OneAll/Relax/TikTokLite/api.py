@@ -340,6 +340,13 @@ def _abs(u):
     return BASE + u if u.startswith("/") else u
 
 
+def _text(x):
+    """chuoi tu truong tikwm: co luc la object/so thay vi chuoi"""
+    if isinstance(x, dict):
+        x = x.get("text") or x.get("title") or x.get("desc") or ""
+    return x.strip() if isinstance(x, str) else ""
+
+
 def norm(it):
     """raw tikwm item -> compact dict used by the UI. None if it is not a playable video."""
     if not isinstance(it, dict):
@@ -349,17 +356,19 @@ def norm(it):
     play = _abs(it.get("play") or it.get("wmplay"))
     if not play:
         return None
-    a = it.get("author") or {}
-    m = it.get("music_info") or {}
+    a = it.get("author")
+    a = a if isinstance(a, dict) else {}
+    m = it.get("music_info")
+    m = m if isinstance(m, dict) else {}
     vid = str(it.get("video_id") or it.get("id") or "")
     uid = a.get("unique_id") or a.get("uniqueId") or ""
-    title = (it.get("title") or "").strip()
+    title = _text(it.get("title"))
     return {
-        "id": vid, "title": title, "uid": uid, "nick": a.get("nickname") or uid,
+        "id": vid, "title": title, "uid": uid, "nick": _text(a.get("nickname")) or uid,
         "author_id": str(a.get("id") or ""), "avatar": _abs(a.get("avatar")),
         "cover": _abs(it.get("cover") or it.get("origin_cover")),
         "play": play, "hdplay": _abs(it.get("hdplay")),
-        "music": (m.get("title") or "") + ((" - " + m.get("author")) if m.get("author") else ""),
+        "music": _text(m.get("title")) + ((" - " + _text(m.get("author"))) if _text(m.get("author")) else ""),
         "duration": it.get("duration") or 0,
         "likes": it.get("digg_count") or 0, "comments": it.get("comment_count") or 0,
         "shares": it.get("share_count") or 0, "views": it.get("play_count") or 0,

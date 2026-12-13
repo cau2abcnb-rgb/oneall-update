@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.9.6
+Số phiên bản **1.9.6** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`. TikTok Lite giữ **6.7**. Binary `oneall` là bản v1.9.5, chỉ đổi chuỗi phiên bản (cùng độ dài).
+
+- Nút **"Mở TikTok"** đổi thành **"Đăng nhập TikTok"**.
+- **Không hiện mã QR**: nguyên nhân CHƯA xác định chắc (trang QR do trình duyệt trong `Apps/BTK` vẽ). Đã sửa một nguyên nhân khả nghi: BrickTok và trình duyệt kế thừa `HOME`, `PATH`, `LD_LIBRARY_PATH`, `MPV_HOME` của TikTok Lite / One All; nay được trả về môi trường gốc.
+- Đăng nhập thất bại thì ghi `/mnt/SDCARD/bricktok_login_debug.log` (log, `start-web.sh`, danh sách file BTK; không có cookie/session).
+- **Không tải được video** (`'dict' object has no attribute 'strip'`): nguồn TikWM có lúc trả tiêu đề dạng object; nay đọc an toàn.
+
 ## v1.9.5
 Số phiên bản **1.9.5** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`. TikTok Lite giữ **6.7**. `chimbay/chimbay` giữ nguyên bản v1.9.4 (không đổi mã); `oneall` dựng lại từ mã nguồn.
 

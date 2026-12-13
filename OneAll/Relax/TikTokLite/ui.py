@@ -663,7 +663,7 @@ class App:
             return "Tài khoản TikTok: đã đăng nhập"
         if auth.QR_LOGIN_ENABLED and not self.bricktok_ready():
             return "Đăng nhập TikTok (quét QR)"
-        return "Mở TikTok" if self.bricktok_ready() else "Mở TikTok: thiếu BrickTok"
+        return "Đăng nhập TikTok" if self.bricktok_ready() else "Đăng nhập TikTok: thiếu BrickTok"
 
     def account_action(self):
         if self.tt_logged():
@@ -692,7 +692,7 @@ class App:
                 f.write(self.bt_dir() + "\n")          # launch.sh của TikTok Lite mở BrickTok khi app này thoát
         except OSError:
             self.toast("Không ghi được dữ liệu BrickTok"); return
-        self.toast("Đang mở TikTok để đăng nhập QR..." if action == "login" else "Đang đăng xuất TikTok...", 2)
+        self.toast("Đang mở trang đăng nhập TikTok, chờ mã QR..." if action == "login" else "Đang đăng xuất TikTok...", 2)
         self.quit()
 
     def check_login_result(self):

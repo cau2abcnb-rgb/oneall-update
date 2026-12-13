@@ -19,11 +19,11 @@ bt = os.path.join(tmp, "Apps", "NXT_Retro_BrickTok"); btk = os.path.join(tmp, "A
 app.BRICKTOK_DIR, app.BTK_DIR = bt, btk   # che do cai rieng (ngoai TikTok Lite)
 toasts = []; app.toast = lambda t, s=0: toasts.append(t); quits = []; app.quit = lambda: quits.append(1)
 
-check("chua cai -> 'Mo TikTok: thieu BrickTok'", app.account_label() == "Mở TikTok: thiếu BrickTok")
+check("chua cai -> 'Dang nhap TikTok: thieu BrickTok'", app.account_label() == "Đăng nhập TikTok: thiếu BrickTok")
 app.account_action(); check("chua cai: bao phai cai, khong thoat", quits == [] and "Cài BrickTok" in toasts[-1])
 os.makedirs(os.path.join(bt, "userdata", "native-core")); os.makedirs(os.path.join(btk, "bin"))
 open(os.path.join(bt, "launch.sh"), "w").write("#"); open(os.path.join(btk, "bin", "bricktok-web"), "w").write("x")
-check("da cai -> 'Mo TikTok'", app.account_label() == "Mở TikTok")
+check("da cai -> 'Dang nhap TikTok'", app.account_label() == "Đăng nhập TikTok")
 app.account_action()
 sa = open(os.path.join(bt, "userdata", "start-action"), encoding="utf-8").read().split("\n")
 check("ghi start-action: login + return=<TikTokLite>", sa[0] == "login" and sa[1] == "return=" + dst)
