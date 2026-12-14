@@ -34,3 +34,9 @@ v6.5: nguon du phong khi bi chan 403 (Cai dat > Nguon video, hoac data/mirror.tx
 v6.7: dang nhap TikTok bang ma QR (Menu > Dang nhap TikTok, quet bang app TikTok tren dien thoai); co chu mac dinh 140% (100-200%) ap dung cho ca menu, ban phim, binh luan va thong tin tren man hinh phat.
 v6.6: chay thang tu tab Thu gian cua One All (Relax/TikTokLite), khong chep sang Apps/. data/ (thich, lich su, cai dat) duoc giu khi cap nhat; tim wifi.sh cua One All dung cho vi tri moi.
 
+
+v6.8: (One All v1.9.8) sau khi dang nhap QR thanh cong app VAO THANG giao dien BrickTok cua tai khoan (video cua toi, dang theo doi, ban be) thay vi quay ve danh sach video cong khai. Menu > TikTok cua toi > 'Mo TikTok cua toi' mo lai bat cu luc nao ma khong dang nhap lai. 'Dang nhap lai' / 'Dang xuat' deu xoa phien nen co buoc xac nhan.
+
+v6.9: (One All v1.9.9) dang nhap lai that bai KHONG con lam mat phien cu (sao luu truoc, that bai thi tra ve); QR sap trong 25 giay dau thi tu thu lai 1 lan; may tat giua luc dang nhap lai thi lan mo sau tu tra phien cu.
+
+v7.0: (One All v2.0.0) MUC MOI 'Video cua toi': xem video cua nick dang nhap ngay trong TikTok Lite (dung resolver + phien QR cua BrickTok, khong qua tikwm.com). Lan dau nhap ten kenh (@ten_kenh); doi o Tai khoan TikTok > Doi ten kenh. Chan doan: data/bricktok/btcore_debug.log.

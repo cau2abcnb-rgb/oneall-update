@@ -20,6 +20,7 @@ DEFAULTS = {
     "search_history": [],
     # ban va 1.4.1: nguon du phong, luu video xem lai, tiet kiem pin
     "cache_n": 40, "saver": "auto", "mirror": "",
+    "bt_nick": "",               # v2.0.0: ten kenh TikTok cua nick dang nhap (de xem video cua minh)
 }
 
 

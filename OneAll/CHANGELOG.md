@@ -1,5 +1,31 @@
 # Changelog
 
+## v2.0.0
+Số phiên bản **2.0.0** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`. TikTok Lite lên **7.0**. Binary `oneall` và `chimbay` chỉ đổi chuỗi phiên bản (cùng độ dài).
+
+- **Mục mới "Video của tôi"** (Menu và Tài khoản TikTok): xem video của nick đã đăng nhập ngay trong TikTok Lite, không qua tikwm.com. Mô-đun mới `btcore.py` bật `bricktok-resolver` (cùng phiên đăng nhập QR của BrickTok), gọi `GET /feed?channel=<tên>&lang=vi`, phát qua `GET /video/<id>`. Lần đầu nhập tên kênh `@ten_kenh` (bàn phím `NickScreen`), lưu ở cài đặt `bt_nick`; đổi ở *Tài khoản TikTok > Đổi tên kênh của tôi*.
+- Resolver chỉ cho 1 phiên: `btcore.stop()` chạy trước khi mở BrickTok; `launch.sh` dọn `btcore.pid` khi thoát.
+- Chẩn đoán: `data/bricktok/btcore_debug.log` (endpoint, URL gọi, 3000 ký tự đầu của phản hồi, kết quả thử phát) và `btcore.log` (đầu ra resolver).
+- Kiểm thử: `tests/btcore_test.py` (resolver giả: khởi động, đọc feed, bỏ bài ảnh, đổi ms→giây, lỗi tiếng Việt, tắt tiến trình), `tests/tiktok_bricktok_flow_test.py` (26 kiểm tra, gồm menu/feed/nhập tên). **Định dạng phản hồi của resolver thật chưa kiểm chứng**: dựng từ chuỗi trong binary (`items`, `id`, `title`, `author`, `cover`, `duration`...) và `/video/<id>` như BrickTok GUI dùng. Nếu sai, `btcore_debug.log` có đủ dữ liệu để chỉnh đúng.
+
+## v1.9.9
+Số phiên bản **1.9.9** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`. TikTok Lite lên **6.9**. Binary `oneall` và `chimbay` chỉ đổi chuỗi phiên bản (cùng độ dài).
+
+- **Đăng nhập lại thất bại không còn làm mất phiên cũ**: trước khi xóa phiên để quét QR mới, launcher sao lưu `native-core`, `web-session`, `web-profile` vào `session-backup/`. Đăng nhập mới thất bại (hoặc bước đăng xuất cũ lỗi) thì trả phiên cũ về, báo "ĐÃ GIỮ phiên cũ"; thành công thì xóa bản sao lưu. Máy tắt/bị ngắt giữa chừng: lần mở sau tự trả phiên cũ về. Nếu thẻ không đủ chỗ để sao lưu thì bỏ qua sao lưu, chạy như cũ.
+- **QR sập sớm thì tự thử lại 1 lần**: nếu bước chờ trang QR thất bại trong vòng 25 giây (kiểu `web_helper_closed` sau 12-40 giây trong log), launcher tự chạy lại đăng nhập một lần (ghi `login_retry` trong `tiktok.log`).
+- Kiểm thử: `tests/bricktok_launch_flow_test.sh` thêm 7 kiểm tra (đăng nhập lại thất bại giữ phiên cũ, thành công thay phiên mới và xóa sao lưu, QR sập lần 1 rồi thành công lần 2, ngắt giữa chừng tự phục hồi). Chạy với core giả, **chưa thử trên máy Brick thật**.
+
+## v1.9.8
+Số phiên bản **1.9.8** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`. TikTok Lite lên **6.8**. Binary `oneall` và `chimbay` chỉ đổi chuỗi phiên bản (cùng độ dài).
+
+Chẩn đoán từ log: đăng nhập QR **đã thành công** (`stage=connected outcome=ok`) nhưng TikTok Lite chỉ quay về danh sách video công khai (tikwm.com, không dùng phiên đăng nhập) nên không thấy tài khoản/video của mình; bấm "Đăng nhập" thêm lần nữa thì luôn đăng xuất trước nên mất phiên.
+
+- **Đăng nhập xong vào thẳng TikTok của mình**: `start-action` thêm dòng 3 `then=open`; khi đăng nhập thành công `NXT_Retro_BrickTok/launch.sh` không quay về TikTok Lite mà chạy luôn giao diện BrickTok dùng phiên vừa đăng nhập (video của tôi, đang theo dõi, bạn bè). Thoát BrickTok thì về One All.
+- **Mục mới "Mở TikTok của tôi (video, theo dõi)"** trong menu tài khoản: `start-action = open` vào giao diện BrickTok, giữ nguyên phiên, không đăng xuất, không đăng nhập lại.
+- **Đăng nhập lại / Đăng xuất có bước xác nhận** (cả hai đều xóa phiên hiện tại), hết cảnh bấm nhầm là mất đăng nhập. Nhãn menu khi đã đăng nhập: "TikTok của tôi (đã đăng nhập)".
+- Kiểm thử: `tests/tiktok_bricktok_flow_test.py` cập nhật + `tests/bricktok_launch_flow_test.sh` mô phỏng launcher 4 trường hợp (login+then=open, login thường, open, logout). **Chưa thử trên máy Brick thật.**
+- Chưa sửa: các lần QR không hiện (`page_wait` / `web_helper_closed`) do trình duyệt trong `Apps/BTK`; gửi `/mnt/SDCARD/bricktok_login_debug.log` và `data/bricktok/web-health.log` để xử lý tiếp. Feed công khai vẫn phụ thuộc tikwm.com.
+
 ## v1.9.6
 Số phiên bản **1.9.6** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`. TikTok Lite giữ **6.7**. Binary `oneall` là bản v1.9.5, chỉ đổi chuỗi phiên bản (cùng độ dài).
 

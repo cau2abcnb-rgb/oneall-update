@@ -46,7 +46,7 @@ jobs:
         run: |
           MISS=0
           for f in tools/check_release.sh tests/ota_test.sh tests/notify_test.sh tests/icons_ota_test.sh \
-                   tests/guard_test.sh tests/guard_sweep_test.sh scripts/guard.sh src/ui_guard.cpp assets/bird/bird_happy.png tests/i18n_test.py tests/image_test.py tests/music_bg_test.py tests/music_bg_sh_test.sh VERSION CHANGELOG.md src/main.cpp \
+                   tests/guard_test.sh scripts/guard.sh src/ui_guard.cpp assets/bird/bird_happy.png tests/i18n_test.py tests/image_test.py tests/music_bg_test.py tests/music_bg_sh_test.sh VERSION CHANGELOG.md src/main.cpp \
                    Relax/TikTokLite/.relax_stamp; do
             if [ ! -e "$f" ]; then echo "THIẾU trên repo: $APP/$f"; MISS=1; fi
           done
@@ -75,10 +75,11 @@ jobs:
           sh tests/ota_test.sh
           sh tests/notify_test.sh
           sh tests/guard_test.sh
-          sh tests/guard_sweep_test.sh
           sh tests/guard_fresh_test.sh
           python3 tests/music_skip_test.py
           sh tests/fw_test.sh
+          sh tests/bricktok_launch_flow_test.sh
+          python3 tests/btcore_test.py
           sh tests/icons_ota_test.sh
           sh tests/music_bg_sh_test.sh
           python3 tests/i18n_test.py

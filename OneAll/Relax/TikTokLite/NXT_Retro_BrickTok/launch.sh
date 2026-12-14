@@ -1,5 +1,5 @@
 #!/bin/sh
-# NXT Retro BrickTok 2.0 StatusFix1 / Stock
+# NXT Retro BrickTok 2.0 StatusFix1 / Stock (+OneAll v1.9.8: start-action open / then=open)
 cd "$(dirname "$0")" || exit 1
 PAK_DIR=$(pwd)
 export BT_ROM=stock
@@ -33,6 +33,35 @@ done
 mkdir -p /mnt/SDCARD/Videos/BrickTok 2>/dev/null || bt_log "launcher warn mkdir_failed dir=/mnt/SDCARD/Videos/BrickTok (bo qua)"
 bt_log "launcher start pid=$$ pak=$PAK_DIR data=$DATA ret_mark=${TT_RET_MARK:-} sdl=${SDL_VIDEODRIVER:-}"
 unset BT_RUNTIME_PREPARED
+# ---- v1.9.9: KHONG de dang nhap lai/that bai lam MAT phien dang nhap cu --------------------------------------
+# Truoc khi xoa phien de quet QR moi, sao luu native-core + web-session + web-profile vao $DATA/session-backup.
+# Dang nhap moi that bai (hoac bi ngat giua chung) thi tra phien cu ve; thanh cong thi xoa ban sao luu.
+bt_backup_session(){
+ rm -rf "$DATA/session-backup"
+ [ -s "$DATA/native-core/session.json" ] || return 0
+ mkdir -p "$DATA/session-backup" 2>/dev/null || return 0
+ BT_BAK_OK=1
+ for BT_D in native-core web-session web-profile; do
+  [ -d "$DATA/$BT_D" ] && { cp -R "$DATA/$BT_D" "$DATA/session-backup/" 2>/dev/null || BT_BAK_OK=0; }
+ done
+ if [ "$BT_BAK_OK" = 1 ]; then : > "$DATA/session-backup/.complete"; printf '%s\n' 'launcher v1.9.9 session_backup=ok' >> "$DATA/tiktok.log"
+ else rm -rf "$DATA/session-backup"; printf '%s\n' 'launcher v1.9.9 session_backup=failed (khong du cho/loi ghi) - bo qua' >> "$DATA/tiktok.log"; fi
+}
+bt_restore_session(){
+ [ -f "$DATA/session-backup/.complete" ] || { rm -rf "$DATA/session-backup"; return 1; }
+ for BT_D in native-core web-session web-profile; do
+  if [ -d "$DATA/session-backup/$BT_D" ]; then rm -rf "$DATA/$BT_D"; cp -R "$DATA/session-backup/$BT_D" "$DATA/$BT_D" 2>/dev/null; fi
+ done
+ rm -f "$DATA/native-core/warm-incomplete" "$BT_WEB_SESSION_DIR/native-manual-required" "$BT_WEB_SESSION_DIR/native-core-error"
+ rm -rf "$DATA/session-backup"
+ : > "$DATA/session-restored"
+ printf '%s\n' 'launcher v1.9.9 session_restored=1 (giu phien dang nhap cu)' >> "$DATA/tiktok.log"
+ return 0
+}
+# May tat/bi ngat giua luc dang nhap lai: con ban sao luu ma khong co phien -> tra phien cu ve; co phien roi -> xoa ban sao luu.
+if [ -d "$DATA/session-backup" ]; then
+ if [ -s "$DATA/native-core/session.json" ]; then rm -rf "$DATA/session-backup"; else bt_restore_session; fi
+fi
 # One-time migration of the already logged-in Test5 profile. Later guest choices stay off.
 if [ ! -f "$DATA/native-core/migrated-v1" ]; then
  [ -d "$DATA/web-profile/data" ] && printf '%s' 1 > "$BT_WEB_SESSION_DIR/active"
@@ -178,16 +207,29 @@ login_cache_fresh(){
   core_error login_cache_addon_requires_native17
   return 1
  fi
+ bt_backup_session
  printf '%s\n' 'launcher login-cache-addon1 phase=clear_old_login begin' >> "$DATA/tiktok.log"
  warm logout
  BT_LOGIN_CACHE_RESET_RC=$?
  if [ "$BT_LOGIN_CACHE_RESET_RC" -ne 0 ] || [ "${BT_AUTH_FAILED:-1}" != 0 ]; then
   export BT_AUTH_FAILED=1
   printf '%s\n' 'launcher login-cache-addon1 phase=clear_old_login failed' >> "$DATA/tiktok.log"
+  bt_restore_session
   return 1
  fi
  printf '%s\n' 'launcher login-cache-addon1 phase=fresh_qr begin' >> "$DATA/tiktok.log"
+ BT_LOGIN_T0=$(date +%s)
  warm login
+ # v1.9.9: trinh duyet QR sap/dong NGAY (duoi 25 giay: web_helper_closed, page_wait loi som) thi tu thu lai 1 lan
+ if [ "${BT_AUTH_FAILED:-1}" != 0 ]; then
+  BT_LOGIN_DT=$(( $(date +%s) - BT_LOGIN_T0 ))
+  if [ "$BT_LOGIN_DT" -lt 25 ]; then
+   printf 'launcher v1.9.9 login_retry after=%ss\n' "$BT_LOGIN_DT" >> "$DATA/tiktok.log"
+   warm login
+  fi
+ fi
+ if [ "${BT_AUTH_FAILED:-1}" = 0 ]; then rm -rf "$DATA/session-backup" "$DATA/session-restored"
+ else bt_restore_session; fi
 }
 
 # The full installer has its own loader and SDL/font/image libraries. Keep
@@ -222,11 +264,18 @@ login_report(){
 # userdata/start-action: dong 1 = login | logout, dong 2 (tuy chon) = return=/mnt/SDCARD/Apps/<App>
 # -> chay dung buoc dang nhap/dang xuat nhu SELECT+X, ghi userdata/login-result (ok|fail),
 #    roi QUAY VE app do (khong mo giao dien BrickTok). Khong co return= thi vao giao dien nhu thuong.
-FIRST_ACTION=;RETURN_DIR=;BT_RETURN_NOW=
+FIRST_ACTION=;RETURN_DIR=;BT_RETURN_NOW=;BT_THEN_OPEN=
 if [ -f "$DATA/start-action" ]; then
  FIRST_ACTION=$(sed -n 1p "$DATA/start-action" 2>/dev/null | tr -d '\r')
  RETURN_DIR=$(sed -n 2p "$DATA/start-action" 2>/dev/null | tr -d '\r' | sed -n 's/^return=//p')
+ # v1.9.8: dong 3 (tuy chon) "then=open" = dang nhap xong thi VAO THANG giao dien BrickTok (xem tai khoan/video cua minh)
+ BT_THEN_OPEN=$(sed -n 3p "$DATA/start-action" 2>/dev/null | tr -d '\r' | sed -n 's/^then=//p')
  rm -f "$DATA/start-action"
+fi
+# v1.9.8: start-action = open -> mo thang giao dien BrickTok bang phien da dang nhap (khong dang xuat, khong dang nhap lai)
+if [ "$FIRST_ACTION" = open ]; then
+ printf 'launcher start-action=open (vao giao dien BrickTok, giu phien dang nhap)\n' >> "$DATA/tiktok.log"
+ FIRST_ACTION=;RETURN_DIR=;BT_THEN_OPEN=
 fi
 case "$FIRST_ACTION" in login|logout) printf 'launcher start-action=%s return=%s\n' "$FIRST_ACTION" "$RETURN_DIR" >> "$DATA/tiktok.log" ;; *) FIRST_ACTION= ;; esac
 case "$RETURN_DIR" in /mnt/SDCARD/Apps/*) case "$RETURN_DIR" in *..*) RETURN_DIR= ;; esac ;; *) RETURN_DIR= ;; esac
@@ -263,6 +312,13 @@ while :; do
   guest) rm -f "$BT_WEB_SESSION_DIR/active" "$BT_WEB_SESSION_DIR/native-refresh-request";printf '%s' off > "$BT_WEB_SESSION_DIR/state" ;;
   *) exit "$APP_STATUS" ;;
  esac
+ # v1.9.8: dang nhap THANH CONG + then=open -> khong quay ve TikTok Lite (video cong khai), vao thang giao dien BrickTok cua tai khoan
+ if [ -n "$BT_RETURN_NOW" ] && [ "$ACTION" = login ] && [ "${BT_AUTH_FAILED:-1}" = 0 ] && [ "$BT_THEN_OPEN" = open ]; then
+  printf '%s\n' 'launcher v1.9.8 login ok -> mo giao dien BrickTok (tai khoan cua toi)' >> "$DATA/tiktok.log"
+  rm -f "$DATA/login-result"
+  BT_RETURN_NOW=;BT_THEN_OPEN=
+  continue
+ fi
  if [ -n "$BT_RETURN_NOW" ]; then
   if [ "${BT_AUTH_FAILED:-1}" = 0 ]; then printf '%s' ok > "$DATA/login-result"; else printf '%s' fail > "$DATA/login-result"; [ "$ACTION" = login ] && login_report; fi
   printf 'launcher return_to=%s result=%s\n' "$RETURN_DIR" "$(cat "$DATA/login-result" 2>/dev/null)" >> "$DATA/tiktok.log"

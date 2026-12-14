@@ -120,6 +120,7 @@ export MPV_HOME="$STAGE"
 cleanup() {
     [ -n "$MPVPID" ]   && kill "$MPVPID"   2>/dev/null
     [ -n "$PROXYPID" ] && kill "$PROXYPID" 2>/dev/null
+    [ -f "$APPDIR/data/bricktok/btcore.pid" ] && kill "$(cat "$APPDIR/data/bricktok/btcore.pid" 2>/dev/null)" 2>/dev/null; rm -f "$APPDIR/data/bricktok/btcore.pid" "$APPDIR/data/bricktok/btcore.endpoint"
     rm -f "$SOCK" /tmp/tt_ov*.bgra; rm -rf "$APPDIR/cache"
     cp "$LOG" "$DBG" 2>/dev/null
 }

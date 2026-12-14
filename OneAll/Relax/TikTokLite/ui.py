@@ -26,13 +26,13 @@ def log(msg):
             pass
 
 
-import gfx, api, store, auth
+import gfx, api, store, auth, btcore
 sys.path.insert(0, os.path.join(HERE, ".."))
 import widget_status
 from theme import Theme, ACCENTS, MODES
 from mpvipc import Mpv
 from pad import Pad
-from screens import Screen, Item, ListScreen, SearchScreen, ComposeScreen, AddrScreen, CommentsScreen, QrLoginScreen, hints, badge
+from screens import Screen, Item, ListScreen, SearchScreen, ComposeScreen, AddrScreen, CommentsScreen, QrLoginScreen, NickScreen, hints, badge
 
 TITLE = "TikTok By Cau2abc - Trimui Brick Pro"
 VERSION = "6.7"
@@ -116,6 +116,14 @@ def fetch_more(feed, cfg, lib):
         elif s["t"] == "search":
             vids, nxt, more = api.search(s["arg"], s["cur"], 12, region)
             s["cur"], s["more"] = nxt, bool(more and vids)
+            batches.append(vids)
+        elif s["t"] == "btuser":          # v2.0.0: video cua nick dang nhap, qua resolver BrickTok (cung phien QR)
+            try:
+                vids = btcore.channel_feed(s["arg"])
+            except RuntimeError as e:
+                api.NOTICE[0] = "Video của tôi: %s" % e
+                vids = []
+            s["more"] = False
             batches.append(vids)
         elif s["t"] == "user":
             vids, nxt, more = api.user_posts(s["arg"], s["cur"], 12)
@@ -338,6 +346,8 @@ class App:
 
     # ------------------------------------------------ feed control
     def video_url(self, v):
+        if v.get("bt_play"):
+            return v["bt_play"]
         hd = self.cfg["quality"] == "hd" and not self.saver_on
         base = v.get("hdplay") if (hd and v.get("hdplay")) else v.get("play")
         if not base:
@@ -507,6 +517,32 @@ class App:
     def feed_user(self, uid, nick=None):
         return Feed("user", "@" + uid, [{"t": "user", "arg": uid, "cur": 0, "more": True}])
 
+    def feed_mine(self):
+        nick = btcore.clean_nick(self.cfg["bt_nick"])
+        return Feed("btuser", "Video của tôi (@%s)" % nick, [{"t": "btuser", "arg": nick, "cur": 0, "more": True}])
+
+    def open_my_videos(self):
+        """v2.0.0: xem VIDEO CUA NICK DANG NHAP ngay trong TikTok Lite (resolver BrickTok + phien QR)."""
+        if not self.tt_logged():
+            return self.toast("Chưa đăng nhập TikTok - vào Tài khoản TikTok để quét QR", 3)
+        if not btcore.clean_nick(self.cfg["bt_nick"]):
+            return self.open_nick_input(then_open=True)
+        self.close_all()
+        self.open_feed(self.feed_mine())
+
+    def open_nick_input(self, then_open=False):
+        def submit(text):
+            n = btcore.clean_nick(text)
+            if not n:
+                self.toast("Tên kênh chỉ gồm chữ, số, _ và . (phần sau dấu @)", 3); return
+            self.cfg["bt_nick"] = n; self.cfg.commit()
+            self.close_screen()
+            if then_open:
+                self.close_all(); self.open_feed(self.feed_mine())
+            else:
+                self.toast("Đã lưu kênh của bạn: @" + n, 2)
+        self.open_screen(NickScreen(submit, self.cfg["bt_nick"]))
+
     def feed_following(self):
         fol = self.lib.following[:6]
         return Feed("following", "Đang theo dõi",
@@ -608,11 +644,14 @@ class App:
             Item("Tác giả đã theo dõi", sub=str(len(L.following)), act=lambda: self.open_screen(self.following_screen()), icon="user"),
             Item("Tải lại nguồn video", act=self._reload, icon="download"),
             Item("Tải lại bằng cách khác", sub=api.method_label(), act=self.alt_reload, icon="download"),
+            Item("Video của tôi", sub=("@" + btcore.clean_nick(self.cfg["bt_nick"])) if btcore.clean_nick(self.cfg["bt_nick"]) else "nhập tên kênh",
+                 act=self.open_my_videos, icon="user") if self.tt_logged() else None,
             Item(self.account_label(), act=self.account_action, icon="user"),
             Item("Cài đặt", act=lambda: self.open_screen(self.settings_root()), icon="gear"),
             Item("Trợ giúp phím", act=lambda: self.open_screen(self.help_screen()), icon="note"),
             Item("Thoát ứng dụng", act=self.quit, icon="pause"),
         ]
+        items = [i for i in items if i]
         return ListScreen("Menu", items, footer=[("A", "Chọn"), ("B", "Đóng")])
 
     def _reload(self): self.close_all(); self.reload_current()
@@ -660,7 +699,7 @@ class App:
 
     def account_label(self):
         if self.tt_logged():
-            return "Tài khoản TikTok: đã đăng nhập"
+            return "TikTok của tôi (đã đăng nhập)"
         if auth.QR_LOGIN_ENABLED and not self.bricktok_ready():
             return "Đăng nhập TikTok (quét QR)"
         return "Đăng nhập TikTok" if self.bricktok_ready() else "Đăng nhập TikTok: thiếu BrickTok"
@@ -669,13 +708,14 @@ class App:
         if self.tt_logged():
             self.open_screen(self.page_account())
         elif self.bricktok_ready():
-            self.start_bricktok("login")
+            self.start_bricktok("login", then_open=True)   # v1.9.8: dang nhap xong vao thang TikTok cua minh
         elif auth.QR_LOGIN_ENABLED:
             self.open_qr_login()
         else:
             self.toast("Cài BrickTok (Apps/NXT_Retro_BrickTok) và BTK (Apps/BTK) trước")
 
-    def start_bricktok(self, action):
+    def start_bricktok(self, action, then_open=False):
+        btcore.stop()          # resolver chi cho 1 phien: tat ban cua TikTok Lite truoc khi mo BrickTok
         """Chạy bước đăng nhập/đăng xuất của BrickTok rồi QUAY VỀ TikTok Lite.
         BrickTok (launch.sh đã vá) đọc <dữ liệu>/start-action: dòng 1 = login|logout, dòng 2 = return=<thư mục này>."""
         import os
@@ -686,13 +726,19 @@ class App:
             try: os.remove(os.path.join(ud, "login-result"))
             except OSError: pass
             with open(os.path.join(ud, "start-action"), "w", encoding="utf-8") as f:
-                f.write("%s\nreturn=%s\n" % (action, here))
+                if action == "open":
+                    f.write("open\n")                       # v1.9.8: vao giao dien BrickTok, giu phien, khong quay ve
+                else:
+                    f.write("%s\nreturn=%s\n" % (action, here))
+                    if then_open and action == "login":
+                        f.write("then=open\n")
             d = os.path.join(here, "data"); os.makedirs(d, exist_ok=True)
             with open(os.path.join(d, "next_app"), "w", encoding="utf-8") as f:
                 f.write(self.bt_dir() + "\n")          # launch.sh của TikTok Lite mở BrickTok khi app này thoát
         except OSError:
             self.toast("Không ghi được dữ liệu BrickTok"); return
-        self.toast("Đang mở trang đăng nhập TikTok, chờ mã QR..." if action == "login" else "Đang đăng xuất TikTok...", 2)
+        self.toast({"login": "Đang mở trang đăng nhập TikTok, chờ mã QR...",
+                    "open": "Đang mở TikTok của bạn..."}.get(action, "Đang đăng xuất TikTok..."), 2)
         self.quit()
 
     def check_login_result(self):
@@ -707,7 +753,13 @@ class App:
         if r == "ok":
             self.toast("TikTok: thao tác thành công" + (" - đã đăng nhập" if self.tt_logged() else ""), 4)
         elif r == "fail":
-            self.toast("TikTok: chưa đăng nhập được - xem data/bricktok/tiktok.log", 5)
+            kept = os.path.join(self.bt_data(), "session-restored")
+            if os.path.exists(kept):
+                try: os.remove(kept)
+                except OSError: pass
+                self.toast("Đăng nhập mới không được - ĐÃ GIỮ phiên cũ. Chọn 'Mở TikTok của tôi' để xem tài khoản", 7)
+            else:
+                self.toast("TikTok: chưa đăng nhập được - xem data/bricktok/tiktok.log", 5)
         elif r.startswith("fail:"):
             # v1.9.3: BrickTok thoát giữa chừng (mã sau dấu :) - TikTok Lite được mở lại thay vì văng về One All
             self.toast("BrickTok bị lỗi (mã %s) - chi tiết: bricktok_debug.log trên thẻ nhớ" % r[5:].strip(), 6)
@@ -720,10 +772,24 @@ class App:
         self.render_hud()
 
     def page_account(self):
-        items = [Item("Đã đăng nhập TikTok (qua BrickTok)", kind="info"),
-                 Item("Đăng nhập lại bằng QR", act=lambda: self.start_bricktok("login"), icon="user"),
-                 Item("Đăng xuất", act=lambda: self.start_bricktok("logout"), icon="pause")]
+        # v1.9.8: muc dau = MO TIKTOK CUA TOI (giao dien BrickTok dung phien da dang nhap: video cua toi, dang theo doi, ban be).
+        # Dang nhap lai / dang xuat deu xoa phien hien tai nen phai xac nhan.
+        items = [Item("Video của tôi (xem ngay trong app này)", act=self.open_my_videos, icon="play"),
+                 Item("Đổi tên kênh của tôi (@%s)" % (btcore.clean_nick(self.cfg["bt_nick"]) or "chưa nhập"),
+                      act=self.open_nick_input, icon="user"),
+                 Item("Mở giao diện BrickTok (bạn bè, theo dõi, yêu thích)", act=lambda: self.start_bricktok("open"), icon="user"),
+                 Item("Đăng nhập lại bằng QR...", act=lambda: self.open_screen(self.page_confirm_account("login")), icon="user"),
+                 Item("Đăng xuất...", act=lambda: self.open_screen(self.page_confirm_account("logout")), icon="pause")]
         return ListScreen("Tài khoản TikTok", items, dock="right", pause=False, backdrop=False, width=470,
+                          footer=[("A", "Chọn"), ("B", "Quay lại")])
+
+    def page_confirm_account(self, action):
+        what = "Xóa phiên hiện tại và quét QR lại?" if action == "login" else "Đăng xuất TikTok (xóa phiên trên máy)?"
+        yes = (lambda: self.start_bricktok("login", then_open=True)) if action == "login" else (lambda: self.start_bricktok("logout"))
+        items = [Item(what, kind="info"),
+                 Item("Không, giữ nguyên", act=self.close_screen, icon="user"),
+                 Item("Có", act=yes, icon="pause")]
+        return ListScreen("Xác nhận", items, dock="right", pause=False, backdrop=False, width=470,
                           footer=[("A", "Chọn"), ("B", "Quay lại")])
 
     def _open_following(self):

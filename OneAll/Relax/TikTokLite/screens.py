@@ -409,6 +409,19 @@ class AddrScreen(SearchScreen):
         SearchScreen.key(self, app, name, rep)
 
 
+class NickScreen(AddrScreen):
+    """ban phim go ten kenh TikTok cua minh (@ten_kenh) - chu thuong, so, _ va ."""
+    TITLE = "Tên kênh TikTok của bạn"
+    HINT = "ten_kenh"
+    EMPTY_MSG = "Hãy nhập tên kênh (phần sau dấu @)"
+    MAXLEN = 32
+    rows = ["1234567890", "qwertyuiop", "asdfghjkl_", "zxcvbnm.__"]
+
+    def __init__(self, on_submit, text=""):
+        AddrScreen.__init__(self, on_submit, text)
+        self.raw = text or ""
+
+
 # ============================================================ comments
 class CommentsScreen(Screen):
     dock = "right"
