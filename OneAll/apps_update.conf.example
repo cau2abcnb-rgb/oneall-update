@@ -1,8 +1,0 @@
-# One All v1.3.0 - theo dõi bản mới của các app KHÁC nằm trong Apps/ (hiện chấm đỏ trên app đó ở tab "Ứng dụng").
-# Cách 1 (khuyên dùng): trong thư mục app, tạo file update.conf:
-#     UPDATE_URL=https://example.com/tiktoklite/latest.txt
-#     APP_VERSION=1.0.0        <- chỉ cần nếu app chưa có file VERSION (hoặc "version" trong config.json)
-# Cách 2: khai báo tập trung ở đây, không đụng vào thư mục app. Mỗi dòng:  TênThưMụcApp=https://link/latest.txt
-# (đổi tên file này thành apps_update.conf). Phiên bản đang cài lấy từ <app>/VERSION, hoặc "version" trong config.json.
-# latest.txt của app có cùng định dạng với One All: dòng  version=1.2.3  là đủ để báo; url= chỉ để tham khảo.
-#TikTokLite=https://example.com/tiktoklite/latest.txt
