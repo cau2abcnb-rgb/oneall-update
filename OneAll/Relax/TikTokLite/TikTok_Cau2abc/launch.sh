@@ -1,5 +1,5 @@
 #!/bin/sh
-# NXT Retro BrickTok 2.0 StatusFix1 / Stock (+OneAll v1.9.8: start-action open / then=open)
+# TikTok Cau2abc (TikTok Brick) 2.0 StatusFix1 / Stock (+OneAll v1.9.8: start-action open / then=open)
 cd "$(dirname "$0")" || exit 1
 PAK_DIR=$(pwd)
 export BT_ROM=stock

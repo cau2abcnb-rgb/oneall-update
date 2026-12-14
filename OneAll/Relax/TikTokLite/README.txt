@@ -40,3 +40,4 @@ v6.8: (One All v1.9.8) sau khi dang nhap QR thanh cong app VAO THANG giao dien B
 v6.9: (One All v1.9.9) dang nhap lai that bai KHONG con lam mat phien cu (sao luu truoc, that bai thi tra ve); QR sap trong 25 giay dau thi tu thu lai 1 lan; may tat giua luc dang nhap lai thi lan mo sau tu tra phien cu.
 
 v7.0: (One All v2.0.0) MUC MOI 'Video cua toi': xem video cua nick dang nhap ngay trong TikTok Lite (dung resolver + phien QR cua BrickTok, khong qua tikwm.com). Lan dau nhap ten kenh (@ten_kenh); doi o Tai khoan TikTok > Doi ten kenh. Chan doan: data/bricktok/btcore_debug.log.
+v7.1: (One All v2.0.1) doi ten NXT_Retro_BrickTok -> TikTok_Cau2abc, chu "BrickTok" -> "TikTok Brick"; "TikTok Brick cua toi" mo bang giao dien TikTok Lite, dang nhap QR xong tu mo video cua toi; bat san resolver de vao nhanh hon.

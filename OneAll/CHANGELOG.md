@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.0.1
+Số phiên bản **2.0.1** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`. TikTok Lite lên **7.1** (`.relax_stamp` = relax-13). Binary `oneall` và `chimbay` chỉ đổi chuỗi phiên bản (cùng độ dài).
+
+- **Đổi tên**: thư mục `NXT_Retro_BrickTok` → `TikTok_Cau2abc` (nhãn "TikTok Cau2abc 2.0"); chữ hiển thị "BrickTok" trong TikTok Lite và trong giao diện gốc đổi thành "TikTok Brick". Một số chuỗi ngắn trong `bricktok.elf` không đủ chỗ cho "TikTok Brick" nên dùng "TikTok" hoặc "Brick". **Giữ nguyên** tên nội bộ `bricktok.elf`, `bricktok-resolver`, `data/bricktok/` (dữ liệu đăng nhập) và thư mục video `/Videos/BrickTok` để không mất phiên đăng nhập. Bản cài riêng cũ `Apps/NXT_Retro_BrickTok` vẫn được nhận làm phương án dự phòng.
+- **Giao diện giống TikTok Lite**: `bricktok.elf` là chương trình đã biên dịch (không có mã nguồn) nên KHÔNG đổi được giao diện của nó. Thay vào đó, "TikTok Brick của tôi" (Menu và Tài khoản TikTok) mở bằng giao diện TikTok Lite; đăng nhập QR xong thì quay về TikTok Lite và tự mở video của tôi (trước đây nhảy sang giao diện gốc). Giao diện gốc vẫn còn ở mục "Giao diện gốc TikTok Brick" (bạn bè, theo dõi, yêu thích).
+- **Vào nhanh hơn**: bật sẵn resolver ở luồng nền ngay khi mở menu tài khoản (`btcore.prewarm()`), chu kỳ chờ endpoint 150 ms → 40 ms, không còn đóng TikTok Lite rồi khởi động tiến trình riêng (kèm kiểm tra GPU/runtime) cho mục video của tôi.
+- Chữ "NXT" còn lại trong `bricktok.elf` (nhãn hiển thị và tên người chơi mặc định) cũng đã đổi thành "Cau2abc".
+- Chưa thử trên máy Brick thật. Định dạng phản hồi `/feed?channel=` của resolver vẫn chưa kiểm chứng (xem `btcore_debug.log`).
+
 ## v2.0.0
 Số phiên bản **2.0.0** ở `VERSION`, `src/common.hpp`, `config.json`, `Relax/GiaiTri/VERSION`, `README.md`. TikTok Lite lên **7.0**. Binary `oneall` và `chimbay` chỉ đổi chuỗi phiên bản (cùng độ dài).
 

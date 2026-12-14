@@ -1,15 +1,15 @@
-# NXT Retro BrickTok 2.0 — Stock — Unified4 StatusFix1
+# TikTok Cau2abc 2.0 — Stock — Unified4 StatusFix1
 
 Bản cài đầy đủ cho TrimUI Brick Pro chạy Stock. Dựa trên bản NX-Redux 2.0 StatusFix1 bạn đã xác nhận ổn: Native17 FullInstall + LoginCache Addon1. KHÔNG ghép PagingPatch1.
 
 ## Cài đặt
 
 1. Thoát app, tắt máy trước khi tháo thẻ nhớ.
-2. Giải nén ZIP. Chép thư mục Apps vào gốc thẻ. Mở tab Apps của Stock → NXT Retro BrickTok 2.0. Giữ tên Apps/NXT_Retro_BrickTok không có dấu cách.
+2. Giải nén ZIP. Chép thư mục Apps vào gốc thẻ. Mở tab Apps của Stock → TikTok Cau2abc 2.0. Giữ tên Apps/TikTok_Cau2abc không có dấu cách.
 3. Nâng cấp bằng cách chép đè tệp, giữ userdata. Không cần chép source, validation, docs và licenses lên thẻ để chạy.
 4. Kết nối Wi-Fi trên ROM rồi vào Cài đặt TikTok trong BrickTok để đăng nhập QR. Thẻ/ROM mới chưa có phiên thì đăng nhập lại trên máy.
 
-Dữ liệu và log: Apps/NXT_Retro_BrickTok/userdata. Gói cài không chứa dữ liệu tài khoản cá nhân.
+Dữ liệu và log: Apps/TikTok_Cau2abc/userdata. Gói cài không chứa dữ liệu tài khoản cá nhân.
 
 ## Tính năng giữ nguyên
 

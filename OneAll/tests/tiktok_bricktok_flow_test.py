@@ -15,18 +15,18 @@ bad = 0
 def check(n, c):
     global bad; print(("PASS " if c else "FAIL ") + n); bad += 0 if c else 1
 app = ui.App("/nonexistent"); app.W, app.H = 1024, 768; app.cfg["font_scale"] = 140
-bt = os.path.join(tmp, "Apps", "NXT_Retro_BrickTok"); btk = os.path.join(tmp, "Apps", "BTK")
+bt = os.path.join(tmp, "Apps", "TikTok_Cau2abc"); btk = os.path.join(tmp, "Apps", "BTK")
 app.BRICKTOK_DIR, app.BTK_DIR = bt, btk   # che do cai rieng (ngoai TikTok Lite)
 toasts = []; app.toast = lambda t, s=0: toasts.append(t); quits = []; app.quit = lambda: quits.append(1)
 
-check("chua cai -> 'Dang nhap TikTok: thieu BrickTok'", app.account_label() == "Đăng nhập TikTok: thiếu BrickTok")
-app.account_action(); check("chua cai: bao phai cai, khong thoat", quits == [] and "Cài BrickTok" in toasts[-1])
+check("chua cai -> 'Dang nhap TikTok: thieu TikTok Brick'", app.account_label() == "Đăng nhập TikTok: thiếu TikTok Brick")
+app.account_action(); check("chua cai: bao phai cai, khong thoat", quits == [] and "Cài TikTok Brick" in toasts[-1])
 os.makedirs(os.path.join(bt, "userdata", "native-core")); os.makedirs(os.path.join(btk, "bin"))
 open(os.path.join(bt, "launch.sh"), "w").write("#"); open(os.path.join(btk, "bin", "bricktok-web"), "w").write("x")
 check("da cai -> 'Dang nhap TikTok'", app.account_label() == "Đăng nhập TikTok")
 app.account_action()
 sa = open(os.path.join(bt, "userdata", "start-action"), encoding="utf-8").read().split("\n")
-check("ghi start-action: login + return=<TikTokLite>", sa[0] == "login" and sa[1] == "return=" + dst and sa[2] == "then=open")
+check("ghi start-action: login + return=<TikTokLite>", sa[0] == "login" and sa[1] == "return=" + dst and sa[2:] == [""])   # v2.0.1: khong con then=open (quay ve TikTok Lite roi mo video cua toi)
 check("ghi next_app + thoat TikTok Lite", open(os.path.join(dst, "data", "next_app")).read().strip() == bt and quits == [1])
 check("chua co phien -> chua dang nhap", not app.tt_logged())
 open(os.path.join(bt, "userdata", "login-result"), "w").write("ok")
@@ -44,16 +44,16 @@ check("Dang nhap lai/Dang xuat co buoc xac nhan", app.page_account().items[3].la
 
 # --- che do goi chung: NXT nam trong TikTok Lite, du lieu o data/bricktok
 app2 = ui.App("/nonexistent"); app2.toast = lambda *a: None; app2.BTK_DIR = btk
-bundled = os.path.join(dst, "NXT_Retro_BrickTok")
+bundled = os.path.join(dst, "TikTok_Cau2abc")
 check("goi kem co san trong nguon (launch.sh + bricktok.elf)", os.path.isfile(os.path.join(bundled, "launch.sh")) and os.path.isfile(os.path.join(bundled, "bricktok.elf")))
 shutil.move(bundled, bundled + ".off")
 check("khong co goi kem -> dung ban cai rieng", app2.bt_dir() == app2.EXT_BRICKTOK_DIR)
 shutil.move(bundled + ".off", bundled)
-check("co goi kem -> dung thu muc trong TikTok Lite", app2.bt_dir() == os.path.join(dst, "NXT_Retro_BrickTok"))
+check("co goi kem -> dung thu muc trong TikTok Lite", app2.bt_dir() == os.path.join(dst, "TikTok_Cau2abc"))
 check("du lieu BrickTok o data/bricktok cua TikTok Lite (OTA giu)", app2.bt_data() == os.path.join(dst, "data", "bricktok"))
 app2.quit = lambda: None; app2.account_action()
-check("goi chung: start-action ghi vao data/bricktok", open(os.path.join(dst, "data", "bricktok", "start-action")).read().startswith("login\nreturn=" + dst + "\nthen=open"))
-check("goi chung: next_app tro vao NXT trong TikTok Lite", open(os.path.join(dst, "data", "next_app")).read().strip() == os.path.join(dst, "NXT_Retro_BrickTok"))
+check("goi chung: start-action ghi vao data/bricktok", open(os.path.join(dst, "data", "bricktok", "start-action")).read() == "login\nreturn=" + dst + "\n")
+check("goi chung: next_app tro vao NXT trong TikTok Lite", open(os.path.join(dst, "data", "next_app")).read().strip() == os.path.join(dst, "TikTok_Cau2abc"))
 
 def shot(name, scr):
     _, _, w, h = scr.rect(app); c = gfx.new_canvas(w, h); scr.draw(app, c, w, h)
@@ -81,7 +81,7 @@ btcore.channel_feed = boom
 f2 = app.feed_mine(); got2 = ui.fetch_more(f2, app.cfg, app.lib)
 check("loi resolver -> thong bao tieng Viet, khong sap", got2 == [] and "403" in ui.api.NOTICE[0])
 labels = [i.label for i in app.menu_hub().items]
-check("menu co 'Video cua toi' khi da dang nhap", "Video của tôi" in labels)
+check("menu co 'Video cua toi' khi da dang nhap", "TikTok Brick của tôi" in labels)
 os.remove(os.path.join(bt, "userdata", "native-core", "session.json"))
 check("menu an 'Video cua toi' khi chua dang nhap", "Video của tôi" not in [i.label for i in app.menu_hub().items])
 open(os.path.join(bt, "userdata", "native-core", "session.json"), "w").write('{"a":1,"b":2}')
@@ -89,5 +89,18 @@ app.cfg["bt_nick"] = ""
 opened = []; app.open_screen = lambda sc, *a, **k: opened.append(sc.__class__.__name__)
 app.open_my_videos()
 check("chua co ten kenh -> mo ban phim nhap ten", opened == ["NickScreen"])
+
+
+# ---- v2.0.1: dang nhap xong (login-result=ok) -> tu mo "TikTok Brick cua toi" bang giao dien TikTok Lite
+opened = []
+app.open_my_videos = lambda: opened.append(1)
+open(os.path.join(bt, "userdata", "native-core", "session.json"), "w").write('{"a":1,"b":2}')
+open(os.path.join(bt, "userdata", "login-result"), "w").write("ok")
+app.check_login_result()
+check("login-result=ok + co phien -> tu mo video cua toi (giao dien TikTok Lite)", opened == [1])
+opened.clear()
+open(os.path.join(bt, "userdata", "login-result"), "w").write("fail")
+app.check_login_result()
+check("login-result=fail -> khong tu mo", opened == [])
 
 print("anh:", tmp); sys.exit(1 if bad else 0)

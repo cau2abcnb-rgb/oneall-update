@@ -1,8 +1,8 @@
 #!/bin/sh
-# v1.9.8: mo phong NXT_Retro_BrickTok/launch.sh voi core/GUI gia: login+then=open, login thuong, open, logout.
+# v1.9.8: mo phong TikTok_Cau2abc/launch.sh voi core/GUI gia: login+then=open, login thuong, open, logout.
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"; T=$(mktemp -d); bad=0
 mkdir -p "$T/pak" "$T/ret" "$T/data" "$T/btk"
-python3 - "$ROOT/Relax/TikTokLite/NXT_Retro_BrickTok/launch.sh" "$T" <<'PY'
+python3 - "$ROOT/Relax/TikTokLite/TikTok_Cau2abc/launch.sh" "$T" <<'PY'
 import sys; src,t=sys.argv[1:]
 s=open(src,encoding='utf-8').read()
 s=s.replace('BTK_RUNTIME=/mnt/SDCARD/Apps/BTK','BTK_RUNTIME='+t+'/btk').replace('/mnt/SDCARD/Videos/BrickTok',t+'/videos')

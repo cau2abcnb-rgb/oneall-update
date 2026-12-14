@@ -1,4 +1,4 @@
-NXT Retro BrickTok - third-party components
+TikTok Cau2abc (TikTok Brick) - third-party components
 ============================================
 
 FFmpeg 6.1 (libavformat, libavcodec, libavutil, libswresample, libswscale)

@@ -121,11 +121,11 @@ jobs:
           cd /tmp/pkg/OneAll
           cp "$APP/.zigbuild/oneall" ./oneall
           rm -rf .zigbuild .git .github .ota .guard guard.conf ota.conf *.log *.result swap.cfg joymap.conf wifi.conf settings.conf meta.tsv oneall_update.zip* \
-                 Relax/TikTokLite/cache Relax/TikTokLite/data/*.tmp Relax/TikTokLite/data/bricktok Relax/TikTokLite/NXT_Retro_BrickTok/userdata \
+                 Relax/TikTokLite/cache Relax/TikTokLite/data/*.tmp Relax/TikTokLite/data/bricktok Relax/TikTokLite/TikTok_Cau2abc/userdata \
                  Relax/Music/data/last.json Relax/Music/data/player.pid Relax/Music/data/handover Relax/Music/data/control.txt
           find . \( -name __pycache__ -o -name '*.pyc' -o -name '*.key' \) -prune -exec rm -rf {} +
           chmod +x oneall launch.sh scripts/*.sh tools/*.sh Relax/TikTokLite/launch.sh Relax/GiaiTri/launch.sh Relax/TikTokLite/bin/mpv \
-                   Relax/TikTokLite/NXT_Retro_BrickTok/launch.sh Relax/TikTokLite/NXT_Retro_BrickTok/bricktok.elf Relax/TikTokLite/NXT_Retro_BrickTok/bricktok-resolver Relax/TikTokLite/NXT_Retro_BrickTok/bricktok-gpu-probe
+                   Relax/TikTokLite/TikTok_Cau2abc/launch.sh Relax/TikTokLite/TikTok_Cau2abc/bricktok.elf Relax/TikTokLite/TikTok_Cau2abc/bricktok-resolver Relax/TikTokLite/TikTok_Cau2abc/bricktok-gpu-probe
           cd /tmp/pkg && zip -qr -9 -y "$GITHUB_WORKSPACE/oneall_update.zip" OneAll
           cd "$GITHUB_WORKSPACE"
           SHA=$(sha256sum oneall_update.zip | cut -d' ' -f1)

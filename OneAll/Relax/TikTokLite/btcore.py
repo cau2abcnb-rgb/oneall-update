@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""btcore.py - (One All v2.0.0) dung resolver cua BrickTok (cung phien dang nhap QR) de lay VIDEO CUA NICK DANG NHAP.
+"""btcore.py - (One All v2.0.0) dung resolver cua TikTok Brick (cung phien dang nhap QR) de lay VIDEO CUA NICK DANG NHAP.
 
-Resolver (NXT_Retro_BrickTok/bricktok-resolver) chay nhu may chu HTTP cuc bo; BrickTok GUI goi
+Resolver (TikTok_Cau2abc/bricktok-resolver) chay nhu may chu HTTP cuc bo; giao dien TikTok Brick goi
   GET <endpoint>/feed?channel=<ten_kenh>&lang=vi   -> {"items":[{id,title,author,author_name,cover,thumb,duration,views,...}],...}
   GET <endpoint>/video/<id>                         -> luong mp4
 TikTok Lite goi y het nhu vay, giu nguyen phien dang nhap. Moi buoc ghi vao data/bricktok/btcore_debug.log
@@ -10,7 +10,7 @@ TikTok Lite goi y het nhu vay, giu nguyen phien dang nhap. Moi buoc ghi vao data
 import os, json, time, subprocess, atexit, threading, signal, urllib.request, urllib.parse, urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PAK = os.path.join(HERE, "NXT_Retro_BrickTok")
+PAK = os.path.join(HERE, "TikTok_Cau2abc")
 DATA = os.path.join(HERE, "data", "bricktok")
 
 _proc = None
@@ -100,7 +100,7 @@ def start(timeout=12.0):
             return _ep
         exe = os.path.join(PAK, "bricktok-resolver")
         if not os.path.isfile(exe):
-            raise RuntimeError("thiếu bricktok-resolver trong NXT_Retro_BrickTok")
+            raise RuntimeError("thiếu bricktok-resolver trong TikTok_Cau2abc")
         if not logged_in():
             raise RuntimeError("chưa đăng nhập TikTok (Menu > Tài khoản TikTok)")
         _kill_stale()
@@ -139,9 +139,19 @@ def start(timeout=12.0):
                 dbg("resolver ok pid=%s endpoint=%s" % (_proc.pid, _ep))
                 atexit.register(stop)
                 return _ep
-            time.sleep(0.15)
+            time.sleep(0.04)
         stop()
         raise RuntimeError("bộ lấy dữ liệu TikTok khởi động quá lâu")
+
+
+def prewarm():
+    """v2.0.1: bat resolver o luong nen (neu da dang nhap) de luc bam 'Video cua toi' khong phai cho khoi dong."""
+    if not logged_in():
+        return
+    def _w():
+        try: start()
+        except Exception as e: dbg("prewarm loi: %r" % (e,))
+    threading.Thread(target=_w, daemon=True).start()
 
 
 def _get(url, timeout=60, rng=None):
