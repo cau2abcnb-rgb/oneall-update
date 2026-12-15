@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.0.5
+- Chim AThu trên menu máy: khung chữ **mờ đi một chút** (độ đặc 78%) nên vẫn thấy các app phía sau, không che kín nữa.
+- Bớt nhấp nháy chữ: khi chim đậu, cảnh chim + chữ chỉ dựng một lần cho mỗi câu (không dựng lại 60 lần/giây); khi menu máy vẽ đè lên thì vẽ bù lại nhanh hơn (dò dày hơn, mỗi 1 ms).
+- Chỉ sửa `chimbay/chimbay.c` (dịch lại `chimbay/chimbay`). Toàn bộ mã v2.0.4 còn lại giữ nguyên, chỉ nâng số phiên bản.
+- Chưa thử trên máy Brick thật.
+
 ## v2.0.4
 - TikTok Lite: màn hình video đổi sang **kiểu TikTok** (mặc định mới): tab "Đang theo dõi | Dành cho bạn" + nút tìm kiếm trên đầu; cột nút bên phải đè lên video (avatar có dấu +, tim, bình luận, lưu, chia sẻ, đĩa nhạc); tên tác giả, mô tả, hashtag, nhạc ở góc dưới trái có lớp mờ đen; thanh tiến trình mảnh màu trắng; thanh tab đáy có nút giữa tìm kiếm kiểu TikTok (viền xanh/đỏ).
 - Video dọc hẹp hơn màn hình: hai bên có bảng đen, trái là logo TikTok + nguồn đang xem + giờ/pin, phải là bảng hướng dẫn phím. Video ngang/lấp đầy thì mọi thứ đè lên video.

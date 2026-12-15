@@ -5,6 +5,8 @@
 // Khi chủ nhân mở One All, chim bay về tổ và báo đúng số thẻ đã quét + thẻ có lỗi (xem src/ui_guard.cpp).
 // Sang mục Game hay tab khác (không còn thấy icon) thì chim ẩn ngay; quay lại Apps thì chim bay ra lại từ đầu.
 // v2.0.2: khi đậu hiện bong bóng "Đang suy nghĩ....", quét xong báo kết quả. Dịch: sh chimbay/build.sh  (cần: pip install ziglang)
+// v2.0.5: khung chữ mờ hơn một chút (BUB_ALPHA) để thấy các app phía sau; bớt nhấp nháy: khi đậu không dựng lại cảnh mỗi nhịp,
+//         chỉ vẽ bù khi menu máy vẽ đè, dò dày hơn và nhanh hơn (1ms).
 //
 // Chống nhấp nháy: vẽ lại chim ở mọi trang framebuffer mỗi nhịp, không xóa rồi vẽ lại,
 // chỉ trả nền nếu điểm ảnh còn đúng giá trị mình vẽ.
@@ -444,6 +446,7 @@ static void build_perch(Scene *sc, const Flap *fl, const Eng *e, const Hit *h) {
 
 // v2.0.2: bong bóng chữ khi đậu. bubble.raw: khung 0..3 "Suy nghĩ" 1..4 chấm, sau đó là các câu ngẫm đời (tools/make_bubbles.py).
 #define MUSE_N 10
+#define BUB_ALPHA 0.78          // v2.0.5: khung chữ mờ đi một chút (1.0 = đặc hoàn toàn)
 #define BUB_N (4 + MUSE_N)
 static void build_bird_bubble(Scene *sc, const Flap *fl, const Eng *e, const Pose *p, const Img *sheet, int k, double ga) {
   Img b = { sheet->w, sheet->h / BUB_N, sheet->p + (size_t)k * sheet->w * (sheet->h / BUB_N) * 4 };
@@ -470,7 +473,7 @@ static int eng_dirty(const Eng *e) {
   for (int p = 0; p < e->pages; p++) {
     const uint32_t *base = (const uint32_t *)(e->fb + (size_t)p * e->H * e->stride);
     const Set *st = &e->pg[p].s[e->pg[p].cur];
-    for (size_t i = 0, n = (size_t)st->w * st->h; i < n; i += 61)
+    for (size_t i = 0, n = (size_t)st->w * st->h; i < n; i += 23)
       if (st->mask[i] && base[(size_t)(st->y0 + i / st->w) * (e->stride / 4) + st->x0 + i % st->w] != st->drawn[i]) return 1;
   }
   return 0;
@@ -623,7 +626,7 @@ int main(void) {
   e.rgbmask = (0xFFu << e.rs) | (0xFFu << e.gs) | (0xFFu << e.bs);
   e.fb = (uint8_t *)mmap(NULL, maplen, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
   if (e.fb == MAP_FAILED) { perror("mmap"); return 4; }
-  fprintf(stderr, "chimbay 2.0.2: fb %dx%d stride %d trang %d, %d co icon\n", e.W, e.H, e.stride, e.pages, ts.n);
+  fprintf(stderr, "chimbay 2.0.5: fb %dx%d stride %d trang %d, %d co icon\n", e.W, e.H, e.stride, e.pages, ts.n);
   if (!flap_build(&fly, &flap)) { fprintf(stderr, "het bo nho\n"); return 6; }
 
   const int always = getenv("CHIM_ALWAYS") != NULL;
@@ -633,6 +636,7 @@ int main(void) {
   { struct timespec ts0; clock_gettime(CLOCK_MONOTONIC, &ts0); cy.rng = (uint32_t)(ts0.tv_nsec ^ (ts0.tv_sec << 7) ^ (uint32_t)getpid()); }
   int visible = 0, active = 0, shot = 0, vsync_ok = 1;      // active: đang thấy icon One All (chim đang bay hoặc đậu)
   uint32_t last_hash = 0; double moving_since = 0, nextchk = 0, nextlook = 0, nextshot = 0, lost_since = 0, nextdiag = 0; int tries = 0, auto_shot = 0;
+  double scene_t0 = -1.0; int scene_k = -1;                // v2.0.5: nhớ cảnh đã dựng khi đậu
   unsigned muse0 = (unsigned)time(NULL);                   // câu ngẫm đầu tiên: ngẫu nhiên
   while (!g_stop) {
     double now = now_s();
@@ -685,14 +689,17 @@ int main(void) {
     if (cyc_tick(&cy, now) && !cy.flying) { muse0 += 3; spawn_sweep(); fprintf(stderr, "dau xuong o One All: quet the game/app (dau %.0fs)\n", (double)PERCH_SEC); fflush(stderr); }
     Pose pose;
     if (cy.flying) fly_pose(&e, &hit, now - cy.t0, cy.len, cy.dir, &pose); else perch_pose(&hit, &pose);
+    int rebuilt = 1;
     if (!cy.flying && bub.p) {
       double age = now - cy.t0;
       // suy nghĩ 3 giây, rồi ngẫm đời: mỗi câu 7 giây
       int k = age < 3.0 ? (int)(age * 2.5) % 4 : 4 + (int)((muse0 + (unsigned)((age - 3.0) / 7.0)) % MUSE_N);
-      build_bird_bubble(&sc, &flap, &e, &pose, &bub, k, smooth01(age / 0.3));
-    } else build_bird(&sc, &flap, &e, &pose);
-    eng_present(&e, &sc);
-    for (double t0 = now_s(); now_s() - t0 < 0.016; ) { usleep(2000); if (eng_dirty(&e)) eng_present(&e, &sc); }
+      int fade = age < 0.3;                                  // đang hiện dần: dựng lại mỗi nhịp
+      if (!fade && scene_t0 == cy.t0 && scene_k == k) rebuilt = 0;     // v2.0.5: cảnh y hệt nhịp trước -> không dựng lại, không vẽ lại thừa
+      else { build_bird_bubble(&sc, &flap, &e, &pose, &bub, k, smooth01(age / 0.3) * BUB_ALPHA); scene_t0 = fade ? -1.0 : cy.t0; scene_k = k; }
+    } else { build_bird(&sc, &flap, &e, &pose); scene_t0 = -1.0; scene_k = -1; }
+    if (rebuilt || eng_dirty(&e)) eng_present(&e, &sc);
+    for (double t0 = now_s(); now_s() - t0 < 0.016; ) { usleep(1000); if (eng_dirty(&e)) eng_present(&e, &sc); }
   }
   eng_present(&e, NULL);                                   // thoát: trả sạch nền
   return 0;

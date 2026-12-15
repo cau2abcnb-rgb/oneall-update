@@ -36,7 +36,7 @@ from screens import Screen, Item, ListScreen, SearchScreen, ComposeScreen, AddrS
 from screens import TabScreen
 
 TITLE = "TikTok By Cau2abc - Trimui Brick Pro"
-VERSION = "7.2"
+VERSION = "7.3"
 INTRO_SECS = 5.0
 # Logo mở đầu = icon của Giải trí (thay logo TikTok). Không có thì dùng icon của chính app.
 _GT_ICON = os.path.join(HERE, "..", "GiaiTri", "icon.png")
@@ -208,6 +208,7 @@ class App:
         self.hud_hidden = False
         self.ov_checked = False
         self.intro_ms = []
+        self.fz = None            # v7.3: con trỏ chọn thanh (zone, idx); zone = top | rail | nav; None = đang điều khiển video
 
     # ------------------------------------------------ helpers
     def px(self, n): return max(1, int(n * self.k))
@@ -970,7 +971,8 @@ class App:
         L = [("Cần trái/phải", "Tua 5 giây"), ("Cần lên/xuống, L2/R2", "Video trước / sau"),
              ("A", "Tạm dừng / phát"), ("X", "Thích video (tim)"), ("L1", "Bình luận"), ("L1 rồi X", "Viết bình luận"),
              ("R1", "Tác giả: theo dõi, tải, chia sẻ"), ("Y", "Menu chính"), ("Start", "Tìm kiếm tiếng Việt (Telex)"),
-             ("Select", "Mở bảng trợ giúp này"), ("Select + L2", "Tải lại video mới"),
+             ("Select", "Chọn các thanh (tab đầu, nút phải, tab đáy)"), ("Trong chế độ chọn thanh", "Cần = di chuyển, A = chọn, B / Select = về video"),
+             ("Y > Trợ giúp phím", "Mở bảng này"), ("Select + L2", "Tải lại video mới"),
              ("Select + X", "Theo dõi / bỏ theo dõi nhanh"), ("Select + A", "Bật / tắt tiếng"),
              ("Cần phải lên/xuống", "Âm lượng"), ("Cần phải trái/phải", "Tua video"),
              ("Menu hoặc B (2 lần)", "Thoát ứng dụng")]
@@ -1242,7 +1244,10 @@ class App:
         if st == "up":
             if name == "select":
                 if not self.combo and not self.stack:
-                    self.open_screen(self.help_screen())
+                    if self.cfg["hud"] == "tiktok" and self.cv_ok:
+                        self.bar_toggle()          # v7.3: Select = chọn các thanh (tab đầu, cột nút phải, thanh tab đáy)
+                    else:
+                        self.open_screen(self.help_screen())
                 self.combo = False
             return
         rep = st == "rep"
@@ -1251,7 +1256,93 @@ class App:
             return
         self.feed_key(name, rep)
 
+    # ------------------------------------------------ v7.3: điều khiển các thanh kiểu TikTok bằng tay cầm
+    BAR_TOP, BAR_RAIL, BAR_NAV = 3, 6, 5
+
+    def bar_toggle(self):
+        if self.fz:
+            return self.bar_exit()
+        self.fz = ("rail", 1) if self.cur else ("nav", 0)
+        self.hud_hidden = False
+        self.toast("Chọn thanh: Cần = di chuyển, A = chọn, B / Select = về video", 3.5)
+        self.render_zones("top", "rail", "nav")
+
+    def bar_exit(self):
+        if not self.fz:
+            return
+        self.fz = None
+        self.render_zones("top", "rail", "nav")
+
+    def bar_set(self, z, i):
+        old = self.fz
+        if z == "rail" and not self.cur:
+            z, i = "nav", 4
+        self.fz = (z, i)
+        if old != self.fz:
+            self.render_zones(*{old[0] if old else z, z})
+
+    def bar_move(self, d):
+        z, i = self.fz
+        if z == "top":
+            if d == "left": i = max(0, i - 1)
+            elif d == "right": i = min(self.BAR_TOP - 1, i + 1)
+            elif d == "down": return self.bar_set("rail", 0)
+        elif z == "rail":
+            if d == "up": return self.bar_set("rail", i - 1) if i > 0 else self.bar_set("top", 2)
+            if d == "down": return self.bar_set("rail", i + 1) if i < self.BAR_RAIL - 1 else self.bar_set("nav", 4)
+            if d == "left": return self.bar_set("nav", 3)
+            return
+        else:
+            if d == "left": i = max(0, i - 1)
+            elif d == "right": i = min(self.BAR_NAV - 1, i + 1)
+            elif d == "up":
+                return self.bar_set("top", i) if i <= 2 else self.bar_set("rail", self.BAR_RAIL - 1)
+        self.bar_set(z, i)
+
+    def bar_act(self):
+        z, i = self.fz
+        v = self.cur
+        if z == "top":
+            if i == 0: self._open_following()
+            elif i == 1: self.open_feed(self.feed_topics())
+            else: self.open_search()
+        elif z == "nav":
+            if i == 0: self.open_feed(self.feed_topics())
+            elif i == 1: self.open_screen(self.topics_screen())
+            elif i == 2: self.open_search()
+            elif i == 3: self._open_liked()
+            else: self.open_screen(self.menu_hub())
+        elif v:
+            if i == 0:
+                if self.lib.is_following(v.get("uid")): self.open_creator()
+                else: self.toggle_follow()
+            elif i == 1: self.toggle_like()
+            elif i == 2: self.open_comments()
+            elif i == 3: self.download_current()
+            elif i == 4: self.share_current()
+            else:
+                q = (v.get("music") or "").strip()
+                if q: self.run_search(q)
+                else: self.toast("Video này dùng âm thanh gốc", 1.6)
+
+    def bar_key(self, n, rep):
+        if n in ("left", "right", "up", "down"):
+            return self.bar_move(n)
+        if rep:
+            return
+        if n == "a": self.bar_act()
+        elif n == "x": self.toggle_like()
+        elif n in ("b", "menu"): self.bar_exit()
+        elif n == "y": self.open_screen(self.menu_hub())
+        elif n == "start": self.open_search()
+        elif n == "l1": self.open_comments()
+        elif n == "r1": self.open_creator()
+        elif n == "r2": self.step(1)
+        elif n == "l2": self.step(-1)
+
     def feed_key(self, n, rep):
+        if self.fz and "select" not in self.held and n not in ("rleft", "rright", "rup", "rdown"):
+            return self.bar_key(n, rep)
         sel = "select" in self.held
         if sel and not rep:
             if n == "l2": self.combo = True; self._reload(); return
@@ -1498,17 +1589,44 @@ class App:
         cv.text(x + w // 2, y + int(size * 0.2), label, fsz, self.TT_W, bold=True, anchor="c")
         return w
 
-    def render_tiktok(self, vx, vy, dw, dh):
-        th, v = self.th, self.cur
-        vx, dw = int(vx), int(dw)
+    # ---- khung sáng quanh nút đang được chọn (chế độ chọn thanh, phím Select)
+    def _hl(self, cv, x, y, w, h, r=None):
+        r = int(min(w, h) // 3) if r is None else int(r)
+        b = max(2, self.px(3))
+        cv.rect(x - b, y - b, w + 2 * b, h + 2 * b, self.th.A, radius=r + b)
+        cv.rect(x, y, w, h, (24, 24, 30, 245), radius=r)
+
+    def rail_w(self): return self.ux(86, 1.3)
+
+    def rail_out(self, vx, dw):
+        """video dọc có bảng đen hai bên đủ rộng: cột nút phải nằm NGOÀI video (không đè lên hình)"""
+        return (self.W - (int(vx) + int(dw))) >= self.rail_w() + self.px(10)
+
+    def _tt_geo(self):
+        vx, vy, dw, dh = self.video_rect()
         nh = self.nav_h()
         top_h = self.ux(58)
         bot = min(int(vy + dh), self.H - nh) - self.ux(22)   # đáy vùng video, chừa chỗ cho thanh tiến trình + giờ phát
-        # --- tab đầu màn hình: Đang theo dõi | Dành cho bạn + tìm kiếm + giờ/pin
+        return int(vx), vy, int(dw), dh, nh, top_h, bot
+
+    def render_zones(self, *zs):
+        """vẽ lại riêng từng thanh (top | rail | nav) khi con trỏ chọn thanh di chuyển"""
+        if not self.cv_ok or self.mode != "run" or self.cfg["hud"] != "tiktok":
+            return
+        if getattr(self, "hud_hidden", False) or self.cfg["hud"] == "off" or (self.stack and self.stack[-1].backdrop):
+            return
+        g = self._tt_geo()
+        for z in zs:
+            if z == "top": self._tt_top(g)
+            elif z == "rail": self._tt_rail(g)
+            elif z == "nav": self.render_nav_tt(g[0], g[2])
+
+    def _tt_top(self, g):
+        vx, vy, dw, dh, nh, top_h, bot = g
+        th = self.th
         cv = self.new_cv(dw, top_h); cv.clear((0, 0, 0, 0))
         self._grad(cv, 0, top_h, 150, 0)
-        title = (self.feed.title if self.feed else "").lower()
-        follow = "theo dõi" in title
+        follow = bool(self.feed and getattr(self.feed, "kind", "") == "following")
         f = self.ux(18); y = self.ux(12)
         names = (("Đang theo dõi", follow), ("Dành cho bạn", not follow))
         gap = self.ux(26)
@@ -1520,6 +1638,12 @@ class App:
             f -= 1; gap = max(10, gap - 1)
         x0 = (dw - (wid[0] + wid[1] + gap)) // 2
         xs = (x0, x0 + wid[0] + gap)
+        pad = self.ux(10)
+        for i, (x, w_) in enumerate(zip(xs, wid)):          # khung chọn nằm dưới chữ
+            if self.fz == ("top", i):
+                self._hl(cv, x - pad, y - self.ux(6), w_ + 2 * pad, f + self.ux(22))
+        if self.fz == ("top", 2):
+            self._hl(cv, dw - self.ux(50), y - self.ux(8), self.ux(40), self.ux(38))
         for (n, on), x, w_ in zip(names, xs, wid):
             self._sh_text(cv, x, y, n, f, (255, 255, 255, 255 if on else 165), bold=on)
             if on:
@@ -1531,15 +1655,28 @@ class App:
         if x0 - self.ux(14) - stw > self.ux(8):      # chỉ hiện giờ/pin trên video nếu còn chỗ (bảng bên trái đã có)
             self._sh_text(cv, self.ux(10), y + self.ux(3), st, self.ux(13), (255, 255, 255, 215), bold=True)
         self.ov(OV_TOP, vx, 0, cv)
+
+    def _tt_rail(self, g):
+        vx, vy, dw, dh, nh, top_h, bot = g
+        if not self.cur:
+            self.ov_off(OV_RAIL); return
+        rw = self.rail_w()
+        rh = max(self.ux(120), bot - top_h - self.px(14))
+        cv = self.new_cv(rw, rh); cv.clear((0, 0, 0, 0))
+        self.draw_rail_tt(cv, rw, rh)
+        rx = vx + dw + self.px(6) if self.rail_out(vx, dw) else vx + dw - rw - self.px(4)
+        self.ov(OV_RAIL, rx, bot - rh - self.px(6), cv)
+
+    def render_tiktok(self, vx, vy, dw, dh):
+        v = self.cur
+        g = self._tt_geo()
+        vx, vy, dw, dh, nh, top_h, bot = g
+        self._tt_top(g)                      # tab đầu màn hình: Đang theo dõi | Dành cho bạn + tìm kiếm + giờ/pin
         self.render_nav_tt(vx, dw)
         if not v:
             self.ov_off(OV_CAP, OV_RAIL); return
-        # --- cột nút bên phải (đè lên video)
-        rw = self.ux(86, 1.3)
-        rh = max(self.ux(120), bot - top_h - self.px(14))
-        cv = self.new_cv(rw, rh); cv.clear((0, 0, 0, 0))
-        rail_h = self.draw_rail_tt(cv, rw, rh)
-        self.ov(OV_RAIL, vx + dw - rw - self.px(4), bot - rh - self.px(6), cv)
+        self._tt_rail(g)                     # cột nút bên phải (đè lên video)
+        rw = 0 if self.rail_out(vx, dw) else self.rail_w()      # cột nút nằm ngoài video thì chú thích dùng hết bề rộng
         # --- chú thích góc dưới trái (đè lên video, có lớp mờ đen)
         tw = dw - rw - self.ux(26)
         lines = self.cap_layout(tw)
@@ -1599,22 +1736,27 @@ class App:
         liked = self.lib.is_liked(v["id"])
         stats = self.cfg["show_stats"]
         u = min(self.uscale(), 1.2)
+        mg = max(2, self.px(4))
+        room = 3 * mg                              # lề cho khung chọn (viền không bị cắt ở mép dưới)
         for _ in range(8):
             S = self.k * u
             ar, sz, lf, gap = int(24 * S), int(40 * S), max(10, int(13 * S)), int(12 * S)
             blk = sz + lf + int(8 * S) + gap
             dr = int(22 * S)
             total = (2 * ar + int(10 * S) + gap) + 4 * blk + 2 * dr
-            if total <= h or u <= 0.6:
+            if total + room <= h or u <= 0.6:
                 break
             u *= 0.9
-        cx, y = w // 2, max(0, h - total)
+        cx, y = w // 2, max(mg * 2, h - total - room)
         fol = self.lib.is_following(v.get("uid"))
+        # nút 0: avatar + dấu +
+        br = int(10 * S)
+        if self.fz == ("rail", 0):
+            self._hl(cv, cx - ar - mg, y - mg, 2 * ar + 2 * mg, 2 * ar + br + 2 * mg, r=ar)
         cv.circle(cx, y + ar, ar, self.TT_W)
         cv.circle(cx, y + ar, ar - max(2, int(2 * S)), (38, 38, 46, 255))
         f = int(ar * 1.0)
         cv.text(cx, y + ar - int(f * 0.62), (v.get("uid") or "?")[:1].upper(), f, self.TT_W, bold=True, anchor="c")
-        br = int(10 * S)
         cv.circle(cx, y + 2 * ar, br, (235, 235, 240, 255) if fol else th.A)
         cv.icon("check" if fol else "plus", cx - int(br * 0.7), y + 2 * ar - int(br * 0.7), int(br * 1.4),
                 (30, 30, 36, 255) if fol else self.TT_W)
@@ -1623,11 +1765,15 @@ class App:
                  ("comment", gfx.fmt_num(v.get("comments", 0)) if stats else "", self.TT_W),
                  ("save", "Lưu", self.TT_W),
                  ("share", gfx.fmt_num(v.get("shares", 0)) if (stats and v.get("shares")) else "Chia sẻ", self.TT_W))
-        for name, label, col in items:
+        for n, (name, label, col) in enumerate(items, 1):
+            if self.fz == ("rail", n):
+                self._hl(cv, mg, y - mg, w - 2 * mg, sz + lf + int(8 * S) + mg)
             self._sh_icon(cv, name, cx - sz // 2, y, sz, col)
             self._sh_text(cv, cx, y + sz + int(3 * S), cv.fit(label, lf, w - 4), lf, bold=True, anchor="c")
             y += blk
         cy = y + dr
+        if self.fz == ("rail", 5):                  # nút 5: đĩa nhạc -> tìm video cùng nhạc
+            self._hl(cv, cx - dr - mg * 2, cy - dr - mg * 2, 2 * dr + mg * 4, 2 * dr + mg * 4, r=dr + mg)
         cv.circle(cx, cy, dr, (20, 20, 24, 255))
         cv.circle(cx, cy, dr - int(4 * S), (54, 54, 62, 255))
         cv.circle(cx, cy, int(dr * 0.58), th.A2)
@@ -1658,20 +1804,33 @@ class App:
         cv.text(pad, H - pad - int(18 * S), st, int(16 * S), (200, 200, 212, 255), bold=True)
         self.ov(OV_PANL, 0, 0, cv)
         # phải: bảng phím
+        if self.rail_out(lm, right_x - lm):          # chừa chỗ cho cột nút phải nằm trong vùng đen
+            gap = self.rail_w() + self.px(12)
+            right_x = int(right_x) + gap
         pw = W - int(right_x)
         cv = self.new_cv(pw, H); cv.clear((0, 0, 0, 255))
-        rows = (("A", "Dừng / phát"), ("X", "Thích"), ("L1", "Bình luận"), ("R1", "Tác giả, lưu, chia sẻ"),
-                ("Y", "Menu, cài đặt"), ("Start", "Tìm kiếm"), ("L2/R2", "Video trước / sau"),
-                ("D-pad", "Lướt, tua 5 giây"), ("Select", "Trợ giúp"))
+        rows = (("A", "Dừng / phát"), ("X", "Thích"), ("L1", "Bình luận"), ("R1", "Tác giả"),
+                ("Y", "Menu"), ("Start", "Tìm kiếm"), ("L2/R2", "Trước / sau"),
+                ("D-pad", "Tua 5 giây"), ("Select", "Chọn thanh"))
+        if pw < self.ux(260):                       # bảng hẹp (cột nút đã chiếm chỗ): thu nhỏ cho vừa chữ
+            S = self.k * 0.98; pad = int(12 * self.k)
         kz, rowh = int(28 * S), int(46 * S)
         y = pad
         for k_, t_ in rows:
             if y + rowh > H - int(40 * S): break
             kw = self._kb(cv, pad, y, kz, k_)
-            cv.text(pad + int(78 * S) if kw < int(78 * S) else pad + kw + int(12 * S), y + int(3 * S),
-                    cv.fit(t_, int(15 * S), pw - pad * 2 - int(80 * S)), int(15 * S), (214, 214, 224, 255))
+            tx = pad + max(kw, int(50 * S)) + int(8 * S)
+            cv.text(tx, y + int(3 * S), cv.fit(t_, int(15 * S), pw - tx - pad // 2), int(15 * S), (214, 214, 224, 255))
             y += rowh
         self.ov(OV_PANR, int(right_x), 0, cv)
+
+    def nav_active(self):
+        """tab đáy đang ứng với nguồn video hiện tại (0 Trang chủ, 1 Khám phá, 3 Đã thích, 4 Hồ sơ)"""
+        k = getattr(self.feed, "kind", "") if self.feed else ""
+        if k == "liked": return 3
+        if k == "search": return 1
+        if k in ("user", "btuser", "history"): return 4
+        return 0
 
     def render_nav_tt(self, vx, dw):
         th, nh = self.th, self.nav_h()
@@ -1680,12 +1839,15 @@ class App:
         vx, dw = int(vx), int(dw)
         cv = self.new_cv(dw, nh); cv.clear((0, 0, 0, 255))
         cv.rect(0, 0, dw, max(1, self.px(1)), (255, 255, 255, 38))
-        tabs = (("home", "Trang chủ", True), ("star", "Khám phá", False), (None, "", False),
-                ("heart", "Đã thích", False), ("user", "Hồ sơ", False))
+        tabs = (("home", "Trang chủ"), ("star", "Khám phá"), (None, ""), ("heart", "Đã thích"), ("user", "Hồ sơ"))
         tw = dw // len(tabs)
         isz, f = self.ux(24), self.ux(12)
-        for n, (icon, name, on) in enumerate(tabs):
+        act = self.nav_active()
+        for n, (icon, name) in enumerate(tabs):
             cx = n * tw + tw // 2
+            if self.fz == ("nav", n):
+                m = max(3, self.px(5))
+                self._hl(cv, n * tw + m, m, tw - 2 * m, nh - 2 * m, r=self.ux(10))
             if icon is None:        # nút giữa kiểu TikTok (bóng xanh/đỏ) = Tìm kiếm (Start)
                 bw, bh = self.ux(50), self.ux(32)
                 x, y = cx - bw // 2, (nh - bh) // 2
@@ -1695,6 +1857,7 @@ class App:
                 cv.rect(x, y, bw, bh, self.TT_W, radius=self.ux(9))
                 cv.icon("search", cx - self.ux(10), y + self.ux(6), self.ux(20), (0, 0, 0, 255))
                 continue
+            on = n == act
             col = self.TT_W if on else (255, 255, 255, 150)
             cv.icon(icon, cx - isz // 2, self.ux(6), isz, col)
             cv.text(cx, self.ux(6) + isz + self.ux(3), name, f, col, bold=on, anchor="c")
@@ -1959,7 +2122,7 @@ class App:
         if self.cur and self.logged_id != self.cur["id"] and now - self.watch_t0 > 3 and self.pos > 0.5:
             self.logged_id = self.cur["id"]; self.lib.add_history(self.cur)
         h = self.cfg["hud_hide"]
-        if h and self.hud_until and now > self.hud_until and not self.stack and not getattr(self, "hud_hidden", False):
+        if h and self.hud_until and now > self.hud_until and not self.stack and not self.fz and not getattr(self, "hud_hidden", False):
             self.hud_hidden = True; self.render_hud()
         if self.hud_dirty and self.mode == "run" and not (self.stack and self.stack[-1].backdrop):
             self.render_hud()

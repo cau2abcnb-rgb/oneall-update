@@ -1,4 +1,4 @@
-TikTok By Cau2abc - Trimui Brick Pro   (v6.6)
+TikTok By Cau2abc - Trimui Brick Pro   (v7.3)
 =============================================
 CAI DAT: xoa ban cu, chep thu muc TikTokLite vao /mnt/SDCARD/Apps/ . Can WiFi.
 Tu dong tim python3 (Apps/tctmusic/pyruntime) va mpv (RomCloud, WPE...).
@@ -9,7 +9,8 @@ DIEU KHIEN
   Can trai/phai      Tua 5s           Can len/xuong, L2/R2  Video truoc/sau
   A  Tam dung/phat   X  Thich (tim)   L1  Binh luan         R1  Tac gia (theo doi, tai, chia se)
   Y  Menu chinh      Start  Tim kiem (ban phim Telex tieng Viet)
-  Select  Tro giup   Select+L2 Tai lai   Select+X Theo doi nhanh   Select+A Tat tieng
+  Select  Chon cac thanh (tab dau / cot nut phai / thanh tab day)   Select+L2 Tai lai   Select+X Theo doi nhanh   Select+A Tat tieng
+  Tro giup phim: Y > Tro giup phim
   Can phai len/xuong Am luong      B hoac Menu (2 lan)  Thoat
 
 CHUC NANG: Danh cho ban, Dang theo doi, Kham pha chu de, Tim kiem (tu khoa / @tacgia / #hashtag),
@@ -43,3 +44,10 @@ v7.0: (One All v2.0.0) MUC MOI 'Video cua toi': xem video cua nick dang nhap nga
 v7.1: (One All v2.0.1) doi ten NXT_Retro_BrickTok -> TikTok_Cau2abc, chu "BrickTok" -> "TikTok Brick"; "TikTok Brick cua toi" mo bang giao dien TikTok Lite, dang nhap QR xong tu mo video cua toi; bat san resolver de vao nhanh hon.
 
 v7.2: (One All v2.0.4) giao dien kieu TikTok: tab Dang theo doi | Danh cho ban tren dau, cot nut ben phai (avatar +, tim, binh luan, luu, chia se), chu thich goc duoi trai, thanh tab day co nut giua tim kiem. Cai dat gom 6 tab: Hinh anh, Phat, Giao dien, Nguon, Du lieu, Tai khoan. Doi kieu trong Cai dat > Giao dien > Kieu hien thi.
+
+v7.3: DIEU KHIEN DUOC CAC THANH kieu TikTok bang tay cam. Nhan Select de vao che do chon thanh (co khung sang quanh nut dang chon):
+  Can len/xuong/trai/phai = di chuyen giua tab dau (Dang theo doi, Danh cho ban, Tim kiem), cot nut phai (avatar +, tim, binh luan, luu, chia se, dia nhac)
+  va thanh tab day (Trang chu, Kham pha, Tim kiem, Da thich, Ho so).   A = chon.   X = thich nhanh.   B hoac Select = ve video.   L2/R2 van doi video.
+  Avatar: chua theo doi thi A = theo doi (dau +), dang theo doi thi A = mo ho so tac gia.  Luu = tai video ve may.  Dia nhac = tim video cung nhac.
+  Thanh tab day sang dung tab theo nguon dang xem (Da thich, Kham pha, Ho so). Chi ap dung kieu hien thi TikTok (Cai dat > Giao dien); cac kieu khac Select van mo tro giup.
+  Video doc co bang den hai ben: cot nut phai nam NGOAI video (trong vung den, khong de len hinh), bang phim thu gon sang ben canh. Video ngang van de len video.
