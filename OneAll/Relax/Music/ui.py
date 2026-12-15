@@ -11,6 +11,7 @@ import music_core as mc                       # noqa: E402
 import player as P                            # noqa: E402
 import telex                                   # noqa: E402  (v1.8.5: Telex cho ban phim tim bai)
 import music_archive as ia                    # noqa: E402
+import nxt_menu, nxt_theme                     # noqa: E402  (v2.0.6: Radio, YouTube Music, SoundCloud, giao dien NXT)
 
 LOG = os.environ.get("MUSIC_LOG") or os.path.join(HERE, "music.log")
 PORT = int(os.environ.get("MUSIC_PORT", "8810"))
@@ -57,6 +58,8 @@ CARD_SEL = (42, 37, 68)
 BAR = (18, 15, 32)
 GOLD = (255, 190, 60)
 SRC_COLOR = {"sd": ACC, "yt": (255, 92, 92), "ia": GOLD}
+TRACK_SRC.update({"radio": "Radio", "ytm": "YT Music", "sc": "SoundCloud"})   # v2.0.6
+SRC_COLOR.update({"radio": (37, 244, 238), "ytm": (255, 92, 92), "sc": (255, 120, 40)})   # v2.0.6
 HDR_H = 96
 FOOT_H = 56
 
@@ -564,7 +567,7 @@ class NowScreen:
     def draw(self, app, cv):
         draw_now(self, app, cv)
 
-class App:
+class App(nxt_menu.NxtMenu):
     def __init__(self, sock=None, mpv=None, pad=None, W=1024, H=768, now=time.time, resolver=None):
         self.W, self.H = W, H
         self.mpv = mpv
@@ -582,6 +585,7 @@ class App:
         self.player = P.Player(self.mpv, self.s, relay_port=PORT,
                                resolver=resolver or self._resolve_yt, now=now,
                                ia_resolver=self._resolve_ia)
+        self.player.ytdl_resolver = self._resolve_ytdl           # v2.0.6: YouTube Music / SoundCloud
         self.last_flush = 0.0
         self._cover_cache = {}
         self._lyr_cache = {}
@@ -593,6 +597,8 @@ class App:
         self.resume_mode = None                     # None | "keep" (giu trang thai tam dung) | "play" (luon phat)
         self._seek_on_load = 0.0
         self._last_key = None
+        _th = nxt_theme.apply(globals(), self.s.get("theme"))   # v2.0.6: giao dien NXT (rong = mac dinh)
+        self.s["theme"] = _th["id"] if _th else ""
         self.stack = [self.home()]
 
     # --------------------------------------------------- tien ich
@@ -693,6 +699,13 @@ class App:
 
     def _resolve_ia(self, ident):
         return ia.pick_audio_file(ia.fetch(ia.build_meta_url(ident)), ident)
+
+    def _resolve_ytdl(self, src, item_id):              # v2.0.6: yt-dlp (ytm / sc)
+        import nxt_ytdlp
+        return nxt_ytdlp.resolve(src, item_id)
+
+    def _ui_globals(self):                              # v2.0.6: namespace module nay (cho nxt_menu)
+        return globals()
 
     def toast(self, msg, secs=2.5):
         self.toast_txt, self.toast_until = msg, self.now() + secs
@@ -1023,6 +1036,7 @@ class App:
             Item("Playlist", "%d danh sách" % len(self.lists["playlists"]), act=self.open_playlists, icon="save"),
             Item("Đang phát", "", act=lambda: self.push_now() if self.player.current() else self.toast("Chưa phát bài nào"), icon="play"),
             Item("Ảnh bìa bài hát", "Xem bài nào đã có ảnh bìa trong thẻ nhớ", act=self.open_covers, icon="plus"),
+            Item("Radio & nhạc mạng", self.nxt_label(), act=self.open_nxt_menu, icon="speaker"),
             Item("Cài đặt", "Lặp lại, hẹn giờ, EQ, âm lượng", act=self.open_settings, icon="gear"),
         ]
         return ListScreen("Nghe nhạc", items, hint="A chọn · B thoát")
@@ -1231,6 +1245,7 @@ class App:
                  on=s["online_archive"], adjust=lambda d: self._set("online_archive", not s["online_archive"]),
                  act=lambda: self._set("online_archive", not s["online_archive"])),
             Item("Thư mục nhạc", s["music_root"], kind="info", group="Thư viện"),
+            Item("Giao diện NXT", self.theme_label(), act=self.open_themes, group="Hiển thị"),
             Item("Kiểu hiển thị", "Đang phát: LED, đĩa hoặc ảnh bìa", kind="choice", group="Hiển thị",
                  options=["LED", "Đĩa", "Ảnh bìa"], value=VIEW_CHOICES.index(s["view"]) if s["view"] in VIEW_CHOICES else 0,
                  adjust=lambda d: self._set("view", cyc(list(VIEW_CHOICES), s["view"], d)),

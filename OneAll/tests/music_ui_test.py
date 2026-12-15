@@ -50,7 +50,7 @@ def press(app, *names):
         app.handle(n)
 
 app, mpv = fresh_app()
-check("home: co 8 muc (them Anh bia bai hat)", len(app.screen().items) == 8)
+check("home: co 9 muc (them Anh bia bai hat; v2.0.6 them Radio & nhac mang)", len(app.screen().items) == 9)
 check("home: tieu de Nghe nhac", app.screen().title == "Nghe nhạc")
 
 # thu vien trong the

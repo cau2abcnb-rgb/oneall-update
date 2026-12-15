@@ -378,6 +378,7 @@ DEFAULTS = {
     "online_yt": True,
     "online_archive": True,
     "genres": ["pop", "ballad", "rap", "indie", "remix"],
+    "theme": "",                                       # v2.0.6: giao dien NXT (rong = mac dinh One All)
 }
 
 
@@ -420,6 +421,7 @@ def clean_settings(raw):
     s["online_archive"] = bool(raw.get("online_archive", True))
     g = raw.get("genres")
     s["genres"] = [x for x in g if x in GENRES] if isinstance(g, list) else list(DEFAULTS["genres"])
+    s["theme"] = str(raw.get("theme") or "")[:40]
     return s
 
 

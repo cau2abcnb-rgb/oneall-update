@@ -56,6 +56,7 @@ class Player:
         self.sleep_end = None
         self.stopped = False
         self.skipped = []                 # [(chi so bai, ly do)] cac bai khong phat duoc gan nhat
+        self.ytdl_resolver = None         # v2.0.6: ham(src, id) -> {"url", "ua"} cho YouTube Music / SoundCloud
 
     # ---------------------------------------------------------- cai dat & hang doi
     def apply_settings(self):
@@ -94,6 +95,18 @@ class Player:
             if not self.resolver:
                 raise RuntimeError("chua co bo giai ma YouTube")
             info = self.resolver(track["id"])
+            url, ua = info.get("url"), info.get("ua")
+            if not url:
+                raise RuntimeError("khong co URL phat")
+            return relay_url(self.port, url, ua) if url.startswith("http") else url
+        if track.get("src") == "radio":                  # v2.0.6: dai radio la luong http(s) truc tiep
+            if not track.get("url"):
+                raise RuntimeError("dai khong co dia chi")
+            return track["url"]
+        if track.get("src") in ("ytm", "sc"):            # v2.0.6: yt-dlp (YouTube Music / SoundCloud)
+            if not self.ytdl_resolver:
+                raise RuntimeError("chua co bo giai ma yt-dlp")
+            info = self.ytdl_resolver(track["src"], track["id"])
             url, ua = info.get("url"), info.get("ua")
             if not url:
                 raise RuntimeError("khong co URL phat")

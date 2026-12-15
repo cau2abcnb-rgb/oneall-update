@@ -1,0 +1,346 @@
+{
+ "note": "Giao dien NXT (nen toi). Sinh boi make_themes.py tu NXT Retro Music; giu nguyen mau goc.",
+ "count": 34,
+ "themes": [
+  {
+   "id": "nxt18-0",
+   "name": "Original NXT",
+   "src": "NXT v1.8",
+   "bg": "#102b31",
+   "panel": "#1d4148",
+   "ink": "#dce9e7",
+   "muted": "#acc8c6",
+   "accent": "#63cdb4"
+  },
+  {
+   "id": "nxt18-2",
+   "name": "Vintage Radio",
+   "src": "NXT v1.8",
+   "bg": "#342024",
+   "panel": "#63373d",
+   "ink": "#f0e2d3",
+   "muted": "#d2b4ad",
+   "accent": "#d4a15b"
+  },
+  {
+   "id": "nxt18-3",
+   "name": "Walkman",
+   "src": "NXT v1.8",
+   "bg": "#102e50",
+   "panel": "#214b78",
+   "ink": "#e1edf4",
+   "muted": "#b1c9e0",
+   "accent": "#efb062"
+  },
+  {
+   "id": "nxt18-4",
+   "name": "Reel to Reel",
+   "src": "NXT v1.8",
+   "bg": "#143e40",
+   "panel": "#285658",
+   "ink": "#e5eddf",
+   "muted": "#bfd4c8",
+   "accent": "#e2be72"
+  },
+  {
+   "id": "nxt18-5",
+   "name": "Hi-Fi Rack",
+   "src": "NXT v1.8",
+   "bg": "#301f36",
+   "panel": "#52334f",
+   "ink": "#f0e5ee",
+   "muted": "#d5b8cc",
+   "accent": "#db9dbd"
+  },
+  {
+   "id": "nxt18-6",
+   "name": "CD Deck",
+   "src": "NXT v1.8",
+   "bg": "#202655",
+   "panel": "#383c78",
+   "ink": "#e7eafa",
+   "muted": "#b9bfe0",
+   "accent": "#91b6ef"
+  },
+  {
+   "id": "nxt18-7",
+   "name": "Jukebox",
+   "src": "NXT v1.8",
+   "bg": "#48202e",
+   "panel": "#70364a",
+   "ink": "#f5e2da",
+   "muted": "#e0b9b4",
+   "accent": "#e7b36f"
+  },
+  {
+   "id": "nxt18-8",
+   "name": "CRT Terminal",
+   "src": "NXT v1.8",
+   "bg": "#142b22",
+   "panel": "#214236",
+   "ink": "#d1efcc",
+   "muted": "#aad1a9",
+   "accent": "#7ec886"
+  },
+  {
+   "id": "nxt18-9",
+   "name": "Turntable",
+   "src": "NXT v1.8",
+   "bg": "#33281b",
+   "panel": "#544027",
+   "ink": "#f0e5ce",
+   "muted": "#d0bfa0",
+   "accent": "#e2af65"
+  },
+  {
+   "id": "nxt18-10",
+   "name": "Modern Focus",
+   "src": "NXT v1.8",
+   "bg": "#2c2046",
+   "panel": "#453263",
+   "ink": "#ede6fa",
+   "muted": "#cbbadb",
+   "accent": "#bda5f0"
+  },
+  {
+   "id": "nxt18-11",
+   "name": "Modern Ambient",
+   "src": "NXT v1.8",
+   "bg": "#302a53",
+   "panel": "#514470",
+   "ink": "#f0e8f8",
+   "muted": "#cdc0e0",
+   "accent": "#e3aed1"
+  },
+  {
+   "id": "nxt18-12",
+   "name": "Boombox",
+   "src": "NXT v1.8",
+   "bg": "#402721",
+   "panel": "#683e34",
+   "ink": "#f5e7db",
+   "muted": "#ddbcad",
+   "accent": "#f0a179"
+  },
+  {
+   "id": "nxt18-15",
+   "name": "Classic 90s",
+   "src": "NXT v1.8",
+   "bg": "#292345",
+   "panel": "#4a3e70",
+   "ink": "#e7e7fa",
+   "muted": "#c6bddd",
+   "accent": "#aaa0e8"
+  },
+  {
+   "id": "nxt18-16",
+   "name": "Tube Amplifier",
+   "src": "NXT v1.8",
+   "bg": "#3c2b22",
+   "panel": "#5c4230",
+   "ink": "#f0e2cd",
+   "muted": "#d5bba0",
+   "accent": "#e8b263"
+  },
+  {
+   "id": "nxt18-17",
+   "name": "Gramophone",
+   "src": "NXT v1.8",
+   "bg": "#302823",
+   "panel": "#554236",
+   "ink": "#eee1cd",
+   "muted": "#d2b99c",
+   "accent": "#d5b570"
+  },
+  {
+   "id": "nxt18-18",
+   "name": "Car Audio",
+   "src": "NXT v1.8",
+   "bg": "#351f29",
+   "panel": "#502b3a",
+   "ink": "#f5e4e8",
+   "muted": "#d8b2bd",
+   "accent": "#f295a3"
+  },
+  {
+   "id": "nxt18-19",
+   "name": "Synth Studio",
+   "src": "NXT v1.8",
+   "bg": "#132f3e",
+   "panel": "#205163",
+   "ink": "#deedf0",
+   "muted": "#a8ced3",
+   "accent": "#78d6c9"
+  },
+  {
+   "id": "nxt18-20",
+   "name": "Oscilloscope",
+   "src": "NXT v1.8",
+   "bg": "#2b321b",
+   "panel": "#46512a",
+   "ink": "#e8edcf",
+   "muted": "#c7d2a6",
+   "accent": "#c3d477"
+  },
+  {
+   "id": "nxt18-23",
+   "name": "Hologram",
+   "src": "NXT v1.8",
+   "bg": "#261c4a",
+   "panel": "#463061",
+   "ink": "#e9e1f7",
+   "muted": "#c4b3dd",
+   "accent": "#bea1e8"
+  },
+  {
+   "id": "nxt18-25",
+   "name": "Night Drive",
+   "src": "NXT v1.8",
+   "bg": "#0f2345",
+   "panel": "#263b61",
+   "ink": "#e1e9f2",
+   "muted": "#acbfd8",
+   "accent": "#e08e99"
+  },
+  {
+   "id": "nxt18-26",
+   "name": "Jazz Lounge",
+   "src": "NXT v1.8",
+   "bg": "#392124",
+   "panel": "#60393a",
+   "ink": "#f1dfca",
+   "muted": "#d7b79c",
+   "accent": "#e3b571"
+  },
+  {
+   "id": "nxt18-28",
+   "name": "Aurora",
+   "src": "NXT v1.8",
+   "bg": "#113b36",
+   "panel": "#215e51",
+   "ink": "#dcefe3",
+   "muted": "#acd5bf",
+   "accent": "#92d29c"
+  },
+  {
+   "id": "nxt18-31",
+   "name": "Film Gallery",
+   "src": "NXT v1.8",
+   "bg": "#20333e",
+   "panel": "#344f5c",
+   "ink": "#e5eee7",
+   "muted": "#bdd0c8",
+   "accent": "#d9b481"
+  },
+  {
+   "id": "nxt18-33",
+   "name": "Mono Slate",
+   "src": "NXT v1.8",
+   "bg": "#273039",
+   "panel": "#424d58",
+   "ink": "#e6eaf0",
+   "muted": "#bdc9d4",
+   "accent": "#a7bdce"
+  },
+  {
+   "id": "nxt18-35",
+   "name": "Gallery Noir",
+   "src": "NXT v1.8",
+   "bg": "#1f252b",
+   "panel": "#363f47",
+   "ink": "#e7e9e4",
+   "muted": "#bfcbc3",
+   "accent": "#c4d296"
+  },
+  {
+   "id": "nxt187-36",
+   "name": "Forest Dial",
+   "src": "NXT v1.8.7",
+   "bg": "152F29",
+   "panel": "23473C",
+   "ink": "E4EEE4",
+   "muted": "B8D0BE",
+   "accent": "B4D194"
+  },
+  {
+   "id": "nxt187-37",
+   "name": "Coral Tape",
+   "src": "NXT v1.8.7",
+   "bg": "482D32",
+   "panel": "65414A",
+   "ink": "F7E4DE",
+   "muted": "DEC0BA",
+   "accent": "F1AC96"
+  },
+  {
+   "id": "nxt187-38",
+   "name": "Midnight Indigo",
+   "src": "NXT v1.8.7",
+   "bg": "1C2341",
+   "panel": "2D3656",
+   "ink": "E7E9F5",
+   "muted": "BCC3DF",
+   "accent": "AAADEC"
+  },
+  {
+   "id": "nxt187-39",
+   "name": "Copper Sunset",
+   "src": "NXT v1.8.7",
+   "bg": "422E22",
+   "panel": "624638",
+   "ink": "F4E6D6",
+   "muted": "D9C2AB",
+   "accent": "E7B782"
+  },
+  {
+   "id": "nxt187-41",
+   "name": "Cobalt Grid",
+   "src": "NXT v1.8.7",
+   "bg": "142E48",
+   "panel": "254966",
+   "ink": "E3ECF4",
+   "muted": "B1CDDD",
+   "accent": "79C4E2"
+  },
+  {
+   "id": "nxt187-43",
+   "name": "Emerald Studio",
+   "src": "NXT v1.8.7",
+   "bg": "163D35",
+   "panel": "24574B",
+   "ink": "DDEFDF",
+   "muted": "B2D4BF",
+   "accent": "8DDDAB"
+  },
+  {
+   "id": "nxt187-46",
+   "name": "Amber Console",
+   "src": "NXT v1.8.7",
+   "bg": "353017",
+   "panel": "524A28",
+   "ink": "EFE9CD",
+   "muted": "D1C69A",
+   "accent": "DAC176"
+  },
+  {
+   "id": "nxt187-47",
+   "name": "Ruby Velvet",
+   "src": "NXT v1.8.7",
+   "bg": "3D1F32",
+   "panel": "5D334A",
+   "ink": "F1E2EB",
+   "muted": "D9B7C9",
+   "accent": "E3A0BD"
+  },
+  {
+   "id": "nxt187-48",
+   "name": "Graphite Split",
+   "src": "NXT v1.8.7",
+   "bg": "24292D",
+   "panel": "3B434A",
+   "ink": "E8EBE9",
+   "muted": "C0CACD",
+   "accent": "A7CBD1"
+  }
+ ]
+}
