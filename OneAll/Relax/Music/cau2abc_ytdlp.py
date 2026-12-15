@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""YouTube Music + SoundCloud cho Nghe nhac, qua yt-dlp cua NXT Retro Music.
+"""YouTube Music + SoundCloud cho Nghe nhac, qua yt-dlp cua Cau2abc Retro Music.
 
 yt-dlp la goi phu, dat o One All/ytdlp/ (KHONG nam trong goi OTA, vi goi rat lon ~29 MB):
   ytdlp/yt-dlp-runtime/yt-dlp          binary dong goi san (aarch64) cua yt-dlp
-  ytdlp/plugins/nxt/yt_dlp_plugins/... plugin SoundCloud cua NXT (chi dung public, khong cookie)
+  ytdlp/plugins/cau2abc/yt_dlp_plugins/... plugin SoundCloud cua Cau2abc (chi dung public, khong cookie)
 Khong co goi phu thi cac muc nay bao "Chua co goi yt-dlp", phan con lai van hoat dong.
 
 Moi lenh chay bang danh sach doi so (khong qua shell). Moi tien trinh co gioi han thoi gian.
@@ -53,7 +53,7 @@ def search_url(kind, q, limit=MAX_RESULTS):
     if kind == "ytm":
         return "https://music.youtube.com/search?" + urllib.parse.urlencode({"q": q})
     if kind == "sc":
-        return "nxtsoundcloud:search?" + urllib.parse.urlencode({"query": q, "limit": min(limit, 20)})
+        return "cau2abcsoundcloud:search?" + urllib.parse.urlencode({"query": q, "limit": min(limit, 20)})
     raise YtdlError("nguon không hỗ trợ: %s" % kind)
 
 
@@ -65,7 +65,7 @@ def resolve_url(kind, item_id):
     if kind == "sc":
         if not SC_ID.match(str(item_id)):
             raise YtdlError("mã bài SoundCloud không hợp lệ")
-        return "nxtsoundcloud:play?" + urllib.parse.urlencode({"resource": str(item_id)})
+        return "cau2abcsoundcloud:play?" + urllib.parse.urlencode({"resource": str(item_id)})
     raise YtdlError("nguồn không hỗ trợ: %s" % kind)
 
 

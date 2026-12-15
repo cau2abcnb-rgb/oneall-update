@@ -2,14 +2,14 @@
 
 ## v2.0.6
 - Nghe nhạc (Thư giãn) thêm mục **Radio & nhạc mạng** ở cuối menu chính (9 mục; **Cài đặt** nằm cuối, cuộn xuống để thấy):
-  - **Radio**: 4 quốc gia (Hoa Kỳ, Nhật Bản, Malaysia, Singapore), 93 đài lấy từ dữ liệu của NXT Retro Music. Đài phát trực tiếp, không cần gói phụ.
+  - **Radio**: 4 quốc gia (Hoa Kỳ, Nhật Bản, Malaysia, Singapore), 93 đài lấy từ dữ liệu của Cau2abc Retro Music. Đài phát trực tiếp, không cần gói phụ.
   - **YouTube Music** và **SoundCloud**: tìm bài công khai và phát qua yt-dlp. Cần gói phụ `ytdlp/` (xem bên dưới); chưa có gói thì mục báo "Cần gói yt-dlp".
-- Cài đặt > **Giao diện NXT**: 34 giao diện nền tối của NXT Retro Music (đổi màu nền, chữ, nhấn). Chọn **Mặc định One All** để trở về giao diện cũ. 16 giao diện nền sáng không đưa vào vì app dùng chữ sáng cố định.
-- Gói phụ `ytdlp/` (phát hành riêng, KHÔNG nằm trong gói cập nhật OTA vì rất lớn): binary yt-dlp của NXT và plugin SoundCloud. Giải nén vào thư mục One All.
-- Mã v2.0.5 giữ nguyên; chỉ thêm module mới (`nxt_radio.py`, `nxt_theme.py`, `nxt_ytdlp.py`, `nxt_menu.py`) và vài dòng nối trong `ui.py`, `player.py`, `music_core.py`.
-- Spotify: chưa đưa vào. Bản NXT cần tài khoản Spotify Premium và ghép đôi thiết bị; chưa kiểm tra được trên máy.
+- Cài đặt > **Giao diện Cau2abc**: 34 giao diện nền tối của Cau2abc Retro Music (đổi màu nền, chữ, nhấn). Chọn **Mặc định One All** để trở về giao diện cũ. 16 giao diện nền sáng không đưa vào vì app dùng chữ sáng cố định.
+- Gói phụ `ytdlp/` (phát hành riêng, KHÔNG nằm trong gói cập nhật OTA vì rất lớn): binary yt-dlp của Cau2abc và plugin SoundCloud. Giải nén vào thư mục One All.
+- Mã v2.0.5 giữ nguyên; chỉ thêm module mới (`cau2abc_radio.py`, `cau2abc_theme.py`, `cau2abc_ytdlp.py`, `cau2abc_menu.py`) và vài dòng nối trong `ui.py`, `player.py`, `music_core.py`.
+- Spotify: chưa đưa vào. Bản Cau2abc cần tài khoản Spotify Premium và ghép đôi thiết bị; chưa kiểm tra được trên máy.
 - `oneall` và `chimbay`: chỉ đổi chuỗi phiên bản (cùng độ dài), không biên dịch lại.
-- Kiểm thử: `tests/nxt_music_test.py` (70 kiểm tra) và các bộ test Nghe nhạc cũ đều đạt trên máy tính.
+- Kiểm thử: `tests/cau2abc_music_test.py` (70 kiểm tra) và các bộ test Nghe nhạc cũ đều đạt trên máy tính.
 - Chưa thử trên máy Brick thật.
 
 ## v2.0.5

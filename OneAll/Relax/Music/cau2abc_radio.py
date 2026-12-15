@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Radio cho Nghe nhac: doc danh sach dai tu nxt/stations/*.json (du lieu cua NXT Retro Music).
+"""Radio cho Nghe nhac: doc danh sach dai tu cau2abc/stations/*.json (du lieu cua Cau2abc Retro Music).
 
 Moi dai la mot "bai" co src="radio" va url truc tiep (mpv phat luong http/https, khong can giai ma).
 """
@@ -7,7 +7,7 @@ import json
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-STATIONS_DIR = os.path.join(HERE, "nxt", "stations")
+STATIONS_DIR = os.path.join(HERE, "cau2abc", "stations")
 
 COUNTRY_VI = {
     "USA": "Hoa Kỳ",

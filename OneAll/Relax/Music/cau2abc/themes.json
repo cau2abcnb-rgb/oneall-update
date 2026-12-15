@@ -1,11 +1,11 @@
 {
- "note": "Giao dien NXT (nen toi). Sinh boi make_themes.py tu NXT Retro Music; giu nguyen mau goc.",
+ "note": "Giao dien Cau2abc (nen toi). Sinh boi make_themes.py tu Cau2abc Retro Music; giu nguyen mau goc.",
  "count": 34,
  "themes": [
   {
-   "id": "nxt18-0",
-   "name": "Original NXT",
-   "src": "NXT v1.8",
+   "id": "cau2abc18-0",
+   "name": "Original Cau2abc",
+   "src": "Cau2abc v1.8",
    "bg": "#102b31",
    "panel": "#1d4148",
    "ink": "#dce9e7",
@@ -13,9 +13,9 @@
    "accent": "#63cdb4"
   },
   {
-   "id": "nxt18-2",
+   "id": "cau2abc18-2",
    "name": "Vintage Radio",
-   "src": "NXT v1.8",
+   "src": "Cau2abc v1.8",
    "bg": "#342024",
    "panel": "#63373d",
    "ink": "#f0e2d3",
@@ -23,9 +23,9 @@
    "accent": "#d4a15b"
   },
   {
-   "id": "nxt18-3",
+   "id": "cau2abc18-3",
    "name": "Walkman",
-   "src": "NXT v1.8",
+   "src": "Cau2abc v1.8",
    "bg": "#102e50",
    "panel": "#214b78",
    "ink": "#e1edf4",
@@ -33,9 +33,9 @@
    "accent": "#efb062"
   },
   {
-   "id": "nxt18-4",
+   "id": "cau2abc18-4",
    "name": "Reel to Reel",
-   "src": "NXT v1.8",
+   "src": "Cau2abc v1.8",
    "bg": "#143e40",
    "panel": "#285658",
    "ink": "#e5eddf",
@@ -43,9 +43,9 @@
    "accent": "#e2be72"
   },
   {
-   "id": "nxt18-5",
+   "id": "cau2abc18-5",
    "name": "Hi-Fi Rack",
-   "src": "NXT v1.8",
+   "src": "Cau2abc v1.8",
    "bg": "#301f36",
    "panel": "#52334f",
    "ink": "#f0e5ee",
@@ -53,9 +53,9 @@
    "accent": "#db9dbd"
   },
   {
-   "id": "nxt18-6",
+   "id": "cau2abc18-6",
    "name": "CD Deck",
-   "src": "NXT v1.8",
+   "src": "Cau2abc v1.8",
    "bg": "#202655",
    "panel": "#383c78",
    "ink": "#e7eafa",
@@ -63,9 +63,9 @@
    "accent": "#91b6ef"
   },
   {
-   "id": "nxt18-7",
+   "id": "cau2abc18-7",
    "name": "Jukebox",
-   "src": "NXT v1.8",
+   "src": "Cau2abc v1.8",
    "bg": "#48202e",
    "panel": "#70364a",
    "ink": "#f5e2da",
@@ -73,9 +73,9 @@
    "accent": "#e7b36f"
   },
   {
-   "id": "nxt18-8",
+   "id": "cau2abc18-8",
    "name": "CRT Terminal",
-   "src": "NXT v1.8",
+   "src": "Cau2abc v1.8",
    "bg": "#142b22",
    "panel": "#214236",
    "ink": "#d1efcc",
@@ -83,9 +83,9 @@
    "accent": "#7ec886"
   },
   {
-   "id": "nxt18-9",
+   "id": "cau2abc18-9",
    "name": "Turntable",
-   "src": "NXT v1.8",
+   "src": "Cau2abc v1.8",
    "bg": "#33281b",
    "panel": "#544027",
    "ink": "#f0e5ce",
@@ -93,9 +93,9 @@
    "accent": "#e2af65"
   },
   {
-   "id": "nxt18-10",
+   "id": "cau2abc18-10",
    "name": "Modern Focus",
-   "src": "NXT v1.8",
+   "src": "Cau2abc v1.8",
    "bg": "#2c2046",
    "panel": "#453263",
    "ink": "#ede6fa",
@@ -103,9 +103,9 @@
    "accent": "#bda5f0"
   },
   {
-   "id": "nxt18-11",
+   "id": "cau2abc18-11",
    "name": "Modern Ambient",
-   "src": "NXT v1.8",
+   "src": "Cau2abc v1.8",
    "bg": "#302a53",
    "panel": "#514470",
    "ink": "#f0e8f8",
@@ -113,9 +113,9 @@
    "accent": "#e3aed1"
   },
   {
-   "id": "nxt18-12",
+   "id": "cau2abc18-12",
    "name": "Boombox",
-   "src": "NXT v1.8",
+   "src": "Cau2abc v1.8",
    "bg": "#402721",
    "panel": "#683e34",
    "ink": "#f5e7db",
@@ -123,9 +123,9 @@
    "accent": "#f0a179"
   },
   {
-   "id": "nxt18-15",
+   "id": "cau2abc18-15",
    "name": "Classic 90s",
-   "src": "NXT v1.8",
+   "src": "Cau2abc v1.8",
    "bg": "#292345",
    "panel": "#4a3e70",
    "ink": "#e7e7fa",
@@ -133,9 +133,9 @@
    "accent": "#aaa0e8"
   },
   {
-   "id": "nxt18-16",
+   "id": "cau2abc18-16",
    "name": "Tube Amplifier",
-   "src": "NXT v1.8",
+   "src": "Cau2abc v1.8",
    "bg": "#3c2b22",
    "panel": "#5c4230",
    "ink": "#f0e2cd",
@@ -143,9 +143,9 @@
    "accent": "#e8b263"
   },
   {
-   "id": "nxt18-17",
+   "id": "cau2abc18-17",
    "name": "Gramophone",
-   "src": "NXT v1.8",
+   "src": "Cau2abc v1.8",
    "bg": "#302823",
    "panel": "#554236",
    "ink": "#eee1cd",
@@ -153,9 +153,9 @@
    "accent": "#d5b570"
   },
   {
-   "id": "nxt18-18",
+   "id": "cau2abc18-18",
    "name": "Car Audio",
-   "src": "NXT v1.8",
+   "src": "Cau2abc v1.8",
    "bg": "#351f29",
    "panel": "#502b3a",
    "ink": "#f5e4e8",
@@ -163,9 +163,9 @@
    "accent": "#f295a3"
   },
   {
-   "id": "nxt18-19",
+   "id": "cau2abc18-19",
    "name": "Synth Studio",
-   "src": "NXT v1.8",
+   "src": "Cau2abc v1.8",
    "bg": "#132f3e",
    "panel": "#205163",
    "ink": "#deedf0",
@@ -173,9 +173,9 @@
    "accent": "#78d6c9"
   },
   {
-   "id": "nxt18-20",
+   "id": "cau2abc18-20",
    "name": "Oscilloscope",
-   "src": "NXT v1.8",
+   "src": "Cau2abc v1.8",
    "bg": "#2b321b",
    "panel": "#46512a",
    "ink": "#e8edcf",
@@ -183,9 +183,9 @@
    "accent": "#c3d477"
   },
   {
-   "id": "nxt18-23",
+   "id": "cau2abc18-23",
    "name": "Hologram",
-   "src": "NXT v1.8",
+   "src": "Cau2abc v1.8",
    "bg": "#261c4a",
    "panel": "#463061",
    "ink": "#e9e1f7",
@@ -193,9 +193,9 @@
    "accent": "#bea1e8"
   },
   {
-   "id": "nxt18-25",
+   "id": "cau2abc18-25",
    "name": "Night Drive",
-   "src": "NXT v1.8",
+   "src": "Cau2abc v1.8",
    "bg": "#0f2345",
    "panel": "#263b61",
    "ink": "#e1e9f2",
@@ -203,9 +203,9 @@
    "accent": "#e08e99"
   },
   {
-   "id": "nxt18-26",
+   "id": "cau2abc18-26",
    "name": "Jazz Lounge",
-   "src": "NXT v1.8",
+   "src": "Cau2abc v1.8",
    "bg": "#392124",
    "panel": "#60393a",
    "ink": "#f1dfca",
@@ -213,9 +213,9 @@
    "accent": "#e3b571"
   },
   {
-   "id": "nxt18-28",
+   "id": "cau2abc18-28",
    "name": "Aurora",
-   "src": "NXT v1.8",
+   "src": "Cau2abc v1.8",
    "bg": "#113b36",
    "panel": "#215e51",
    "ink": "#dcefe3",
@@ -223,9 +223,9 @@
    "accent": "#92d29c"
   },
   {
-   "id": "nxt18-31",
+   "id": "cau2abc18-31",
    "name": "Film Gallery",
-   "src": "NXT v1.8",
+   "src": "Cau2abc v1.8",
    "bg": "#20333e",
    "panel": "#344f5c",
    "ink": "#e5eee7",
@@ -233,9 +233,9 @@
    "accent": "#d9b481"
   },
   {
-   "id": "nxt18-33",
+   "id": "cau2abc18-33",
    "name": "Mono Slate",
-   "src": "NXT v1.8",
+   "src": "Cau2abc v1.8",
    "bg": "#273039",
    "panel": "#424d58",
    "ink": "#e6eaf0",
@@ -243,9 +243,9 @@
    "accent": "#a7bdce"
   },
   {
-   "id": "nxt18-35",
+   "id": "cau2abc18-35",
    "name": "Gallery Noir",
-   "src": "NXT v1.8",
+   "src": "Cau2abc v1.8",
    "bg": "#1f252b",
    "panel": "#363f47",
    "ink": "#e7e9e4",
@@ -253,9 +253,9 @@
    "accent": "#c4d296"
   },
   {
-   "id": "nxt187-36",
+   "id": "cau2abc187-36",
    "name": "Forest Dial",
-   "src": "NXT v1.8.7",
+   "src": "Cau2abc v1.8.7",
    "bg": "152F29",
    "panel": "23473C",
    "ink": "E4EEE4",
@@ -263,9 +263,9 @@
    "accent": "B4D194"
   },
   {
-   "id": "nxt187-37",
+   "id": "cau2abc187-37",
    "name": "Coral Tape",
-   "src": "NXT v1.8.7",
+   "src": "Cau2abc v1.8.7",
    "bg": "482D32",
    "panel": "65414A",
    "ink": "F7E4DE",
@@ -273,9 +273,9 @@
    "accent": "F1AC96"
   },
   {
-   "id": "nxt187-38",
+   "id": "cau2abc187-38",
    "name": "Midnight Indigo",
-   "src": "NXT v1.8.7",
+   "src": "Cau2abc v1.8.7",
    "bg": "1C2341",
    "panel": "2D3656",
    "ink": "E7E9F5",
@@ -283,9 +283,9 @@
    "accent": "AAADEC"
   },
   {
-   "id": "nxt187-39",
+   "id": "cau2abc187-39",
    "name": "Copper Sunset",
-   "src": "NXT v1.8.7",
+   "src": "Cau2abc v1.8.7",
    "bg": "422E22",
    "panel": "624638",
    "ink": "F4E6D6",
@@ -293,9 +293,9 @@
    "accent": "E7B782"
   },
   {
-   "id": "nxt187-41",
+   "id": "cau2abc187-41",
    "name": "Cobalt Grid",
-   "src": "NXT v1.8.7",
+   "src": "Cau2abc v1.8.7",
    "bg": "142E48",
    "panel": "254966",
    "ink": "E3ECF4",
@@ -303,9 +303,9 @@
    "accent": "79C4E2"
   },
   {
-   "id": "nxt187-43",
+   "id": "cau2abc187-43",
    "name": "Emerald Studio",
-   "src": "NXT v1.8.7",
+   "src": "Cau2abc v1.8.7",
    "bg": "163D35",
    "panel": "24574B",
    "ink": "DDEFDF",
@@ -313,9 +313,9 @@
    "accent": "8DDDAB"
   },
   {
-   "id": "nxt187-46",
+   "id": "cau2abc187-46",
    "name": "Amber Console",
-   "src": "NXT v1.8.7",
+   "src": "Cau2abc v1.8.7",
    "bg": "353017",
    "panel": "524A28",
    "ink": "EFE9CD",
@@ -323,9 +323,9 @@
    "accent": "DAC176"
   },
   {
-   "id": "nxt187-47",
+   "id": "cau2abc187-47",
    "name": "Ruby Velvet",
-   "src": "NXT v1.8.7",
+   "src": "Cau2abc v1.8.7",
    "bg": "3D1F32",
    "panel": "5D334A",
    "ink": "F1E2EB",
@@ -333,9 +333,9 @@
    "accent": "E3A0BD"
   },
   {
-   "id": "nxt187-48",
+   "id": "cau2abc187-48",
    "name": "Graphite Split",
-   "src": "NXT v1.8.7",
+   "src": "Cau2abc v1.8.7",
    "bg": "24292D",
    "panel": "3B434A",
    "ink": "E8EBE9",

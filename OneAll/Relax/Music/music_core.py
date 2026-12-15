@@ -378,7 +378,7 @@ DEFAULTS = {
     "online_yt": True,
     "online_archive": True,
     "genres": ["pop", "ballad", "rap", "indie", "remix"],
-    "theme": "",                                       # v2.0.6: giao dien NXT (rong = mac dinh One All)
+    "theme": "",                                       # v2.0.6: giao dien Cau2abc (rong = mac dinh One All)
 }
 
 

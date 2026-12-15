@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Giao dien NXT cho Nghe nhac: doi mau nen/chu/nhan theo bang mau cua NXT Retro Music.
+"""Giao dien Cau2abc cho Nghe nhac: doi mau nen/chu/nhan theo bang mau cua Cau2abc Retro Music.
 
 Chi ap len cac hang mau (ACC, WHITE, BG, ...) cua ui.py. Gia tri goc duoc luu lai lan dau,
 chon "Mac dinh" thi khoi phuc dung nhu v2.0.5. Code ve giao dien khong doi.
@@ -8,7 +8,7 @@ import json
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-THEMES_PATH = os.path.join(HERE, "nxt", "themes.json")
+THEMES_PATH = os.path.join(HERE, "cau2abc", "themes.json")
 
 # Hang mau ui.py dung; ap dung theo ten (xem ui.py).
 KEYS = ("ACC", "ACC2", "WHITE", "GREY", "BG", "TOP", "BOT", "CARD", "CARD_SEL", "BAR")
@@ -47,7 +47,7 @@ def find(theme_id, themes=None):
 
 
 def colors_for(t):
-    """Bang mau cho mot giao dien NXT. Tat ca la bo 3 RGB nhu cac hang mau goc cua ui.py."""
+    """Bang mau cho mot giao dien Cau2abc. Tat ca la bo 3 RGB nhu cac hang mau goc cua ui.py."""
     bg, panel = _rgb(t["bg"]), _rgb(t["panel"])
     ink, muted, acc = _rgb(t["ink"]), _rgb(t["muted"]), _rgb(t["accent"])
     return {
