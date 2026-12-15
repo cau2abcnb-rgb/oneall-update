@@ -13,8 +13,8 @@ DEFAULTS = {
     "speed": 100, "volume": 80, "mute": False, "quality": "sd", "perf": "balanced",
     "autoscroll": False, "autoscroll_secs": 0,
     # theme
-    "accent": "tiktok", "mode": "dark", "panel_alpha": 80, "font_scale": 140, "ui_ver": 2,
-    "hud": "side", "hud_hide": 0, "show_progress": True, "show_stats": True, "intro": True,
+    "accent": "tiktok", "mode": "dark", "panel_alpha": 80, "font_scale": 140, "ui_ver": 3,
+    "hud": "tiktok", "hud_hide": 0, "show_progress": True, "show_stats": True, "intro": True,
     # feed
     "region": "vietnam", "topics": ["thinhhanh"], "shuffle": False, "skip_watched": False,
     "search_history": [],
@@ -66,6 +66,9 @@ class Settings(dict):
                 self[k] = v
         if d and int(d.get("ui_ver", 1)) < 2:      # ban cu: chu nho -> nang len 140% mot lan
             self["font_scale"] = 140; self["ui_ver"] = 2
+        if d and int(d.get("ui_ver", 1)) < 3:      # v2.0.4: giao dien kieu TikTok la mac dinh moi (chon lai trong Cai dat > Giao dien)
+            if self["hud"] == "side": self["hud"] = "tiktok"
+            self["ui_ver"] = 3
 
     def commit(self):
         save("settings.json", dict(self))

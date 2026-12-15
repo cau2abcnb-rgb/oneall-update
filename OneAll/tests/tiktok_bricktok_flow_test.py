@@ -80,10 +80,10 @@ def boom(nick): raise RuntimeError("TikTok trả lỗi 403 cho kênh @x")
 btcore.channel_feed = boom
 f2 = app.feed_mine(); got2 = ui.fetch_more(f2, app.cfg, app.lib)
 check("loi resolver -> thong bao tieng Viet, khong sap", got2 == [] and "403" in ui.api.NOTICE[0])
-labels = [i.label for i in app.menu_hub().items]
+labels = [i.label for _n, mk in app.menu_hub().tabs for i in mk().items]
 check("menu co 'Video cua toi' khi da dang nhap", "TikTok Brick của tôi" in labels)
 os.remove(os.path.join(bt, "userdata", "native-core", "session.json"))
-check("menu an 'Video cua toi' khi chua dang nhap", "Video của tôi" not in [i.label for i in app.menu_hub().items])
+check("menu an 'Video cua toi' khi chua dang nhap", "TikTok Brick của tôi" not in [i.label for _n, mk in app.menu_hub().tabs for i in mk().items])
 open(os.path.join(bt, "userdata", "native-core", "session.json"), "w").write('{"a":1,"b":2}')
 app.cfg["bt_nick"] = ""
 opened = []; app.open_screen = lambda sc, *a, **k: opened.append(sc.__class__.__name__)

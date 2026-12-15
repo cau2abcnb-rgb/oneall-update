@@ -164,6 +164,17 @@ def draw_icon(p, name, color):
         p.rrect(0.14, 0.56, 0.72, 0.38, 0.2, color)
     elif name == "arrow":
         p.polygon([(0.3, 0.1), (0.8, 0.5), (0.3, 0.9)], color)
+    elif name == "home":
+        p.polygon([(0.5, 0.06), (0.96, 0.5), (0.82, 0.5), (0.82, 0.92), (0.6, 0.92), (0.6, 0.62),
+                   (0.4, 0.62), (0.4, 0.92), (0.18, 0.92), (0.18, 0.5), (0.04, 0.5)], color)
+    elif name == "friends":
+        p.ellipse(0.12, 0.14, 0.3, 0.3, color)
+        p.rrect(0.04, 0.5, 0.46, 0.36, 0.16, color)
+        p.ellipse(0.56, 0.14, 0.3, 0.3, color)
+        p.rrect(0.52, 0.5, 0.44, 0.36, 0.16, color)
+    elif name == "inbox":
+        p.rrect(0.06, 0.18, 0.88, 0.62, 0.1, color)
+        p.polygon([(0.2, 0.78), (0.2, 0.94), (0.4, 0.78)], color)
     elif name == "star":
         pts = []
         for i in range(10):

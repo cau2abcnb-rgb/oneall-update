@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.0.4
+- TikTok Lite: màn hình video đổi sang **kiểu TikTok** (mặc định mới): tab "Đang theo dõi | Dành cho bạn" + nút tìm kiếm trên đầu; cột nút bên phải đè lên video (avatar có dấu +, tim, bình luận, lưu, chia sẻ, đĩa nhạc); tên tác giả, mô tả, hashtag, nhạc ở góc dưới trái có lớp mờ đen; thanh tiến trình mảnh màu trắng; thanh tab đáy có nút giữa tìm kiếm kiểu TikTok (viền xanh/đỏ).
+- Video dọc hẹp hơn màn hình: hai bên có bảng đen, trái là logo TikTok + nguồn đang xem + giờ/pin, phải là bảng hướng dẫn phím. Video ngang/lấp đầy thì mọi thứ đè lên video.
+- Cài đặt vẫn đủ các mục cũ, gom thành 6 tab: Hình ảnh, Phát, Giao diện, Nguồn, Dữ liệu, Tài khoản (L1/R1 đổi tab). Thêm lựa chọn "Kiểu TikTok" ở Giao diện > Kiểu hiển thị; kiểu cũ (Hai bên video, Đè lên video, Ẩn hết) vẫn còn. Người dùng cũ đang để "Hai bên video" được chuyển sang "Kiểu TikTok" một lần.
+- Giao diện gốc `bricktok.elf` giữ nguyên (không có mã nguồn để sửa). Dựng thử bằng Pillow, chưa thử trên máy Brick thật.
+
 ## v2.0.3
 - TikTok Lite: menu (Y) chia tab dưới kiểu điện thoại: Trang chủ, Khám phá, Hồ sơ, Cài đặt. L1/R1 đổi tab.
 - Màn hình video kiểu điện thoại: thanh tab đáy, "Theo dõi | Dành cho bạn" trên đầu. Giao diện gốc chỉ còn trong trang Tài khoản TikTok.

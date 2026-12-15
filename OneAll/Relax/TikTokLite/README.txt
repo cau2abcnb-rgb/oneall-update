@@ -41,3 +41,5 @@ v6.9: (One All v1.9.9) dang nhap lai that bai KHONG con lam mat phien cu (sao lu
 
 v7.0: (One All v2.0.0) MUC MOI 'Video cua toi': xem video cua nick dang nhap ngay trong TikTok Lite (dung resolver + phien QR cua BrickTok, khong qua tikwm.com). Lan dau nhap ten kenh (@ten_kenh); doi o Tai khoan TikTok > Doi ten kenh. Chan doan: data/bricktok/btcore_debug.log.
 v7.1: (One All v2.0.1) doi ten NXT_Retro_BrickTok -> TikTok_Cau2abc, chu "BrickTok" -> "TikTok Brick"; "TikTok Brick cua toi" mo bang giao dien TikTok Lite, dang nhap QR xong tu mo video cua toi; bat san resolver de vao nhanh hon.
+
+v7.2: (One All v2.0.4) giao dien kieu TikTok: tab Dang theo doi | Danh cho ban tren dau, cot nut ben phai (avatar +, tim, binh luan, luu, chia se), chu thich goc duoi trai, thanh tab day co nut giua tim kiem. Cai dat gom 6 tab: Hinh anh, Phat, Giao dien, Nguon, Du lieu, Tai khoan. Doi kieu trong Cai dat > Giao dien > Kieu hien thi.
