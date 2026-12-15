@@ -4,7 +4,7 @@
 #include <vector>
 #include <sys/types.h>
 
-#define ONEALL_VERSION "2.0.2"
+#define ONEALL_VERSION "2.0.3"
 namespace oneall {
 struct AppEntry {
   std::string id, name, path, configPath, launchPath, iconPath, iconSelPath;

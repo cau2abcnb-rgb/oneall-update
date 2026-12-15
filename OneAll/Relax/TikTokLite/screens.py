@@ -746,3 +746,46 @@ class QrLoginScreen(Screen):
         fy = h - foot_h
         cv.rect(pad, fy - px(4), w - 2 * pad, 1, th.LINE)
         hints(cv, th, pad, fy + px(4), px(26), [("A", "Tạo mã mới"), ("B", "Hủy")])
+
+
+# ============================================================ tab kiểu TikTok điện thoại (v2.0.3)
+class TabScreen(ListScreen):
+    """Thanh tab ở đáy, L1/R1 đổi tab (trái/phải cũng đổi nếu dòng đang chọn không chỉnh được).
+    tabs = [(ten, factory)], factory() tra ve mot ListScreen; muc va xu ly cua no giu nguyen."""
+    BAR = 52
+
+    def __init__(self, title, tabs, **kw):
+        self.tabs, self.i = tabs, 0
+        ListScreen.__init__(self, title, [], **kw)
+        self._load(0)
+
+    def _load(self, i):
+        self.i = i % len(self.tabs)
+        p = self.tabs[self.i][1]()
+        self.title, self.items, self.on_change = p.title, p.items, p.on_change
+        self.header, self.header_h = p.header, p.header_h
+        self.cursor, self.top = p.cursor, 0
+        self.footer = [("L1/R1", "Tab")] + list(p.footer or [("A", "Chọn"), ("B", "Đóng")])
+
+    def key(self, app, name, rep):
+        it = self.items[self.cursor] if self.items else None
+        adj = it is not None and it.kind in ("choice", "toggle", "slider")
+        if name in ("l1", "r1") or (name in ("left", "right") and not adj):
+            if not rep:
+                self._load(self.i + (-1 if name in ("l1", "left") else 1))
+                app.redraw_screen()
+            return
+        ListScreen.key(self, app, name, rep)
+
+    def draw(self, app, cv, w, h):
+        px, fs = self.sizers(app)
+        th, bar = app.th, px(self.BAR)
+        ListScreen.draw(self, app, cv, w, h - bar)
+        cv.rect(0, h - bar, w, bar, th.P, radius=px(14))
+        tw = w // len(self.tabs)
+        for n, (name, _) in enumerate(self.tabs):
+            on, cx = n == self.i, n * tw + tw // 2
+            if on:
+                cv.rect(cx - px(18), h - bar + px(5), px(36), px(4), th.A, radius=px(2))
+            cv.text(cx, h - bar + px(17), cv.fit(name, fs(17), tw - px(6)), fs(17),
+                    th.FG if on else th.SUB, bold=on, anchor="c")

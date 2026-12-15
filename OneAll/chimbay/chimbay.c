@@ -442,9 +442,9 @@ static void build_perch(Scene *sc, const Flap *fl, const Eng *e, const Hit *h) {
   Pose p; perch_pose(h, &p); build_bird(sc, fl, e, &p);
 }
 
-// v2.0.2: bong bóng chữ khi đậu. bubble.raw = 7 khung xếp dọc: 0..3 "Đang suy nghĩ" 1..4 chấm, 4 ổn, 5 đã sửa, 6 báo chủ nhân.
-#define TIP_N 6                 // số câu gợi ý (khung 7 trở đi), sửa câu ở tools/make_bubbles.py
-#define BUB_N (7 + TIP_N)
+// v2.0.2: bong bóng chữ khi đậu. bubble.raw: khung 0..3 "Suy nghĩ" 1..4 chấm, sau đó là các câu ngẫm đời (tools/make_bubbles.py).
+#define MUSE_N 10
+#define BUB_N (4 + MUSE_N)
 static void build_bird_bubble(Scene *sc, const Flap *fl, const Eng *e, const Pose *p, const Img *sheet, int k, double ga) {
   Img b = { sheet->w, sheet->h / BUB_N, sheet->p + (size_t)k * sheet->w * (sheet->h / BUB_N) * 4 };
   const Img *bird = flap_frame(fl, p->deg);
@@ -465,10 +465,20 @@ static void build_bird_bubble(Scene *sc, const Flap *fl, const Eng *e, const Pos
 
 // Một lượt bay dài len giây: cất cánh từ chỗ đậu (t=0), lượn vòng quanh icon One All, rồi hạ cánh đúng chỗ đậu (t=len).
 // dir = +1/-1: chiều lượn. Ở hai đầu (t=0, t=len) chim đúng tư thế đậu nên không bị giật.
+// menu máy vẽ đè lên chim (hình nền động): dò thưa vài điểm trên mọi trang để vẽ bù ngay
+static int eng_dirty(const Eng *e) {
+  for (int p = 0; p < e->pages; p++) {
+    const uint32_t *base = (const uint32_t *)(e->fb + (size_t)p * e->H * e->stride);
+    const Set *st = &e->pg[p].s[e->pg[p].cur];
+    for (size_t i = 0, n = (size_t)st->w * st->h; i < n; i += 61)
+      if (st->mask[i] && base[(size_t)(st->y0 + i / st->w) * (e->stride / 4) + st->x0 + i % st->w] != st->drawn[i]) return 1;
+  }
+  return 0;
+}
 static void fly_path(const Eng *e, const Hit *h, const Pose *home, double t, double len, double dir, double *x, double *y, double *w) {
   double rx = clampd(h->t->w * 0.75 + 60, 110, e->W * 0.30), ry = clampd(h->t->h * 0.65 + 45, 90, e->H * 0.26);
   // tâm vòng = tâm icon, đẩy vào trong khi icon sát mép để chim không ra khỏi màn hình
-  double cx = clampd(h->x + h->t->cx, rx + 70, e->W - rx - 70), cy = clampd(h->y + h->t->h * 0.5, ry + 70, e->H - ry - 70);
+  double cx = clampd(h->x + h->t->cx, rx + 70, e->W - rx - 70), cy = clampd(h->y + h->t->h * 0.5, e->H * 0.18 + ry * 1.1, e->H * 0.84 - ry * 1.1);
   double th0 = atan2((home->y - cy) / ry, (home->x - cx) / rx);        // bắt đầu vòng từ phía chỗ đậu
   double th = th0 + dir * FLY_OMEGA * t;
   double lx = cx + rx * cos(th) + rx * 0.08 * sin(2.3 * th + 0.7);
@@ -623,7 +633,7 @@ int main(void) {
   { struct timespec ts0; clock_gettime(CLOCK_MONOTONIC, &ts0); cy.rng = (uint32_t)(ts0.tv_nsec ^ (ts0.tv_sec << 7) ^ (uint32_t)getpid()); }
   int visible = 0, active = 0, shot = 0, vsync_ok = 1;      // active: đang thấy icon One All (chim đang bay hoặc đậu)
   uint32_t last_hash = 0; double moving_since = 0, nextchk = 0, nextlook = 0, nextshot = 0, lost_since = 0, nextdiag = 0; int tries = 0, auto_shot = 0;
-  int result = -1, tip0 = 0; double result_at = 0; time_t perch_wall = 0;                  // kết quả quét của lượt đậu này
+  unsigned muse0 = (unsigned)time(NULL);                   // câu ngẫm đầu tiên: ngẫu nhiên
   while (!g_stop) {
     double now = now_s();
     if (now >= nextchk) { nextchk = now + 0.5; if (file_exists("off")) break; visible = always || menu_running(); }
@@ -672,32 +682,17 @@ int main(void) {
       usleep(80000); continue;
     }
     now = now_s();
-    if (cyc_tick(&cy, now) && !cy.flying) { result = -1; tip0 = (tip0 + 4) % TIP_N; perch_wall = time(NULL); spawn_sweep(); fprintf(stderr, "dau xuong o One All: quet the game/app (dau %.0fs)\n", (double)PERCH_SEC); fflush(stderr); }
+    if (cyc_tick(&cy, now) && !cy.flying) { muse0 += 3; spawn_sweep(); fprintf(stderr, "dau xuong o One All: quet the game/app (dau %.0fs)\n", (double)PERCH_SEC); fflush(stderr); }
     Pose pose;
     if (cy.flying) fly_pose(&e, &hit, now - cy.t0, cy.len, cy.dir, &pose); else perch_pose(&hit, &pose);
     if (!cy.flying && bub.p) {
       double age = now - cy.t0;
-      static double nextres = 0;
-      if (result < 0 && age >= 3.0 && now >= nextres) {      // nghĩ ít nhất 3 giây rồi mới báo kết quả
-        nextres = now + 0.5;
-        FILE *f = fopen("../.guard/sweep.stat", "r");
-        long end = 0; int n = 0, bad = 0, se = 0, sw = 0, nfix = 0;
-        if (f) {
-          if (fscanf(f, "%ld|%d|%d|%d|%d|%d", &end, &n, &bad, &se, &sw, &nfix) == 6 && end >= (long)perch_wall - 1 && file_exists("../.guard/away"))
-            result = (bad > 0 || se > 0) ? 6 : nfix > 0 ? 5 : 4, result_at = now;
-          fclose(f);
-        }
-      }
-      // suy nghĩ -> kết quả 6 giây -> gợi ý đổi mỗi 5 giây. Có lỗi khó thì giữ nguyên lời báo.
-      int k = (int)(age * 2.5) % 4;
-      if (result == 6 || (result >= 0 && now - result_at < 6.0)) k = result;
-      else if (result >= 0 || age >= 15.0) k = 7 + (tip0 + (int)(age / 5.0)) % TIP_N;
+      // suy nghĩ 3 giây, rồi ngẫm đời: mỗi câu 7 giây
+      int k = age < 3.0 ? (int)(age * 2.5) % 4 : 4 + (int)((muse0 + (unsigned)((age - 3.0) / 7.0)) % MUSE_N);
       build_bird_bubble(&sc, &flap, &e, &pose, &bub, k, smooth01(age / 0.3));
     } else build_bird(&sc, &flap, &e, &pose);
     eng_present(&e, &sc);
-    double t0 = now_s();
-    if (vsync_ok) { uint32_t z = 0; if (ioctl(fd, FBIO_WAITFORVSYNC, &z) != 0) vsync_ok = 0; }
-    if (!vsync_ok || now_s() - t0 < 0.008) usleep(16000);
+    for (double t0 = now_s(); now_s() - t0 < 0.016; ) { usleep(2000); if (eng_dirty(&e)) eng_present(&e, &sc); }
   }
   eng_present(&e, NULL);                                   // thoát: trả sạch nền
   return 0;

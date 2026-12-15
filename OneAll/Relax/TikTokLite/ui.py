@@ -33,6 +33,7 @@ from theme import Theme, ACCENTS, MODES
 from mpvipc import Mpv
 from pad import Pad
 from screens import Screen, Item, ListScreen, SearchScreen, ComposeScreen, AddrScreen, CommentsScreen, QrLoginScreen, NickScreen, hints, badge
+from screens import TabScreen
 
 TITLE = "TikTok By Cau2abc - Trimui Brick Pro"
 VERSION = "6.7"
@@ -58,6 +59,7 @@ TOPICS = [("Thịnh hành", "thinhhanh"), ("Xu hướng", "xuhuong"), ("Hài hư
 # OV ids
 OV_LEFT, OV_RIGHT, OV_PROG, OV_TOAST, OV_ANIM, OV_PAUSE, OV_BACK, OV_SCREEN = 1, 2, 3, 5, 6, 7, 9, 10
 OV_INTRO_BG, OV_INTRO = 20, 21
+OV_NAV, OV_TOP = 4, 8          # v2.0.3: thanh tab đáy + tab đầu màn hình kiểu điện thoại
 
 
 def _read(path):
@@ -652,7 +654,19 @@ class App:
             Item("Thoát ứng dụng", act=self.quit, icon="pause"),
         ]
         items = [i for i in items if i]
-        return ListScreen("Menu", items, footer=[("A", "Chọn"), ("B", "Đóng")])
+        def tab(title, *names):
+            def make():
+                got = [i for i in items if i.label.startswith(names)]
+                return ListScreen(title, got, footer=[("A", "Chọn"), ("B", "Đóng")])
+            return make
+        home = ("Dành cho bạn", "Đang theo dõi", "Tải lại")
+        explore = ("Khám phá", "Tìm kiếm")
+        rest = ("Cài đặt",)
+        def me():
+            used = home + explore + rest
+            return ListScreen("Hồ sơ", [i for i in items if not i.label.startswith(used)], footer=[("A", "Chọn"), ("B", "Đóng")])
+        return TabScreen("Menu", [("Trang chủ", tab("Trang chủ", *home)), ("Khám phá", tab("Khám phá", *explore)),
+                                  ("Hồ sơ", me), ("Cài đặt", tab("Cài đặt", *rest))], width=600, height=600)
 
     def _reload(self): self.close_all(); self.reload_current()
 
@@ -966,16 +980,13 @@ class App:
         return Item(label, kind=kind, get=lambda: self.cfg[key], set=lambda v: self.cfg.__setitem__(key, v), **kw)
 
     def settings_root(self):
-        items = [
-            Item(self.account_label(), icon="user", act=self.account_action),
-            Item("Video & âm thanh", icon="play", act=lambda: self.open_screen(self.page_video())),
-            Item("Giao diện & màu sắc", icon="star", act=lambda: self.open_screen(self.page_theme())),
-            Item("Nguồn video & lọc", icon="search", act=lambda: self.open_screen(self.page_source())),
-            Item("Dữ liệu & bộ nhớ", icon="save", act=lambda: self.open_screen(self.page_data())),
-            Item("Giới thiệu", icon="user", act=lambda: self.open_screen(self.page_about())),
-        ]
-        return ListScreen("Cài đặt", items, dock="right", pause=False, backdrop=False, width=470,
-                          footer=[("A", "Mở"), ("B", "Quay lại")])
+        def other():
+            items = [Item(self.account_label(), icon="user", act=self.account_action),
+                     Item("Giới thiệu", icon="user", act=lambda: self.open_screen(self.page_about()))]
+            return ListScreen("Tài khoản", items, footer=[("A", "Mở"), ("B", "Quay lại")])
+        return TabScreen("Cài đặt", [("Video", self.page_video), ("Giao diện", self.page_theme),
+                                     ("Nguồn", self.page_source), ("Dữ liệu", self.page_data), ("Tài khoản", other)],
+                         dock="right", pause=False, backdrop=False, width=560)
 
     def _page(self, title, items):
         return ListScreen(title, items, dock="right", pause=False, backdrop=False, width=540,
@@ -1300,6 +1311,29 @@ class App:
         f = self.feed
         return (f.title if f else "") if f else ""
 
+    def nav_h(self):
+        return 0 if self.cfg["hud"] == "off" or getattr(self, "hud_hidden", False) else self.ux(56)
+
+    def render_nav(self, vx, dw):
+        th, nh = self.th, self.nav_h()
+        cv = self.new_cv(self.W, nh); cv.clear((0, 0, 0, 255))
+        tabs = (("play", "Trang chủ"), ("star", "Khám phá"), ("search", "Tìm (Start)"), ("user", "Hồ sơ (Y)"), ("gear", "Cài đặt (Y)"))
+        tw = self.W // len(tabs)
+        for n, (icon, name) in enumerate(tabs):
+            cx, col = n * tw + tw // 2, th.A if n == 0 else (255, 255, 255, 255)
+            cv.icon(icon, cx - self.ux(12), self.ux(6), self.ux(24), col)
+            cv.text(cx, self.ux(34), name, self.ux(13), col, anchor="c", bold=(n == 0))
+        self.ov(OV_NAV, 0, self.H - nh, cv)
+        w, h = min(int(dw), self.ux(340)), self.ux(38)
+        cv = self.new_cv(w, h); cv.clear((0, 0, 0, 90))
+        title = (self.feed.title if self.feed else "").lower()
+        follow = "theo dõi" in title
+        for n, (name, on) in enumerate((("Theo dõi", follow), ("Dành cho bạn", not follow and ("bạn" in title or "hành" in title)))):
+            cx = w // 4 + n * (w // 2)
+            cv.text(cx, self.ux(7), name, self.ux(17), (255, 255, 255, 255 if on else 160), anchor="c", bold=on)
+            if on: cv.rect(cx - self.ux(16), h - self.ux(6), self.ux(32), self.ux(3), (255, 255, 255, 255))
+        self.ov(OV_TOP, int(vx + (dw - w) / 2), self.px(6), cv)
+
     def draw_info(self, cv, w, h, compact):
         th, px, v = self.th, self.ux, self.cur
         fs = px
@@ -1399,22 +1433,25 @@ class App:
         mode = self.cfg["hud"]
         hidden = getattr(self, "hud_hidden", False)
         if not v or mode == "off" or hidden or (self.stack and self.stack[-1].backdrop):
-            self.ov_off(OV_LEFT, OV_RIGHT); return
+            self.ov_off(OV_LEFT, OV_RIGHT, OV_NAV, OV_TOP); return
         vx, vy, dw, dh = self.video_rect()
         lm = int(vx)
         side = mode == "side" and lm >= self.px(190)
         th = self.th
+        area = self.H - self.nav_h()        # phần còn lại phía trên thanh tab
+        bot = min(int(vy + dh), area)
         if side:
-            cv = self.new_cv(lm, self.H); cv.clear(th.PS); self.draw_info(cv, lm, self.H, False); self.ov(OV_LEFT, 0, 0, cv)
-            cv = self.new_cv(lm, self.H); cv.clear(th.PS); self.draw_rail(cv, lm, self.H, False); self.ov(OV_RIGHT, self.W - lm, 0, cv)
+            cv = self.new_cv(lm, area); cv.clear(th.PS); self.draw_info(cv, lm, area, False); self.ov(OV_LEFT, 0, 0, cv)
+            cv = self.new_cv(lm, area); cv.clear(th.PS); self.draw_rail(cv, lm, area, False); self.ov(OV_RIGHT, self.W - lm, 0, cv)
         else:
             iw = int(min(dw * 0.9, self.ux(330)))
             ih = min(self.ux(210), int(dh * 0.5))
             cv = self.new_cv(iw, ih); cv.clear((0, 0, 0, 150)); self.draw_info(cv, iw, ih, True)
-            self.ov(OV_LEFT, int(vx) + self.px(8), int(vy + dh) - ih - self.px(46), cv)
+            self.ov(OV_LEFT, int(vx) + self.px(8), bot - ih - self.px(46), cv)
             rw = self.ux(96); rh = min(self.ux(380), int(dh * 0.8))
             cv = self.new_cv(rw, rh); cv.clear((0, 0, 0, 120)); self.draw_rail(cv, rw, rh, True)
-            self.ov(OV_RIGHT, int(vx + dw) - rw - self.px(6), int(vy + dh) - rh - self.px(50), cv)
+            self.ov(OV_RIGHT, int(vx + dw) - rw - self.px(6), bot - rh - self.px(50), cv)
+        self.render_nav(vx, dw)
         self.hud_dirty = False
 
     def render_progress(self):
@@ -1442,7 +1479,7 @@ class App:
         if self.saver_on:
             cv.text(w // 2 + self.px(24), self.px(3), "Tiết kiệm pin" + ((" %d%%" % self.batt) if self.batt is not None else ""),
                     self.ux(13), th.A2, bold=True)
-        self.ov(OV_PROG, int(vx), self.H - h if True else 0, cv)
+        self.ov(OV_PROG, int(vx), self.H - h - self.nav_h(), cv)
 
     def render_toast(self):
         # Toast da chuyen sang OSD cua mpv (xem toast()); ham nay chi go overlay cu neu con sot

@@ -1,10 +1,17 @@
 # Changelog
 
+## v2.0.3
+- TikTok Lite: menu (Y) chia tab dưới kiểu điện thoại: Trang chủ, Khám phá, Hồ sơ, Cài đặt. L1/R1 đổi tab.
+- Màn hình video kiểu điện thoại: thanh tab đáy, "Theo dõi | Dành cho bạn" trên đầu. Giao diện gốc chỉ còn trong trang Tài khoản TikTok.
+- Cài đặt gom thành tab: Video, Giao diện, Nguồn, Dữ liệu, Tài khoản; các mục giữ nguyên.
+- Giao diện gốc (`bricktok.elf`) không đổi vì không có mã nguồn. Chưa thử trên máy Brick thật.
+
 ## v2.0.2
 - Chim đậu trên ô One All hiện "Đang suy nghĩ....", quét xong báo: ổn / đã sửa lỗi nhỏ / lỗi khó báo chủ nhân (`chimbay/bubble.raw`).
 - Sau khi báo kết quả, chim hiện câu gợi ý, đổi mỗi 5 giây (sửa câu ở `tools/make_bubbles.py`).
 - Chat với chim: nút "Sửa lỗi giúp tôi" (thay "Mẹo tiết kiệm pin") hoặc gõ "sửa lỗi": sửa lỗi đơn giản thật, kiểm tra lại rồi mới báo; không cần AI. `oneall` được dịch lại.
 - Sửa sót của v2.0.1: chỉ tên mặc định được đổi, hồ sơ đã lưu vẫn hiện `@nxt.player`. Launcher TikTok Cau2abc giờ đổi luôn trong `state.json`.
+- Sửa theo video: bong bóng nhỏ lại, chỉ hiện "Suy nghĩ...." và câu ngẫm đời (thay cho báo kết quả/gợi ý); vẽ bù ngay khi menu máy đè lên để bớt nhấp nháy; đường bay giữ trong vùng Apps.
 - Quay lại mục Apps: chim bay ra ngay nếu ô One All ở đúng chỗ cũ.
 - Bớt khựng: nhớ PID của MainUI, không quét cả `/proc` mỗi 0,5 giây.
 - Tự sửa lỗi an toàn (CRLF, BOM, quyền chạy, hoa/thường tên launch) giữ như cũ. Binary `oneall` chỉ đổi chuỗi phiên bản.
