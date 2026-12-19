@@ -30,6 +30,9 @@ if [ -z "$ZIP" ]; then
            Relax/TikTokLite/bin/mpv Relax/TikTokLite/pylib/pygame/__init__.py Relax/TikTokLite/pylib/PIL/__init__.py \
            Relax/TikTokLite/fonts/Roboto-Regular.ttf Relax/TikTokLite/TikTok_Cau2abc/launch.sh Relax/TikTokLite/TikTok_Cau2abc/bricktok.elf Relax/TikTokLite/TikTok_Cau2abc/bricktok-resolver Relax/TikTokLite/TikTok_Cau2abc/bricktok-resolver.sha256 Relax/GiaiTri/launch.sh Relax/GiaiTri/ui.py Relax/GiaiTri/lang.py Relax/GiaiTri/archsearch.py Relax/GiaiTri/ytapi.py Relax/GiaiTri/ytplay.py Relax/GiaiTri/relay.py Relax/GiaiTri/sources.json Relax/GiaiTri/mpv.conf; do
     [ -e "$ROOT/$f" ] && ok "$f" || bad "thiếu $f"; done
+  for m in happy blink sad bored think talk; do for k in rong phuong; do [ -f "$ROOT/assets/bird/${k}_$m.png" ] && ok "assets/bird/${k}_$m.png" || bad "thiếu assets/bird/${k}_$m.png (biểu cảm rồng/phượng)"; done; done
+  for f in chimbay/skin.default tools/make_bird_skins.py tools/make_phuong_from_image.py tests/skin_test.sh tests/skin_app_test.cpp tests/ota_skin_test.sh; do [ -e "$ROOT/$f" ] && ok "có $f" || bad "thiếu $f"; done
+  [ ! -e "$ROOT/chimbay/skin" ] && ok "chimbay/skin không nằm trong mã nguồn" || bad "chimbay/skin không được nằm trong gói (xóa file lựa chọn của người dùng)"
 
   echo "== TikTok Cau2abc đi kèm TikTok Lite"
   NX="$ROOT/Relax/TikTokLite/TikTok_Cau2abc"
@@ -63,7 +66,8 @@ else
   grep -aq "One All - v$VER" "$P/oneall" && ok "binary ghi đúng 'One All - v$VER'" || bad "binary KHÔNG chứa 'One All - v$VER' (binary cũ, chưa build lại?)"
   [ -x "$P/oneall" ] && ok "oneall có quyền chạy" || bad "oneall thiếu quyền chạy"
   [ -x "$P/Relax/TikTokLite/bin/mpv" ] && ok "mpv có quyền chạy" || bad "bin/mpv thiếu quyền chạy"
-  for x in launch.sh bricktok.elf bricktok-resolver; do [ -x "$P/Relax/TikTokLite/TikTok_Cau2abc/$x" ] && ok "NXT $x có quyền chạy" || bad "NXT $x thiếu quyền chạy"; done
+  { [ ! -e "$P/chimbay/skin" ] && [ -f "$P/chimbay/skin.default" ]; } && ok "gói kèm chimbay/skin.default, không kèm chimbay/skin" || bad "gói kèm chimbay/skin hoặc thiếu chimbay/skin.default (chép đè sẽ reset con vật đã chọn)"
+  for x in launch.sh bricktok.elf bricktok-resolver; do [ -x "$P/Relax/TikTokLite/TikTok_Cau2abc/$x" ] && ok "Cau2abc $x có quyền chạy" || bad "Cau2abc $x thiếu quyền chạy"; done
   if find "$P" \( -name __pycache__ -o -name '*.pyc' -o -name '*.log' -o -name .zigbuild -o -name 'ota.conf' -o -name 'guard.conf' -o -name '.guard' -o -name 'wifi.conf' -o -name 'settings.conf' -o -name '*.key' \) | grep -q .; then
     bad "gói chứa file không nên có (pycache/log/cấu hình riêng/khóa)"; find "$P" \( -name __pycache__ -o -name '*.pyc' -o -name '*.log' -o -name '*.key' \) | head -5
   else ok "không có file rác/khóa/cấu hình riêng"; fi

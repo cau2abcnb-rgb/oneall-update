@@ -11,7 +11,9 @@ import music_core as mc                       # noqa: E402
 import player as P                            # noqa: E402
 import telex                                   # noqa: E402  (v1.8.5: Telex cho ban phim tim bai)
 import music_archive as ia                    # noqa: E402
-import cau2abc_menu, cau2abc_theme                     # noqa: E402  (v2.0.6: Radio, YouTube Music, SoundCloud, giao dien Cau2abc)
+import music_radio as radio                   # noqa: E402  (v2.0.6: Radio)
+import music_ytdlp as ytd                     # noqa: E402  (v2.0.6: SoundCloud / YouTube Music qua yt-dlp)
+import music_skin as skin                     # noqa: E402  (v2.0.6: chu de man hinh Dang phat)
 
 LOG = os.environ.get("MUSIC_LOG") or os.path.join(HERE, "music.log")
 PORT = int(os.environ.get("MUSIC_PORT", "8810"))
@@ -23,7 +25,7 @@ ACC2 = (37, 244, 238)
 WHITE = (255, 255, 255)
 GREY = (170, 170, 185)
 BG = (12, 10, 22)
-TRACK_SRC = {"sd": "Thẻ", "yt": "YouTube", "ia": "Archive"}
+TRACK_SRC = {"sd": "Thẻ", "yt": "YouTube", "ia": "Archive", "sc": "SoundCloud", "radio": "Radio"}
 VIEW_CHOICES = mc.VIEW_CHOICES
 EQ_ORDER = list(mc.EQ_PRESETS.keys())          # chi preset: chua co trinh chinh tung dai nen khong cho chon "tu chinh"
 SLEEP_ORDER = list(mc.SLEEP_CHOICES)
@@ -34,6 +36,10 @@ PID_PATH = os.path.join(DATA, "player.pid")         # pid tien trinh dang giu mp
 HANDOVER_PATH = os.path.join(DATA, "handover")      # app ghi khi thoat ma nhac dang phat: launch.sh se bat dich vu nen phat tiep
 ART_DIR = os.path.join(DATA, "art")               # anh bia tai ve (IA / YouTube), cho widget Dashboard
 LYR_DIR = os.path.join(DATA, "lyrics")            # loi bai hat tai tu lrclib.net
+RADIO_CACHE_PATH = os.path.join(DATA, "radio_vn.json")      # ban sao danh sach dai VN lan tai gan nhat (dung khi mat mang)
+RADIO_USER_PATH = os.path.join(DATA, "radio_user.txt")      # dai nguoi dung tu them: Ten | link
+OPEN_OTHER_PATH = os.path.join(DATA, "open_other")          # app ghi duong dan launch.sh cua app khac (Cau2abc) -> launch.sh mo sau khi thoat
+OTHER_DIRS = (os.path.join(HERE, "..", "Music_Cau2abc"), "/mnt/SDCARD/Apps/Music_Cau2abc")
 PAD_PRESS = ("down", "rep")                       # rep = giu nut de lap
 
 
@@ -58,8 +64,6 @@ CARD_SEL = (42, 37, 68)
 BAR = (18, 15, 32)
 GOLD = (255, 190, 60)
 SRC_COLOR = {"sd": ACC, "yt": (255, 92, 92), "ia": GOLD}
-TRACK_SRC.update({"radio": "Radio", "ytm": "YT Music", "sc": "SoundCloud"})   # v2.0.6
-SRC_COLOR.update({"radio": (37, 244, 238), "ytm": (255, 92, 92), "sc": (255, 120, 40)})   # v2.0.6
 HDR_H = 96
 FOOT_H = 56
 
@@ -344,8 +348,110 @@ def _cover_surface(app, track, size):
     return app._cover_cache[key]
 
 
+def _skin_surface(app, skn):
+    key = ("skin", skn["id"], app.W, app.H)
+    if key not in app._cover_cache:
+        try:
+            with open(skn["path"], "rb") as f:
+                app._cover_cache[key] = gfx.load_image(f.read(), app.W, app.H)
+        except Exception as e:
+            log("chu de loi: %r" % (e,))
+            app._cover_cache[key] = None
+    return app._cover_cache[key]
+
+
+def _art_surface(app, tr, size):
+    """Anh bia vuong cho chu de: bai trong the = anh roi/nhung; YouTube/Archive/SoundCloud/Radio = anh da tai ve."""
+    if not tr:
+        return None
+    if tr.get("src") == "sd":
+        return _cover_surface(app, tr, size)
+    app.ensure_art(tr)
+    key = ("art", app.tkey(tr), size)
+    if key not in app._cover_cache:
+        data = app._art_bytes(tr)
+        if not data:
+            return None                                  # chua tai xong: lan ve sau thu lai
+        try:
+            app._cover_cache[key] = gfx.load_image(data, size, size)
+        except Exception as e:
+            log("anh bia loi: %r" % (e,))
+            app._cover_cache[key] = None
+    return app._cover_cache[key]
+
+
+def draw_now_skin(scr, app, cv, skn):
+    """Man hinh Dang phat theo chu de Cau2abc: anh nen + o anh bia / ten bai / loi / tien trinh + nut dieu khien."""
+    W, H = app.W, app.H
+    L = skin.layout(skn, W, H)
+    R, C = L["rects"], skn["colors"]
+    ink, muted, acc, bink = C["ink"] + (255,), C["muted"] + (255,), C["accent"] + (255,), C["button_ink"] + (255,)
+    bgs = _skin_surface(app, skn)
+    if bgs is not None:
+        cv.image(bgs, 0, 0)
+    else:
+        cv.rect(0, 0, W, H, C["bg"] + (255,))
+    tr = app.player.current()
+    live = bool(tr and (tr.get("live") or tr.get("src") == "radio"))
+    ax, ay, aw, ah = R["art"]
+    side = min(aw, ah)
+    img = _art_surface(app, tr, side)
+    if img is not None:
+        cv.image(img, ax + (aw - side) // 2, ay + (ah - side) // 2)
+    else:
+        cv.icon("note", ax + aw // 2 - side // 6, ay + ah // 2 - side // 6, side // 3, muted)
+    # ten bai + ca si
+    sx, sy, sw, sh = R["song"]
+    title = tr.get("title", "") if tr else "Chưa phát bài nào"
+    artist = (tr.get("artist", "") if tr else "") or ""
+    tsize = 28 if sh >= 80 else 24
+    y = sy
+    for ln in cv.wrap(title, tsize, sw, 2 if sh >= 84 else 1, bold=True):
+        cv.text(sx, y, ln, tsize, ink, bold=True)
+        y += tsize + 7
+    if artist:
+        cv.text(sx, y + 3, cv.fit(artist, 19, sw), 19, muted)
+    # loi bai hat
+    lx, ly, lw, lh = R["lyrics"]
+    if lh >= 24 and tr:
+        lyr = app.current_lyrics()
+        if lyr and lyr.get("synced"):
+            idx = mc.lyric_index(lyr["synced"], app.pos)
+            rows = max(1, min(4, lh // 30))
+            for k, (txt, cur) in enumerate(skin.lyric_lines(lyr["synced"], idx, rows)):
+                cv.text(lx, ly + k * 30, cv.fit(txt, 21 if cur else 19, lw, bold=cur), 21 if cur else 19,
+                        acc if cur else muted, bold=cur)
+    # tien trinh
+    px, py, pw, ph = R["progress"]
+    by = py + ph // 2 - 4
+    track = tuple(int(C["bg"][i] + (C["ink"][i] - C["bg"][i]) * 0.28) for i in range(3)) + (255,)
+    cv.rect(px, by, pw, 8, track, radius=4)
+    if live:
+        cv.text(px, by + 16, "● TRỰC TIẾP", 16, acc, bold=True)
+    else:
+        frac = max(0.0, min(1.0, (app.pos / app.dur))) if app.dur else 0.0
+        cv.rect(px, by, int(pw * frac), 8, acc, radius=4)
+        cv.circle(px + int(pw * frac), by + 4, 9, ink)
+        cv.text(px, by + 16, fmt_t(app.pos), 16, muted)
+        cv.text(px + pw, by + 16, fmt_t(app.dur), 16, muted, anchor="r")
+    # dieu khien
+    mx, my = W // 2, L["ctl_y"]
+    cv.text(mx - 90, my - 16, "<<", 28, ink, bold=True, anchor="c")
+    cv.text(mx + 90, my - 16, ">>", 28, ink, bold=True, anchor="c")
+    cv.circle(mx, my, 28, acc)
+    cv.icon("pause" if not app.paused else "play", mx - 15, my - 15, 30, bink)
+    cv.text(W // 2, L["hint_y"] - 6, "A tạm dừng · ←/→ bài · L1 chủ đề · R1 kiểu · START lời · X yêu thích · Y playlist · B quay lại",
+            13, muted, anchor="c")
+    if app.now() < app.toast_until and app.toast_txt:
+        cv.rect(W // 2 - 300, H - 130, 600, 44, (0, 0, 0, 220), radius=22)
+        cv.text(W // 2, H - 120, cv.fit(app.toast_txt, 18, 570), 18, WHITE, anchor="c")
+
+
 def draw_now(scr, app, cv):
     W, H = app.W, app.H
+    skn = app.current_skin()
+    if skn:
+        return draw_now_skin(scr, app, cv, skn)
     viz = bool(mc.viz_kind(app.s))                  # LED do mpv ve (khung trong suot de lo nen), khong phai Python
     if not viz:
         backdrop(cv, W, H)
@@ -567,7 +673,7 @@ class NowScreen:
     def draw(self, app, cv):
         draw_now(self, app, cv)
 
-class App(cau2abc_menu.Cau2abcMenu):
+class App:
     def __init__(self, sock=None, mpv=None, pad=None, W=1024, H=768, now=time.time, resolver=None):
         self.W, self.H = W, H
         self.mpv = mpv
@@ -584,8 +690,9 @@ class App(cau2abc_menu.Cau2abcMenu):
         self.toast_txt, self.toast_until = "", 0.0
         self.player = P.Player(self.mpv, self.s, relay_port=PORT,
                                resolver=resolver or self._resolve_yt, now=now,
-                               ia_resolver=self._resolve_ia)
-        self.player.ytdl_resolver = self._resolve_ytdl           # v2.0.6: YouTube Music / SoundCloud
+                               ia_resolver=self._resolve_ia, sc_resolver=self._resolve_sc)
+        self.skins = skin.load()
+        self._radio_fail = 0
         self.last_flush = 0.0
         self._cover_cache = {}
         self._lyr_cache = {}
@@ -597,8 +704,6 @@ class App(cau2abc_menu.Cau2abcMenu):
         self.resume_mode = None                     # None | "keep" (giu trang thai tam dung) | "play" (luon phat)
         self._seek_on_load = 0.0
         self._last_key = None
-        _th = cau2abc_theme.apply(globals(), self.s.get("theme"))   # v2.0.6: giao dien Cau2abc (rong = mac dinh)
-        self.s["theme"] = _th["id"] if _th else ""
         self.stack = [self.home()]
 
     # --------------------------------------------------- tien ich
@@ -697,15 +802,11 @@ class App(cau2abc_menu.Cau2abcMenu):
     def _resolve_yt(self, vid):
         return ytplay.resolve(vid)
 
+    def _resolve_sc(self, url):
+        return ytd.resolve(url)
+
     def _resolve_ia(self, ident):
         return ia.pick_audio_file(ia.fetch(ia.build_meta_url(ident)), ident)
-
-    def _resolve_ytdl(self, src, item_id):              # v2.0.6: yt-dlp (ytm / sc)
-        import cau2abc_ytdlp
-        return cau2abc_ytdlp.resolve(src, item_id)
-
-    def _ui_globals(self):                              # v2.0.6: namespace module nay (cho cau2abc_menu)
-        return globals()
 
     def toast(self, msg, secs=2.5):
         self.toast_txt, self.toast_until = msg, self.now() + secs
@@ -760,13 +861,15 @@ class App(cau2abc_menu.Cau2abcMenu):
     def _play_current(self, i):
         try:
             self.loaded = False
+            self._radio_fail = 0
             self.player.play_index(i)
             self.loaded = True
             self.pos = 0.0
+            self.dur = 0.0
             self.push_now()
         except Exception as e:
             log("phat loi: %r" % (e,))
-            self.toast("Không phát được bài này")
+            self.toast(str(e) if isinstance(e, ytd.YtdlpError) else "Không phát được bài này")
 
     def push_now(self):
         if not any(isinstance(s, NowScreen) for s in self.stack):
@@ -775,6 +878,21 @@ class App(cau2abc_menu.Cau2abcMenu):
 
     def on_eof(self):
         if not self.loaded:
+            return
+        cur = self.player.current()
+        if cur and cur.get("src") == "radio":           # dai radio khong co "het bai": mat luong thi noi lai, khong nhay sang dai khac
+            self._radio_fail += 1
+            if self._radio_fail <= 3:
+                self.toast("Đài mất kết nối, đang nối lại...")
+                try:
+                    self.player.play_index(self.player.idx)
+                    return
+                except Exception as e:
+                    log("noi lai dai loi: %r" % (e,))
+            self.loaded = False
+            self.paused = True
+            self.mpv.set("pause", True)
+            self.toast("Đài đã ngừng phát. Thử lại hoặc chọn đài khác.")
             return
         self.loaded = False
         if not self.player.on_eof():
@@ -796,6 +914,8 @@ class App(cau2abc_menu.Cau2abcMenu):
     def _remote_art_url(tr):
         if tr.get("src") == "ia":
             return ia.cover_url(tr.get("id", ""))
+        if tr.get("src") in ("sc", "radio"):
+            return tr.get("thumb") or ""
         if tr.get("src") == "yt":
             return tr.get("thumb") or ("https://i.ytimg.com/vi/%s/mqdefault.jpg" % tr.get("id", ""))
         return ""
@@ -922,6 +1042,8 @@ class App(cau2abc_menu.Cau2abcMenu):
             self.write_now()
             return True
         pos = float(d.get("pos") or 0)
+        if q[i].get("src") == "radio":
+            pos = 0.0                                   # luong truc tiep khong tua duoc
         self.player.set_queue(q, i)
         self._seek_on_load = pos if pos > 3 else 0.0
         try:
@@ -1013,6 +1135,8 @@ class App(cau2abc_menu.Cau2abcMenu):
         nm, val = ev.get("name"), ev.get("data")
         if nm == "time-pos" and val is not None:
             self.pos = float(val); self.dirty = True
+            if self.pos > 10:
+                self._radio_fail = 0
         elif nm == "duration" and val:
             self.dur = float(val)
             if self._seek_on_load:                     # phat tiep: nhay toi vi tri da luu khi mpv biet thoi luong
@@ -1030,13 +1154,14 @@ class App(cau2abc_menu.Cau2abcMenu):
     def home(self):
         items = [
             Item("Thư viện trong thẻ", "Nhạc trong thư mục Music", act=self.open_library, icon="note"),
-            Item("Tìm bài hát", "Tìm trong thẻ, YouTube, Internet Archive", act=self.open_search, icon="search"),
+            Item("Tìm bài hát", "Tìm trong thẻ, YouTube, YouTube Music, SoundCloud, Archive", act=self.open_search, icon="search"),
             Item("Nhạc Việt mới nhất", "Chọn thể loại", act=self.open_genres, icon="star"),
+            Item("Radio", "Đài Việt Nam, Nhật, Singapore, Malaysia, Mỹ và đài của bạn", act=self.open_radio, icon="note"),
             Item("Yêu thích", "%d bài" % len(self.lists["favorites"]), act=self.open_favorites, icon="heart"),
             Item("Playlist", "%d danh sách" % len(self.lists["playlists"]), act=self.open_playlists, icon="save"),
             Item("Đang phát", "", act=lambda: self.push_now() if self.player.current() else self.toast("Chưa phát bài nào"), icon="play"),
             Item("Ảnh bìa bài hát", "Xem bài nào đã có ảnh bìa trong thẻ nhớ", act=self.open_covers, icon="plus"),
-            Item("Radio & nhạc mạng", self.cau2abc_label(), act=self.open_cau2abc_menu, icon="speaker"),
+            Item("Spotify", "Mở Cau2abc Music (cần tài khoản Spotify Premium)", act=self.open_other_music, icon="play"),
             Item("Cài đặt", "Lặp lại, hẹn giờ, EQ, âm lượng", act=self.open_settings, icon="gear"),
         ]
         return ListScreen("Nghe nhạc", items, hint="A chọn · B thoát")
@@ -1116,19 +1241,137 @@ class App(cau2abc_menu.Cau2abcMenu):
                 self.online_search(text, title="Kết quả: " + text)
         self.push_keys("Tìm bài hát", submit)
 
+    # --------------------------------------------------- radio (v2.0.6)
+    def open_radio(self):
+        items = [Item("Đài Việt Nam", "Danh sách cập nhật từ mạng (radio-browser.info)", act=self.radio_vn, icon="note"),
+                 Item("Tìm đài theo tên", "Tìm trong các đài Việt Nam", act=self.radio_search, icon="search")]
+        for country, tracks in radio.load_country_files():
+            items.append(Item("Đài " + country, "%d đài" % len(tracks), icon="note",
+                              act=(lambda c=country, t=tracks: self.push(self.track_screen("Radio " + c, t)))))
+        items.append(Item("Đài của bạn", "Tự thêm trong data/radio_user.txt", act=self.radio_user, icon="plus"))
+        self.push(ListScreen("Radio", items, hint="A chọn · B quay lại"))
+
+    def radio_vn(self):
+        self.toast("Đang tải danh sách đài...", 2)
+
+        def work():
+            try:
+                tracks = radio.parse_browser(radio.fetch_json(radio.browser_path("top"), ctx=ia.make_ssl_context()))
+                if tracks:
+                    radio.save_cache(RADIO_CACHE_PATH, tracks)
+                    return tracks, False
+            except Exception as e:
+                log("radio vn loi: %r" % (e,))
+            cached = radio.load_cache(RADIO_CACHE_PATH)
+            if cached:
+                return cached, True
+            raise RuntimeError("khong co danh sach dai")
+
+        def done(res):
+            if isinstance(res, Exception):
+                self.toast("Không tải được danh sách đài. Kiểm tra WiFi.")
+                return
+            tracks, stale = res
+            if stale:
+                self.toast("Mất mạng: dùng danh sách đài đã lưu")
+            self.push(self.track_screen("Radio Việt Nam", tracks, empty="Không có đài"))
+        self.bg(work, done)
+
+    def radio_search(self):
+        def submit(text):
+            if not text.strip():
+                return
+            self.pop()
+            self.toast("Đang tìm đài...", 2)
+
+            def work():
+                return radio.parse_browser(radio.fetch_json(radio.browser_path("search", text), ctx=ia.make_ssl_context()))
+
+            def done(res):
+                if isinstance(res, Exception):
+                    self.toast("Không tìm được đài. Kiểm tra WiFi.")
+                elif not res:
+                    self.toast("Không có đài nào tên đó")
+                else:
+                    self.push(self.track_screen("Đài: " + text, res))
+            self.bg(work, done)
+        self.push_keys("Tìm đài", submit)
+
+    def radio_user(self):
+        tracks = radio.load_user_file(RADIO_USER_PATH)
+        if not tracks:
+            if not os.path.exists(RADIO_USER_PATH):
+                try:
+                    os.makedirs(DATA, exist_ok=True)
+                    with open(RADIO_USER_PATH, "w", encoding="utf-8") as f:
+                        f.write(radio.USER_TEMPLATE)
+                except OSError as e:
+                    log("tao radio_user.txt loi: %r" % (e,))
+            self.toast("Thêm đài vào Relax/Music/data/radio_user.txt (Tên | link)", 4)
+            return
+        self.push(self.track_screen("Đài của bạn", tracks))
+
+    # --------------------------------------------------- Spotify: mo Cau2abc Music (khong nhung duoc: Cau2abc dung chuong trinh rieng, can Premium)
+    @staticmethod
+    def other_launcher():
+        import glob
+        cands = [os.path.join(d, "launch.sh") for d in OTHER_DIRS] + sorted(glob.glob("/mnt/SDCARD/Apps/*Retro_Music*/launch.sh"))
+        for p in cands:
+            p = os.path.abspath(p)
+            if os.path.isfile(p):
+                return p
+        return None
+
+    def open_other_music(self):
+        p = self.other_launcher()
+        if not p:
+            self.toast("Chưa cài Cau2abc Music (thư mục Apps/Music_Cau2abc)", 4)
+            return
+        try:
+            os.makedirs(DATA, exist_ok=True)
+            with open(OPEN_OTHER_PATH, "w", encoding="utf-8") as f:
+                f.write(p + "\n")
+        except OSError as e:
+            log("ghi open_other loi: %r" % (e,))
+            self.toast("Không mở được Cau2abc Music")
+            return
+        if self.player.current():                       # nhac cua app nay tam dung, khong de lai dich vu nen phat chong Cau2abc
+            try:
+                self.mpv.set("pause", True)
+            except Exception:
+                pass
+            self.player.stopped = True
+        self.running = False
+
+    # --------------------------------------------------- chu de man hinh Dang phat
+    def current_skin(self):
+        sid = self.s.get("skin", "off")
+        if sid == skin.OFF:
+            return None
+        return skin.by_id(self.skins, sid) or (self.skins[0] if self.skins else None)     # id cu/khong con -> chu de dau tien
+
+    def cycle_skin(self, d=1):
+        new = skin.cycle(self.skins, self.s.get("skin", skin.OFF), d)
+        self.s["skin"] = new
+        self.player.apply_settings()
+        self.save()
+        sk = skin.by_id(self.skins, new)
+        self.toast("Chủ đề: " + (sk["name"] if sk else "Tắt (kiểu LED/Đĩa/Ảnh bìa)"))
+
     # --------------------------------------------------- tim tren 3 nguon
     def online_search(self, q, title):
         self.toast("Đang tìm...", 1.5)
         local = mc.search_tracks(mc.scan_library(self.s["music_root"]), q) if q else []
 
         def work():
-            out = {"local": local, "yt": [], "ia": []}
-            key = None
-            try:
-                key = ytapi.read_key()
-            except Exception:
+            out = {"local": local, "yt": [], "ia": [], "sc": [], "ytm": [], "err": ""}
+
+            def job_yt():
                 key = None
-            if self.s["online_yt"]:
+                try:
+                    key = ytapi.read_key()
+                except Exception:
+                    key = None
                 try:
                     if key:
                         items, _ = ytapi.search_page(key, q, None, order="date")
@@ -1138,22 +1381,47 @@ class App(cau2abc_menu.Cau2abcMenu):
                                   "artist": it.get("channel", "")} for it in items if it.get("vid")]
                 except Exception as e:
                     log("yt tim loi: %r" % (e,))
-            if self.s["online_archive"]:
+
+            def job_ia():
                 try:
                     txt = ia.fetch(ia.build_search_url(q, 12))
                     out["ia"] = [{"id": d["id"], "src": "ia", "title": d["title"], "artist": d["artist"]}
                                  for d in ia.parse_search(txt)]
                 except Exception as e:
                     log("ia tim loi: %r" % (e,))
+
+            def job_ytdlp(kind):
+                try:
+                    out[kind] = ytd.search(kind, q, 10)
+                except Exception as e:
+                    log("%s tim loi: %s" % (kind, e))
+                    out["err"] = str(e) if isinstance(e, ytd.YtdlpError) else out["err"]
+
+            jobs = []
+            if self.s["online_yt"]:
+                jobs.append(job_yt)
+            if self.s["online_archive"]:
+                jobs.append(job_ia)
+            if ytd.available():
+                if self.s.get("online_sc", True):
+                    jobs.append(lambda: job_ytdlp("sc"))
+                if self.s.get("online_ytm", True):
+                    jobs.append(lambda: job_ytdlp("ytm"))
+            ths = [threading.Thread(target=j, daemon=True) for j in jobs]      # tim song song: cham nhat quyet dinh thoi gian cho
+            for t in ths:
+                t.start()
+            for t in ths:
+                t.join(50)
             return out
 
         def done(res):
             if isinstance(res, Exception):
                 self.toast("Không tìm được. Kiểm tra WiFi.")
                 return
-            tracks = res["local"] + res["yt"] + res["ia"]
+            ytm_ids = set(t["id"] for t in res["ytm"])
+            tracks = res["local"] + res["ytm"] + [t for t in res["yt"] if t["id"] not in ytm_ids] + res["sc"] + res["ia"]
             if not tracks:
-                self.toast("Không có kết quả")
+                self.toast(res.get("err") or "Không có kết quả")
                 return
             self.push(self.track_screen(title, tracks))
         self.bg(work, done)
@@ -1244,8 +1512,19 @@ class App(cau2abc_menu.Cau2abcMenu):
             Item("Internet Archive", "Nhạc miễn phí, ít bài tiếng Việt", kind="toggle", group="Nguồn nhạc",
                  on=s["online_archive"], adjust=lambda d: self._set("online_archive", not s["online_archive"]),
                  act=lambda: self._set("online_archive", not s["online_archive"])),
+            Item("SoundCloud", "Tìm nhạc SoundCloud qua yt-dlp", kind="toggle", group="Nguồn nhạc",
+                 on=s["online_sc"], adjust=lambda d: self._set("online_sc", not s["online_sc"]),
+                 act=lambda: self._set("online_sc", not s["online_sc"])),
+            Item("YouTube Music", "Tìm bài hát trên YouTube Music qua yt-dlp", kind="toggle", group="Nguồn nhạc",
+                 on=s["online_ytm"], adjust=lambda d: self._set("online_ytm", not s["online_ytm"]),
+                 act=lambda: self._set("online_ytm", not s["online_ytm"])),
+            Item("Cập nhật yt-dlp", "Chạm A để tải bản mới nhất khi SoundCloud/YouTube Music bị lỗi" if ytd.available()
+                 else "Chưa có yt-dlp: chạm A để tải về", group="Nguồn nhạc", act=self.update_ytdlp),
             Item("Thư mục nhạc", s["music_root"], kind="info", group="Thư viện"),
-            Item("Giao diện Cau2abc", self.theme_label(), act=self.open_themes, group="Hiển thị"),
+            Item("Chủ đề Đang phát", "←/→ đổi chủ đề kiểu máy nghe nhạc cổ (hoặc L1 khi đang phát)", kind="choice", group="Hiển thị",
+                 options=[(skin.by_id(self.skins, s["skin"]) or {"name": "Tắt"})["name"]], value=0,
+                 adjust=lambda d: self._set("skin", skin.cycle(self.skins, s["skin"], d)),
+                 act=lambda: self._set("skin", skin.cycle(self.skins, s["skin"], 1))),
             Item("Kiểu hiển thị", "Đang phát: LED, đĩa hoặc ảnh bìa", kind="choice", group="Hiển thị",
                  options=["LED", "Đĩa", "Ảnh bìa"], value=VIEW_CHOICES.index(s["view"]) if s["view"] in VIEW_CHOICES else 0,
                  adjust=lambda d: self._set("view", cyc(list(VIEW_CHOICES), s["view"], d)),
@@ -1273,6 +1552,20 @@ class App(cau2abc_menu.Cau2abcMenu):
                  on=s["lyrics_online"], adjust=lambda d: self._set("lyrics_online", not s["lyrics_online"]),
                  act=lambda: self._set("lyrics_online", not s["lyrics_online"])),
         ]
+
+    def update_ytdlp(self):
+        self.toast("Đang tải yt-dlp...", 3)
+
+        def work():
+            return ytd.update(ctx=ia.make_ssl_context())
+
+        def done(res):
+            if isinstance(res, Exception):
+                self.toast(str(res) if isinstance(res, ytd.YtdlpError) else "Không cập nhật được yt-dlp")
+            else:
+                self.toast("Đã cập nhật yt-dlp (%d KB)" % (res // 1024))
+            self._refresh_settings()
+        self.bg(work, done)
 
     def _refresh_settings(self):
         scr = self.screen()
@@ -1344,6 +1637,8 @@ class App(cau2abc_menu.Cau2abcMenu):
                 self.s["lyrics"] = not self.s.get("lyrics", True)
                 self.save()
                 self.toast("Lời bài hát: " + ("bật" if self.s["lyrics"] else "tắt"))
+            elif name == "l1":                          # L1: doi chu de Cau2abc
+                self.cycle_skin(1)
             elif name == "r1":                          # R1: doi kieu hien thi
                 self.s["view"] = VIEW_CHOICES[(VIEW_CHOICES.index(self.s["view"]) + 1) % len(VIEW_CHOICES)] \
                     if self.s.get("view") in VIEW_CHOICES else VIEW_CHOICES[0]

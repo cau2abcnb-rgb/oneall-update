@@ -1,4 +1,4 @@
-TikTok By Cau2abc - Trimui Brick Pro   (v7.3)
+TikTok By Cau2abc - Trimui Brick Pro   (v6.6)
 =============================================
 CAI DAT: xoa ban cu, chep thu muc TikTokLite vao /mnt/SDCARD/Apps/ . Can WiFi.
 Tu dong tim python3 (Apps/tctmusic/pyruntime) va mpv (RomCloud, WPE...).
@@ -9,8 +9,7 @@ DIEU KHIEN
   Can trai/phai      Tua 5s           Can len/xuong, L2/R2  Video truoc/sau
   A  Tam dung/phat   X  Thich (tim)   L1  Binh luan         R1  Tac gia (theo doi, tai, chia se)
   Y  Menu chinh      Start  Tim kiem (ban phim Telex tieng Viet)
-  Select  Chon cac thanh (tab dau / cot nut phai / thanh tab day)   Select+L2 Tai lai   Select+X Theo doi nhanh   Select+A Tat tieng
-  Tro giup phim: Y > Tro giup phim
+  Select  Tro giup   Select+L2 Tai lai   Select+X Theo doi nhanh   Select+A Tat tieng
   Can phai len/xuong Am luong      B hoac Menu (2 lan)  Thoat
 
 CHUC NANG: Danh cho ban, Dang theo doi, Kham pha chu de, Tim kiem (tu khoa / @tacgia / #hashtag),
@@ -45,9 +44,4 @@ v7.1: (One All v2.0.1) doi ten NXT_Retro_BrickTok -> TikTok_Cau2abc, chu "BrickT
 
 v7.2: (One All v2.0.4) giao dien kieu TikTok: tab Dang theo doi | Danh cho ban tren dau, cot nut ben phai (avatar +, tim, binh luan, luu, chia se), chu thich goc duoi trai, thanh tab day co nut giua tim kiem. Cai dat gom 6 tab: Hinh anh, Phat, Giao dien, Nguon, Du lieu, Tai khoan. Doi kieu trong Cai dat > Giao dien > Kieu hien thi.
 
-v7.3: DIEU KHIEN DUOC CAC THANH kieu TikTok bang tay cam. Nhan Select de vao che do chon thanh (co khung sang quanh nut dang chon):
-  Can len/xuong/trai/phai = di chuyen giua tab dau (Dang theo doi, Danh cho ban, Tim kiem), cot nut phai (avatar +, tim, binh luan, luu, chia se, dia nhac)
-  va thanh tab day (Trang chu, Kham pha, Tim kiem, Da thich, Ho so).   A = chon.   X = thich nhanh.   B hoac Select = ve video.   L2/R2 van doi video.
-  Avatar: chua theo doi thi A = theo doi (dau +), dang theo doi thi A = mo ho so tac gia.  Luu = tai video ve may.  Dia nhac = tim video cung nhac.
-  Thanh tab day sang dung tab theo nguon dang xem (Da thich, Kham pha, Ho so). Chi ap dung kieu hien thi TikTok (Cai dat > Giao dien); cac kieu khac Select van mo tro giup.
-  Video doc co bang den hai ben: cot nut phai nam NGOAI video (trong vung den, khong de len hinh), bang phim thu gon sang ben canh. Video ngang van de len video.
+v7.3: (One All v2.0.7, ban va) dieu khien duoc thanh tab: Select+Trai/Phai = Ban be | Dang theo doi | Danh cho ban (Ban be va Dang theo doi la CUA TAI KHOAN dang nhap, lay qua resolver BrickTok nhu giao dien goc); Select+L1/R1 = Trang chu / Ban be / Da thich / Ho so (tab sang theo trang dang xem); Select+Y = Luu (tai video). TikTok Cau2abc (BrickTok) mac dinh mo bang giao dien TikTok Lite nay, dung chung userdata/phien dang nhap/cau hinh cua BrickTok; muon giao dien goc: Cai dat > Tai khoan > "Giao dien khi mo TikTok Cau2abc" = BrickTok goc. Khong co TikTok Lite hoac Lite loi thi tu chay bricktok.elf nhu cu.

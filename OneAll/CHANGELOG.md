@@ -1,16 +1,41 @@
 # Changelog
 
+## v2.0.7
+**Chọn con vật Chim / Phượng / Rồng (có đủ biểu cảm)** - `oneall` và `chimbay` được dịch lại cho phần này:
+- **Cài đặt > Giao diện > "Con vật bay ở menu máy"**: Chim · Phượng · Rồng (◄ ► hoặc A, xoay vòng). **Chim trong app đổi ngay** (ổ báo lỗi, khung chat, thẻ Tổng quản); **chim ngoài menu máy** đổi sau khi thoát One All (lúc đó `launch.sh` bật lại `chimbay`).
+- **Phượng nay là chim lông cầu vồng** (thay hình phượng hoàng cũ): sprite `chimbay/fly_phuong.raw` tạo từ ảnh nền trắng bằng `python3 tools/make_phuong_from_image.py <ảnh>` (tách nền, bóp mép, đặt vào khung 161x128). Con này không có cánh để vỗ nên ở menu máy bay kiểu "không đập cánh, nhấp nhô" như rồng (`chimbay.c`).
+- **Rồng và Phượng có đủ 6 biểu cảm như chim** (vui, nháy mắt, buồn, chán, nghĩ, nói/lo lắng) ở `assets/bird/{rong,phuong}_*.png`: đổi mắt (nhắm cười, mi xệ, lim dim, nhìn lên), miệng (há / khép mếu), giọt lệ, "zZ" và bong bóng nghĩ; "nói" há miệng, xen kẽ với "buồn" để nhép miệng khi báo lỗi. Dựng lại bằng `python3 tools/make_bird_skins.py`. Thiếu ảnh của con vật thì dùng ảnh chim cùng biểu cảm (không vẽ vòng tròn trống).
+- Tên mặc định của con vật trong chat theo lựa chọn: **Chim AThu / Phượng AThu / Rồng AThu** (tên bạn tự đặt vẫn được ưu tiên).
+- **Lựa chọn không bị mất khi cập nhật hoặc chép đè**: gói không còn kèm `chimbay/skin` mà kèm `chimbay/skin.default` (= `rong`, mặc định của bản cài mới). File `skin` chỉ do bạn chọn trong app (chọn Chim thì ghi rõ `chim`, không xóa file). `scripts/ota.sh` giữ lại `chimbay/skin`, `off`, `nosweep` khi cập nhật.
+- Sửa `chimbay.c`: nếu thiếu/hỏng `fly_rong.raw` hay `fly_phuong.raw` thì dùng chim **và** thông số cánh của chim (trước đây chim bị áp thông số cánh rồng/phượng). Ghi dòng `con vat: <tệp ảnh>` vào `chimbay.err`.
+- Gói có thư mục `System/starts/03_oneall_chim.sh` ở gốc zip như README đã nói; đặt lại quyền chạy cho `bin/mpv` và các file Cau2abc. `tools/check_release.sh` kiểm thêm ảnh biểu cảm, `skin.default`, và cấm gói kèm `chimbay/skin`.
+- Kiểm thử mới: `tests/skin_test.sh` (18 ảnh biểu cảm; nhận dạng đúng bộ ảnh theo màu; app 90 kiểm tra gọi đúng mã Cài đặt và nạp thật từng ảnh; chim menu thật trên màn hình giả 7 ca) và `tests/ota_skin_test.sh` (11 kiểm tra). Chưa thử trên máy Brick thật.
+
+**Bản vá giao diện TikTok (TikTok Lite và launcher Cau2abc):**
+- **Thanh tab điều khiển được bằng phím** (TikTok Lite, kiểu TikTok): **Select + Trái/Phải** = tab trên cùng "Bạn bè | Đang theo dõi | Dành cho bạn"; **Select + L1/R1** = thanh dưới Trang chủ / Bạn bè / Đã thích / Hồ sơ (tab sáng theo trang đang xem, trước đây "Trang chủ" luôn sáng); **Select + Y** = Lưu (tải video về máy). Nút giữa/kính lúp vẫn là **Start**, tim **X**, bình luận **L1**, tác giả/chia sẻ **R1**. Bảng phím hai bên và "Trợ giúp phím" đã cập nhật.
+- **Bạn bè và Đang theo dõi của TÀI KHOẢN TikTok đã đăng nhập** (tính năng của giao diện gốc BrickTok, nay có trong giao diện TikTok): gọi resolver `bricktok-resolver` đúng như `bricktok.elf` (`/feed?collection=friends|following`, thu thập nền rồi hỏi lại bằng `cache_only=1`), dùng chung phiên QR. Chưa đăng nhập: "Đang theo dõi" dùng danh sách tác giả theo dõi trên máy, "Bạn bè" báo cần đăng nhập. Nếu TikTok không cung cấp mục này cho phiên web thì hiện thông báo tiếng Việt rõ ràng (resolver có cờ `friends_not_exposed`). Chẩn đoán: `data/bricktok/btcore_debug.log`.
+- **TikTok Cau2abc (BrickTok) mở bằng giao diện TikTok Lite theo mặc định.** `bricktok.elf` không có mã nguồn nên không sửa được; phần engine (resolver, đăng nhập QR, phiên, cấu hình, `userdata`) giữ nguyên và dùng chung, chỉ phần hiển thị đổi sang giao diện kiểu TikTok. Không có TikTok Lite hoặc Lite thoát lỗi thì tự chạy `bricktok.elf` như cũ.
+- Quay lại giao diện BrickTok gốc: Cài đặt > Tài khoản > "Giao diện khi mở TikTok Cau2abc" = BrickTok gốc (tạo `userdata/classic_ui`), hoặc Tài khoản TikTok > "Giao diện gốc TikTok Brick", hoặc đặt `BT_CLASSIC=1`.
+- Thêm `tests/tiktok_nav_test.py` (34 kiểm tra), `tests/tiktok_collection_test.py` (13 kiểm tra, resolver giả) và `tests/tiktok_launch_redirect_test.sh` (8 kiểm tra). Chưa thử trên máy Brick thật.
+- Đổi tên: dòng ghi chú v2.0.2 ở dưới đã ghi `@CAU2ABC.PLAYER`.
+- **Chim ngoài menu máy (chimbay): nền khung chữ TRONG SUỐT thật.** Trước đây khung là nền trắng đặc (chỉ mờ 22% toàn bộ nên vẫn che kín icon app phía sau). Nay nền kính tối chỉ ~39% đặc (còn ~30% sau hệ số `BUB_ALPHA` 0.78), viền sáng mảnh, chữ trắng có viền đen mảnh nên đọc được trên mọi nền. Chỉ đổi `chimbay/bubble.raw` (dựng bằng `tools/make_bubbles.py`), **không dịch lại binary `chimbay`**; `tests/chimbay_test.c` vẫn 51/51.
+- **Mặc định chim tự bay ra mục Apps của menu máy ngay khi bật máy**, không cần mở/thoát One All trước. `chimbay/boot_hook.sh` (tự tìm One All trong `Apps/`, `App/`, `Tools/*/*.pak`) được chép vào `System/starts/03_oneall_chim.sh` mỗi lần mở One All; `launch.sh` tạo thư mục `System/starts` nếu chưa có và thay hook cũ (đường dẫn cứng). Gói có sẵn `System/starts/03_oneall_chim.sh` ở gốc zip: chép thư mục `System` vào gốc thẻ SD là chim bay từ lần bật máy đầu tiên. Tắt chim: tạo file `chimbay/off`. Chỉ có tác dụng nếu firmware thật sự chạy các script trong `System/starts` lúc khởi động (như tính năng RAM ảo tự bật); chưa thử trên máy thật.
+- Thêm `tests/chim_boot_hook_test.sh` (11 kiểm tra: ba kiểu bố trí thư mục, không có One All, file `off`, `launch.sh` tạo hook, thay hook cũ, độ trong suốt của `bubble.raw`).
+
+**Đổi tên Cau2abc:**
+- Đổi tên: mọi chỗ ghi tên cũ trong v2.0.6 (chữ hiển thị, tên tệp, tên chủ đề, mã nguồn, tài liệu, kiểm thử) đã thay bằng **Cau2abc**. Tên chủ đề đầu tiên là "Original Cau2abc"; mã chủ đề đổi từ `nxt00..nxt35` sang `c2a00..c2a35`; `LICENSE_NXT_MIT.txt` -> `LICENSE_MIT.txt`; `tests/music_v206_test.py` -> `tests/music_v207_test.py`.
+- Mục "Spotify" mở **Cau2abc Music** nếu có ở `Apps/Music_Cau2abc` hoặc `Relax/Music_Cau2abc` (vẫn nhận thư mục `*Retro_Music*` của bản cài cũ). Cài đặt cũ đang chọn chủ đề `nxt..` tự chuyển về chủ đề đầu tiên.
+- Giữ lại nguyên văn dòng bản quyền MIT trong `Relax/Music/LICENSE_MIT.txt` (giấy phép MIT bắt buộc giữ).
+- Chỉ đổi tên và số phiên bản; không đổi chức năng nào khác của v2.0.6.
+
 ## v2.0.6
-- Nghe nhạc (Thư giãn) thêm mục **Radio & nhạc mạng** ở cuối menu chính (9 mục; **Cài đặt** nằm cuối, cuộn xuống để thấy):
-  - **Radio**: 4 quốc gia (Hoa Kỳ, Nhật Bản, Malaysia, Singapore), 93 đài lấy từ dữ liệu của Cau2abc Retro Music. Đài phát trực tiếp, không cần gói phụ.
-  - **YouTube Music** và **SoundCloud**: tìm bài công khai và phát qua yt-dlp. Cần gói phụ `ytdlp/` (xem bên dưới); chưa có gói thì mục báo "Cần gói yt-dlp".
-- Cài đặt > **Giao diện Cau2abc**: 34 giao diện nền tối của Cau2abc Retro Music (đổi màu nền, chữ, nhấn). Chọn **Mặc định One All** để trở về giao diện cũ. 16 giao diện nền sáng không đưa vào vì app dùng chữ sáng cố định.
-- Gói phụ `ytdlp/` (phát hành riêng, KHÔNG nằm trong gói cập nhật OTA vì rất lớn): binary yt-dlp của Cau2abc và plugin SoundCloud. Giải nén vào thư mục One All.
-- Mã v2.0.5 giữ nguyên; chỉ thêm module mới (`cau2abc_radio.py`, `cau2abc_theme.py`, `cau2abc_ytdlp.py`, `cau2abc_menu.py`) và vài dòng nối trong `ui.py`, `player.py`, `music_core.py`.
-- Spotify: chưa đưa vào. Bản Cau2abc cần tài khoản Spotify Premium và ghép đôi thiết bị; chưa kiểm tra được trên máy.
-- `oneall` và `chimbay`: chỉ đổi chuỗi phiên bản (cùng độ dài), không biên dịch lại.
-- Kiểm thử: `tests/cau2abc_music_test.py` (70 kiểm tra) và các bộ test Nghe nhạc cũ đều đạt trên máy tính.
-- Chưa thử trên máy Brick thật.
+App **Nghe nhạc** (Thư giãn) học thêm từ Cau2abc Music. Toàn bộ mã còn lại của v2.0.5 giữ nguyên.
+- **Radio** (mục mới trên màn hình chính): Đài Việt Nam (danh sách tải từ radio-browser.info, lưu bản sao để dùng khi mất mạng), Tìm đài theo tên, đài Nhật / Singapore / Malaysia / Mỹ (đi kèm), và đài của bạn (`data/radio_user.txt`, mỗi dòng `Tên | link`). Đài hỗ trợ yêu thích và playlist; mất luồng thì tự nối lại tối đa 3 lần, không nhảy sang đài khác.
+- **SoundCloud và YouTube Music qua yt-dlp**: kết quả của Tìm bài hát gộp thêm hai nguồn này (tìm song song, không trùng với YouTube). Đi kèm yt-dlp bản Python thuần (3 MB, `bin/yt-dlp`, chạy bằng python3 của runtime); Cài đặt > Cập nhật yt-dlp tải bản mới về `data/bin/yt-dlp` khi YouTube đổi giao thức. Có công tắc tắt từng nguồn trong Cài đặt > Nguồn nhạc.
+- **36 chủ đề Cau2abc** cho màn hình Đang phát (cassette, radio cổ, máy quay đĩa, Walkman...): ảnh nền + ảnh bìa + tên bài + lời đồng bộ + thanh tiến trình theo đúng bố cục của chủ đề. Mặc định bật chủ đề "Original Cau2abc". Bấm **L1** khi đang phát để đổi chủ đề, hoặc Cài đặt > Chủ đề Đang phát; chọn "Tắt" để quay lại kiểu LED / Đĩa / Ảnh bìa cũ.
+- **Spotify**: không nhúng được (Cau2abc dùng chương trình đóng riêng và cần Spotify Premium). Mục "Spotify" trên màn hình chính mở Cau2abc Music nếu đã cài ở `Apps/Music_Cau2abc` hoặc `Relax/Music_Cau2abc`; nhạc đang phát của app Nghe nhạc được tạm dừng.
+- Dịch lại `oneall` (số phiên bản). Thêm `tests/music_v207_test.py` (117 kiểm tra). Sửa 2 bài kiểm tra cũ cho khớp màn hình chính mới (10 mục) và chủ đề mặc định.
+- Chưa thử trên máy Brick thật. Chưa kiểm tra được trực tiếp: tìm/phát SoundCloud và YouTube Music (cần mạng ngoài), radio-browser.info, mở Cau2abc Music từ Nghe nhạc.
 
 ## v2.0.5
 - Chim AThu trên menu máy: khung chữ **mờ đi một chút** (độ đặc 78%) nên vẫn thấy các app phía sau, không che kín nữa.
@@ -34,7 +59,7 @@
 - Chim đậu trên ô One All hiện "Đang suy nghĩ....", quét xong báo: ổn / đã sửa lỗi nhỏ / lỗi khó báo chủ nhân (`chimbay/bubble.raw`).
 - Sau khi báo kết quả, chim hiện câu gợi ý, đổi mỗi 5 giây (sửa câu ở `tools/make_bubbles.py`).
 - Chat với chim: nút "Sửa lỗi giúp tôi" (thay "Mẹo tiết kiệm pin") hoặc gõ "sửa lỗi": sửa lỗi đơn giản thật, kiểm tra lại rồi mới báo; không cần AI. `oneall` được dịch lại.
-- Sửa sót của v2.0.1: chỉ tên mặc định được đổi, hồ sơ đã lưu vẫn hiện `@nxt.player`. Launcher TikTok Cau2abc giờ đổi luôn trong `state.json`.
+- Sửa sót của v2.0.1: chỉ tên mặc định được đổi, hồ sơ đã lưu vẫn hiện `@CAU2ABC.PLAYER`. Launcher TikTok Cau2abc giờ đổi luôn trong `state.json`.
 - Sửa theo video: bong bóng nhỏ lại, chỉ hiện "Suy nghĩ...." và câu ngẫm đời (thay cho báo kết quả/gợi ý); vẽ bù ngay khi menu máy đè lên để bớt nhấp nháy; đường bay giữ trong vùng Apps.
 - Quay lại mục Apps: chim bay ra ngay nếu ô One All ở đúng chỗ cũ.
 - Bớt khựng: nhớ PID của MainUI, không quét cả `/proc` mỗi 0,5 giây.

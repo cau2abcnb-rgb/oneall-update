@@ -2,6 +2,26 @@
 # TikTok Cau2abc (TikTok Brick) 2.0 StatusFix1 / Stock (+OneAll v1.9.8: start-action open / then=open)
 cd "$(dirname "$0")" || exit 1
 PAK_DIR=$(pwd)
+# ---- OneAll v2.0.7b: giao diện mặc định = TikTok Lite (kiểu TikTok) ----------------------------------------------
+# bricktok.elf (giao diện gốc) không có mã nguồn nên không sửa được; engine BrickTok (resolver, đăng nhập QR, phiên, cấu hình,
+# userdata) GIỮ NGUYÊN, chỉ đổi phần hiển thị: mở TikTok Lite dùng chung userdata này. Không có TikTok Lite, hoặc lỗi -> chạy bricktok.elf như cũ.
+# Vào giao diện gốc: Cài đặt > Tài khoản > "Giao diện khi mở TikTok Cau2abc" = BrickTok gốc (tạo userdata/classic_ui),
+# hoặc BT_CLASSIC=1, hoặc Tài khoản TikTok > Giao diện gốc TikTok Brick (start-action open).
+BT_PRE_DATA="${BT_DATA_DIR:-$PAK_DIR/userdata}"
+BT_LITE=
+if [ -z "$BT_CLASSIC" ] && [ ! -f "$BT_PRE_DATA/start-action" ] && [ ! -f "$BT_PRE_DATA/classic_ui" ]; then
+ for BT_LC in "$PAK_DIR/.." "$PAK_DIR/../OneAll/Relax/TikTokLite" /mnt/SDCARD/Apps/OneAll/Relax/TikTokLite; do
+  if [ -f "$BT_LC/launch.sh" ] && [ -f "$BT_LC/ui.py" ]; then BT_LITE=$(cd "$BT_LC" && pwd); break; fi
+ done
+ [ -n "$BT_LITE" ] && [ -f "$BT_LITE/data/bricktok/classic_ui" ] && BT_LITE=
+fi
+if [ -n "$BT_LITE" ]; then
+ mkdir -p "$BT_PRE_DATA" 2>/dev/null
+ printf 'launcher v2.0.7b mo giao dien TikTok Lite: %s\n' "$BT_LITE" >> "$BT_PRE_DATA/tiktok.log" 2>/dev/null
+ sh "$BT_LITE/launch.sh"; BT_LRC=$?
+ [ "$BT_LRC" = 0 ] && exit 0
+ printf 'launcher v2.0.7b TikTok Lite thoat ma=%s -> chay giao dien BrickTok goc\n' "$BT_LRC" >> "$BT_PRE_DATA/tiktok.log" 2>/dev/null
+fi
 export BT_ROM=stock
 BTK_RUNTIME=/mnt/SDCARD/Apps/BTK
 # Matched private SDL 2.26.1 has the TrimUI mali framebuffer backend.
@@ -30,9 +50,9 @@ for BT_MK in "$BT_WEB_SESSION_DIR" "$DATA/native-core"; do
   exit 2
  fi
 done
-# v2.0.2: hồ sơ lưu từ bản cũ (state.json) còn "@nxt.player" -> đổi sang cau2abc.player, giữ bản gốc ở state.json.oneall.bak
+# v2.0.2: hồ sơ lưu từ bản cũ (state.json) còn tên cũ của trình phát -> đổi sang @cau2abc.player, giữ bản gốc ở state.json.oneall.bak
 BT_ST="$DATA/state.json"
-if [ -f "$BT_ST" ] && grep -qi 'nxt\.player' "$BT_ST" 2>/dev/null; then
+if [ -f "$BT_ST" ] && grep -qi '[n][x][t]\.player' "$BT_ST" 2>/dev/null; then
  [ -e "$BT_ST.oneall.bak" ] || cp "$BT_ST" "$BT_ST.oneall.bak" 2>/dev/null
  if sed 's/[Nn][Xx][Tt]\.[Pp][Ll][Aa][Yy][Ee][Rr]/cau2abc.player/g' "$BT_ST" > "$BT_ST.tmp" 2>/dev/null && [ -s "$BT_ST.tmp" ]; then mv -f "$BT_ST.tmp" "$BT_ST" && bt_log "launcher profile_handle -> cau2abc.player"
  else rm -f "$BT_ST.tmp"; fi
@@ -241,7 +261,7 @@ login_cache_fresh(){
 
 # The full installer has its own loader and SDL/font/image libraries. Keep
 # the ROM's hardware SDL preferred over the supplied fallback, as in run-web.
-# This also avoids requiring another NXT application to provide shared libs.
+# This also avoids requiring another Cau2abc application to provide shared libs.
 run_native_gui(){
  if [ -r "$BTK_RUNTIME/runtime-prepare.sh" ]; then
   /bin/sh "$BTK_RUNTIME/runtime-prepare.sh" gui >> "$DATA/tiktok.log" 2>&1 || exit 79

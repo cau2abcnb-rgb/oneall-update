@@ -68,9 +68,17 @@ copy_items(){ # $1 nguồn, $2 đích ; chép từng mục theo kiểu "chép t�
         rm -rf "$OTA/relax_user"; mkdir -p "$OTA/relax_user"
         for u in "$DST/Relax"/*/data; do [ -d "$u" ] || continue; id=$(basename "$(dirname "$u")"); mkdir -p "$OTA/relax_user/$id"; cp -a "$u" "$OTA/relax_user/$id/"; done
       fi
+      if [ "$n" = chimbay ] && [ -d "$DST/chimbay" ]; then # v2.0.7: giữ lựa chọn của người dùng trong chimbay/ (skin = con vật đã chọn; off, nosweep = công tắc tắt chim / tắt quét)
+        rm -rf "$OTA/chim_user"; mkdir -p "$OTA/chim_user"
+        for u in skin off nosweep; do [ -f "$DST/chimbay/$u" ] && cp -a "$DST/chimbay/$u" "$OTA/chim_user/"; done
+      fi
       rm -rf "${DST:?}/$n"
     fi
     mv -f "$DST/$n.oneall_new" "$DST/$n" || return 1
+    if [ "$n" = chimbay ] && [ -d "$OTA/chim_user" ]; then # trả lựa chọn của người dùng về (ưu tiên hơn file cùng tên trong gói)
+      for u in skin off nosweep; do [ -f "$OTA/chim_user/$u" ] && cp -a "$OTA/chim_user/$u" "$DST/chimbay/$u"; done
+      rm -rf "$OTA/chim_user"
+    fi
     if [ "$n" = Relax ] && [ -d "$OTA/relax_user" ]; then # trả data/ người dùng về; file cùng tên được ưu tiên bản của người dùng
       for u in "$OTA/relax_user"/*; do [ -d "$u/data" ] || continue; id=$(basename "$u"); [ -d "$DST/Relax/$id" ] || continue; mkdir -p "$DST/Relax/$id/data"; cp -a "$u/data/." "$DST/Relax/$id/data/"; done
       rm -rf "$OTA/relax_user"

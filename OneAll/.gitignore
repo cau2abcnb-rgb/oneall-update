@@ -35,3 +35,8 @@ Relax/Music/data/last.json
 Relax/Music/data/player.pid
 Relax/Music/data/handover
 Relax/Music/data/control.txt
+
+# Lựa chọn con vật / công tắc chim của người dùng (gói chỉ kèm chimbay/skin.default)
+chimbay/skin
+chimbay/off
+chimbay/nosweep

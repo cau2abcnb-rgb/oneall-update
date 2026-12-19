@@ -113,13 +113,17 @@ if [ -f "$APP_DIR/scripts/fw.sh" ] && [ "$#" -eq 0 ]; then
 fi
 # Bản sao log ở gốc thẻ SD để dễ lấy khi cần gửi báo lỗi.
 cp "$LOG" "$DBG" 2>/dev/null
-# Thoát One All: thả chim bay ra menu máy. Có System/starts thì tự bay cả khi vừa bật máy.
+# Chim bay ra menu máy (mục Apps) khi thoát One All, và MẶC ĐỊNH cũng tự bay ngay khi bật máy: chép chimbay/boot_hook.sh vào
+# System/starts (v2.0.7: tạo thư mục nếu chưa có; bỏ điều kiện "phải có sẵn System/starts" và "chỉ sau khi thoát One All lần đầu").
+if [ -f "$APP_DIR/chimbay/boot_hook.sh" ]; then
+  mkdir -p "$ONEALL_SD/System/starts" 2>/dev/null
+  if [ -d "$ONEALL_SD/System/starts" ] && ! cmp -s "$APP_DIR/chimbay/boot_hook.sh" "$ONEALL_SD/System/starts/03_oneall_chim.sh" 2>/dev/null; then
+    cp "$APP_DIR/chimbay/boot_hook.sh" "$ONEALL_SD/System/starts/03_oneall_chim.sh" 2>/dev/null
+    chmod +x "$ONEALL_SD/System/starts/03_oneall_chim.sh" 2>/dev/null
+  fi
+fi
 if [ "$#" -eq 0 ] && [ -f "$APP_DIR/chimbay/start.sh" ]; then
   rm -f "$APP_DIR/.guard/prey.away"
   sh "$APP_DIR/chimbay/start.sh"
-  if [ -d "$ONEALL_SD/System/starts" ]; then
-    printf '#!/bin/sh\nsh "%s/chimbay/start.sh"\n' "$APP_DIR" > "$ONEALL_SD/System/starts/03_oneall_chim.sh"
-    chmod +x "$ONEALL_SD/System/starts/03_oneall_chim.sh" 2>/dev/null
-  fi
 fi
 exit $RC

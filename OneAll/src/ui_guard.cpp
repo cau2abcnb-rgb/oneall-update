@@ -40,7 +40,11 @@ SDL_Texture* UI::birdTexFor(int mood){
   mood=std::clamp(mood,0,5);if(birdTex_[mood])return birdTex_[mood];
   const Uint32 now=SDL_GetTicks()?SDL_GetTicks():1;if(birdTried_[mood]&&now-birdTried_[mood]<30000)return nullptr;
   birdTried_[mood]=now;Image img;std::string err;
-  if(!loadPngFile(appHome()+"/assets/bird/bird_"+kBirdNames[mood]+".png",img,err))return nullptr;
+  static const char* const kBirdPrefix[3]={"bird","phuong","rong"};const int sk=std::clamp(birdSkin_,0,2);
+  const std::string dir=appHome()+"/assets/bird/";
+  bool ok=loadPngFile(dir+kBirdPrefix[sk]+"_"+kBirdNames[mood]+".png",img,err);
+  if(!ok&&sk!=0)ok=loadPngFile(dir+"bird_"+kBirdNames[mood]+".png",img,err);   // thiếu ảnh của skin: dùng ảnh chim cùng biểu cảm
+  if(!ok)return nullptr;
   birdTex_[mood]=textureFromImage(img);birdW_[mood]=img.w;birdH_[mood]=img.h;return birdTex_[mood];
 }
 void UI::dropBird(){for(int i=0;i<6;i++){if(birdTex_[i]){SDL_DestroyTexture(birdTex_[i]);birdTex_[i]=nullptr;}birdTried_[i]=0;}}
@@ -49,7 +53,7 @@ void UI::drawBird(SDL_Rect box,int mood,double angle){
   if(!t){panel(box,box.h/2,TH.card);return;}                         // thiếu sprite: vẽ vòng tròn thay thế
   const int bw=birdW_[mood],bh=birdH_[mood];if(bw<=0||bh<=0)return;
   double s=std::min(double(box.w)/bw,double(box.h)/bh);int w=(int)std::lround(bw*s),h=(int)std::lround(bh*s);
-  SDL_Rect d{box.x+(box.w-w)/2,box.y+(box.h-h)/2+dyOff_,w,h};SDL_RenderCopyEx(renderer_,t,nullptr,&d,angle,nullptr,SDL_FLIP_NONE);
+  SDL_FRect d{box.x+(box.w-w)/2.0f,box.y+(box.h-h)/2.0f+dyOff_,(float)w,(float)h};SDL_RenderCopyExF(renderer_,t,nullptr,&d,angle,nullptr,SDL_FLIP_NONE);
 }
 // Tâm trạng: đang nghĩ (chờ AI) > buồn (có lỗi) > chán (lâu không bấm gì) > vui (thỉnh thoảng nháy mắt)
 int UI::birdMood(){
@@ -68,9 +72,10 @@ std::string UI::birdSays(int mood){
   return "Mình đang vui! Hỏi gì cũng được.";
 }
 void UI::drawBirdHeader(){
-  if(alertOn_){drawNest();return;}                                  // v1.8.1: chim đang bay đi báo lỗi, ổ trống
+  if(alertOn_){drawNest();return;}
+  if(page_!=0&&!birdFocus_)return;                                   // tab khác Dashboard: ẩn chim                                  // v1.8.1: chim đang bay đi báo lỗi, ổ trống
   const int mood=birdMood();const Uint32 now=SDL_GetTicks();
-  const double amp=mood==kBored?0.0:(mood==kSad?1.0:2.0),per=mood==kSad?700.0:(mood==kThink?180.0:340.0);
+  const double amp=0.0,per=mood==kSad?700.0:(mood==kThink?180.0:340.0);
   SDL_Rect r=birdRect_;r.y+=(int)std::lround(std::sin(now/per)*amp);
   {const int keepDy=dyOff_;dyOff_=0;drawNest();dyOff_=keepDy;}   // ổ luôn hiện, chim đậu trên ổ (bản vá: v1.8.1 thiếu ổ khi chim bình thường)
   if(birdFocus_)panel({birdRect_.x-8,birdRect_.y-4,birdRect_.w+16,birdRect_.h+8},16,TH.selStrong);
@@ -268,9 +273,10 @@ void UI::drawBirdAlert(){
   const bool speaking=!thinking&&shown<body.size();
   const int mood=thinking?kThink:((speaking&&((now/130)%2==0))?kTalk:kSad);   // nhép miệng khi đang nói
   // chim: vỗ cánh (co giãn nhẹ), nghiêng theo hướng bay
-  const double flap=1.0+0.05*std::sin(now/45.0);
-  const int bw0=(int)std::lround(birdRect_.w*p.scale*(p.flying?2.0-flap:1.0)),bh0=(int)std::lround(birdRect_.h*p.scale*(p.flying?flap:1.0));
+
+  const int bw0=(int)std::lround(birdRect_.w*p.scale),bh0=(int)std::lround(birdRect_.h*p.scale);
   const SDL_Rect br{(int)std::lround(p.cx-bw0/2.0),(int)std::lround(p.cy-bh0/2.0),bw0,bh0};
+  if(page_!=0){drawBubble(clipChars(alertText_.substr(0,alertText_.find('\n')),40),512,168);return;}   // tab khác: chỉ báo chữ, chim không bay sang
   drawBird(br,mood,p.angle);
   drawWingMarks(br);                                                       // v1.8.4: cánh đỏ khi báo lỗi
   if(!thinking){const int cx=br.x+br.w-4,cy=br.y+8;drawBadge(cx,cy,9);text("!",cx-3,cy-10,C(255,255,255),15);}
@@ -330,8 +336,8 @@ void UI::drawPerchBird(Uint32 now){
   else if(perchState_==3)p=flyBetween(t,tx,ty,nx,ny,1200);
   else{p.cx=tx;p.cy=ty;p.scale=1.1;p.angle=0;p.flying=false;}
   const bool updating=otaModal_&&!otaDone_;
-  const double flap=p.flying?1.0+0.05*std::sin(now/45.0):1.0;
-  const int bw0=(int)std::lround(birdRect_.w*p.scale*(p.flying?2.0-flap:1.0)),bh0=(int)std::lround(birdRect_.h*p.scale*(p.flying?flap:1.0));
+
+  const int bw0=(int)std::lround(birdRect_.w*p.scale),bh0=(int)std::lround(birdRect_.h*p.scale);
   const SDL_Rect br{(int)std::lround(p.cx-bw0/2.0),(int)std::lround(p.cy-bh0/2.0),bw0,bh0};
   drawBird(br,updating?kThink:kHappy,p.angle);
   if(perchState_!=2)return;
@@ -364,8 +370,8 @@ void UI::drawBubble(const std::string& msg,int cx,int by){
 void UI::drawHunt(){
   if(!renderer_)return;
   const Uint32 now=SDL_GetTicks()?SDL_GetTicks():1;
-  updatePerch(now,alertOn_||chatOn_);
   if(perchState_!=0){huntStart_=0;huntNext_=0;trickT0_=0;drawPerchBird(now);return;}
+  if(page_!=0){huntStart_=0;huntNext_=0;questBack_=0;trickT0_=0;return;}   // chỉ bay ở Dashboard
   const bool busy=alertOn_||chatOn_||confirm_||detail_||menu_||oskOn_;
   // v1.8.4: hành động đáng yêu: chỉ khi rảnh tay, không đi săn, không báo lỗi
   if(busy||huntStart_!=0){trickT0_=0;trickNext_=0;}
@@ -395,39 +401,25 @@ void UI::drawHunt(){
         quest_.assign(1,{"","",-80,400});huntStart_=questBack_=now;questFx_=-80;questFy_=400;return;
       }
     }
-    if(now-lastInputAt_<5000||!guardHave_||guardPid_>0)return;       // đang bấm phím hoặc chưa quét xong: chưa đi
-    if(huntNext_==0){huntNext_=now+(Uint32)(huntDelaySec(huntSeed_++)*1000.0);return;}
-    if(now>=huntNext_)startQuest(now);
+    if(huntNext_==0)huntNext_=now+30000;                              // đậu 30 giây
+    if(now>=huntNext_){huntStart_=now;trickT0_=0;}
+    else if(huntNext_-now>24000&&trickT0_==0)drawBubble(huntLine(huntSeed_),birdRect_.x+birdRect_.w/2,168);
     return;
   }
   const double nx=birdRect_.x+birdRect_.w/2.0,ny=birdRect_.y+birdRect_.h/2.0;
-  const int n=(int)quest_.size();
-  const Uint32 total=10000,per=total/n,t=now-huntStart_;   // v1.8.9: tuần tra 10 giây, đậu yên giữa các điểm
-  const int i=std::min(n-1,(int)(std::min(t,total)/per));
-  const QuestStop&q=quest_[i];
-  std::string err;for(const auto&l:preyLines_)if(l.rfind(q.folder+": ",0)==0){err=l;break;}
-  HuntPose p;std::string msg;
-  if(!questBack_){
-    const Uint32 ts=t-(Uint32)i*per;
-    const double fx=i?quest_[i-1].x:nx,fy=i?quest_[i-1].y:ny;
-    p=flyBetween(ts,fx,fy,q.x,q.y,900);
-    if(!p.flying)msg=ts<per*3/5?"Đang soi "+clipChars(q.name,22)+"...":(err.empty()?clipChars(q.name,22)+": chưa thấy lỗi":clipChars(q.name,18)+": CÓ LỖI!");
-    const bool pressed=(Sint32)(lastInputAt_-huntStart_)>0;
-    if(pressed||t>=total){                                             // chủ nhân bấm nút hoặc hết giờ -> về tổ
-      questDone_=pressed?i+(ts>=per*3/5?1:0):n;
-      questBad_.clear();
-      for(int k=0;k<questDone_;k++)for(const auto&l:preyLines_)if(l.rfind(quest_[k].folder+": ",0)==0){questBad_.push_back(l);break;}
-      questBack_=now;questFx_=p.cx;questFy_=p.cy;
-    }
-  }else{
-    p=flyBetween(now-questBack_,questFx_,questFy_,nx,ny,1200);msg="Về tổ báo cáo đây!";
-    if(!p.flying){huntStart_=0;questBack_=0;huntNext_=now+(Uint32)(huntDelaySec(huntSeed_++)*1000.0);questReportEnd_=now+15000;return;}   // v1.8.9: khoảng 30 giây sau mới bay lại
+  if(questBack_){                                                     // từ menu máy bay về tổ
+    const HuntPose p=flyBetween(now-questBack_,questFx_,questFy_,nx,ny,1200);
+    if(!p.flying){huntStart_=0;questBack_=0;huntNext_=now+30000;questReportEnd_=now+15000;return;}
+    drawBird({(int)std::lround(p.cx)-37,(int)std::lround(p.cy)-30,74,60},kHappy,p.angle);return;
   }
-  const int bw0=(int)std::lround(birdRect_.w*p.scale),bh0=(int)std::lround(birdRect_.h*p.scale*(p.flying?1.0+0.03*std::sin(now/70.0):1.0));   // v1.9.4: vỗ cánh nhẹ hơn, chậm hơn (đỡ giật)
-  const SDL_Rect br{(int)std::lround(p.cx-bw0/2.0),(int)std::lround(p.cy-bh0/2.0),bw0,bh0};
-  drawBird(br,p.flying?kTalk:(err.empty()?kThink:kSad),p.angle);
-  // v1.9.4: lúc chim đang bay về tổ, khung chữ đứng YÊN ở giữa phía trên (trước đây bám theo chim nên chữ rung từng pixel); lúc đậu thì ở ngay dưới chim.
-  if(!msg.empty()){if(p.flying)drawBubble(msg,512,168);else drawBubble(msg,(int)std::lround(p.cx),std::min(700,(int)std::lround(p.cy)+bh0/2+4));}
+  const double t=(now-huntStart_)/1000.0;                             // bay quanh app đúng 10 giây
+  if(t>=10.0){huntStart_=0;huntNext_=now+30000;huntSeed_++;return;}
+  auto ease=[](double u){u=std::clamp(u,0.0,1.0);return u*u*(3.0-2.0*u);};
+  const double a=2.0*3.14159265358979323846*t/5.0,k=ease(t/1.2)*ease((10.0-t)/1.2);
+  const double cx=nx+(512.0+400.0*std::sin(a)-nx)*k,cy=ny+(390.0-270.0*std::cos(a)-ny)*k;
+  const int w=(int)std::lround(birdRect_.w*(1.0+0.15*k)),h=(int)std::lround(birdRect_.h*(1.0+0.15*k));
+  dyOff_=0;
+  if(SDL_Texture*tx=birdTexFor(kHappy)){SDL_FRect d{(float)(cx-w/2.0),(float)(cy-h/2.0),(float)w,(float)h};SDL_RenderCopyExF(renderer_,tx,nullptr,&d,12.0*std::cos(a)*k,nullptr,SDL_FLIP_NONE);}
 }
 void UI::startQuest(Uint32 now){
   quest_.clear();questBack_=0;questWhen_.clear();questFixN_=0;questFixTxt_.clear();questTotal_=(int)viewApps_.size();
@@ -533,7 +525,7 @@ void UI::chatAction(int action){
   if(action==7||(action==5&&chatFocus_==0)){osk_.begin("");oskPurpose_=3;oskOn_=true;return;}
   if(action==5){if(chatFocus_>=1&&chatFocus_<=4)sendChat(kQ[chatFocus_-1]);else if(chatFocus_==5)chatReset();else if(chatFocus_==6){bubbleColor_=bubbleCycle(bubbleColor_,1);saveSettings();setToast(std::string("Màu khung chat: ")+kBubblePals[bubbleColor_].name);}return;}
 }
-std::string UI::birdTitle() const{return birdName_.empty()?std::string("Chim AThu"):birdName_;}
+std::string UI::birdTitle() const{if(!birdName_.empty())return birdName_;return birdSkin_==1?std::string("Phượng AThu"):(birdSkin_==2?std::string("Rồng AThu"):std::string("Chim AThu"));}
 void UI::drawChat(){
   if(!chatOn_||!renderer_)return;
   dyOff_=0;const Uint32 now=SDL_GetTicks();

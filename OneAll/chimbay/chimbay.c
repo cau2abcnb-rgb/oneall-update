@@ -75,7 +75,10 @@ static void sample_bl(const Img *s, double x, double y, float out[4]) {
 #define PAD 16
 #define FR_STEP 2
 #define FR_MIN (-34)
-static const double PIV_LX = 50, PIV_RX = 111, PIV_Y = 50;
+static double PIV_LX = 50, PIV_RX = 111, PIV_Y = 50, WING_BOT = 999;   // khớp vai + đáy vùng cánh, đổi theo skin
+static double g_rest = -30.0, g_amp = 30.0;
+#define kRestDeg g_rest
+static int g_dragon = 0, g_style = -1;             // kiểu bay: 0 đập đều, 1 đập chậm rộng, 2 đập rồi lượn
 static double ramp(double v, double a, double b) { double t = (v - a) / (b - a); return t < 0 ? 0 : t > 1 ? 1 : t; }
 
 typedef struct { Img fr[NFR]; } Flap;
@@ -93,18 +96,18 @@ static int flap_build(const Img *src, Flap *fl) {
       // cánh trái: giơ lên = xoay thuận chiều kim đồng hồ quanh vai trái (đỉnh cánh nằm bên trái vai)
       { double rx = dx - PIV_LX, ry = dy - PIV_Y;
         double sx = PIV_LX + rx * c + ry * s, sy = PIV_Y - rx * s + ry * c;
-        double w = 1.0 - ramp(sx, 56, 66);
+        double w = dy > WING_BOT ? 0 : 1.0 - ramp(sx, PIV_LX + 6, PIV_LX + 16);
         if (w > 0) { sample_bl(src, sx, sy, t); for (int q = 0; q < 4; q++) acc[q] += t[q] * (float)w; } }
       // cánh phải: đối xứng
       { double rx = dx - PIV_RX, ry = dy - PIV_Y;
         double sx = PIV_RX + rx * c - ry * s, sy = PIV_Y + rx * s + ry * c;
-        double w = ramp(sx, 95, 105);
+        double w = dy > WING_BOT ? 0 : ramp(sx, PIV_RX - 16, PIV_RX - 6);
         if (w > 0) {
           sample_bl(src, sx, sy, t);
           float ia = 1.0f - acc[3] / 255.0f;                  // cánh phải nằm dưới/ngoài cánh trái: chồng "over"
           for (int q = 0; q < 4; q++) acc[q] += t[q] * (float)w * (q == 3 ? 1.0f : 1.0f) * ia; } }
       // thân: nằm trên cùng
-      { double wb = ramp(dx, 46, 56) * (1.0 - ramp(dx, 105, 115));
+      { double wb = dy > WING_BOT ? 1.0 : ramp(dx, PIV_LX - 4, PIV_LX + 6) * (1.0 - ramp(dx, PIV_RX - 6, PIV_RX + 4));
         if (wb > 0) {
           sample_bl(src, dx, dy, t);
           float ba = t[3] * (float)wb;
@@ -412,10 +415,9 @@ static int tpl_still_there(const Eng *e, const uint32_t *scr, const Hit *h) { re
 #ifndef PERCH_SEC
 #define PERCH_SEC 30.0          // rồi đậu trên ô One All đúng PERCH_SEC giây
 #endif
-#define FLAP_HZ 6.0             // nhịp vỗ cánh khi bay
+#define FLAP_HZ 4.0             // nhịp vỗ cánh khi bay
 #define FLY_OMEGA 1.5           // tốc độ lượn vòng quanh icon (rad/giây): khoảng 2 vòng mỗi lượt
 
-static const double kRestDeg = -30.0;                    // cánh xếp khi đậu
 typedef struct { double x, y, scale, deg, ang; } Pose;   // x,y: tâm ảnh chim; deg: góc cánh; ang: nghiêng người (độ, thuận chiều kim đồng hồ)
 
 static double smooth01(double t) { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }
@@ -425,7 +427,7 @@ static void perch_pose(const Hit *h, Pose *p) {
   double scale = clampd(h->t->w * 0.50 / 161.0, 0.42, 0.75);
   double feet = h->y + h->t->top + 5;
   p->x = h->x + h->t->cx; p->y = feet - 0.5 * 128.0 * scale;
-  p->scale = scale; p->deg = kRestDeg; p->ang = 0.0;
+  p->scale = scale; p->deg = g_rest; p->ang = 0.0;
 }
 
 // dựng cảnh (khung chữ nhật nhỏ nhất chứa chim, đã cắt theo màn hình)
@@ -498,11 +500,13 @@ static void fly_pose(const Eng *e, const Hit *h, double t, double len, double di
   fly_path(e, h, &home, clampd(t + 0.04, 0, len), len, dir, &xb, &yb, &tmp);
   double vx = (xb - xa) / 0.08;                                          // px/giây, để nghiêng người theo hướng bay
   double wing = smooth01(t / 0.8) * smooth01((len - t) / 1.2);            // cánh bung ra lúc cất cánh, xếp lại lúc hạ cánh
-  double flap = 2.0 + 30.0 * sin(2 * PI * FLAP_HZ * t);
+  double flap = 2.0 + g_amp * sin(2 * PI * FLAP_HZ * t);
+  if (g_style == 1) flap = 2.0 + g_amp * 1.1 * sin(2 * PI * 2.2 * t);
+  if (g_style == 2) { double v = smooth01(0.5 + 1.5 * sin(2 * PI * t / 3.3)); flap = 12.0 * (1 - v) + flap * v; }
   p->x = x;
-  p->y = y + 3.0 * k * sin(2 * PI * FLAP_HZ * t + 1.2);                   // nhấp nhô theo nhịp vỗ
+  p->y = y + (g_dragon ? 7.0 * k * sin(2 * PI * 0.7 * t) : 1.0 * k * sin(2 * PI * FLAP_HZ * t + 1.2));                   // nhấp nhô theo nhịp vỗ
   p->scale = home.scale + (clampd(home.scale * 1.15, 0.0, 0.85) - home.scale) * k;
-  p->deg = kRestDeg + (flap - kRestDeg) * wing;
+  p->deg = g_rest + (flap - g_rest) * wing;
   p->ang = clampd(vx * 0.045, -14.0, 14.0) * k;
 }
 
@@ -510,6 +514,7 @@ static void fly_pose(const Eng *e, const Hit *h, double t, double len, double di
 typedef struct { int flying; double t0, len, dir; uint32_t rng; } Cycle;
 static double rnd01(uint32_t *s) { uint32_t x = *s ? *s : 2463534242u; x ^= x << 13; x ^= x >> 17; x ^= x << 5; *s = x; return (x >> 8) / 16777216.0; }
 static void cyc_fly(Cycle *c, double now) {
+  g_style = (g_style + 1) % 3;
   c->flying = 1; c->t0 = now; c->len = FLY_MIN + (FLY_MAX - FLY_MIN) * rnd01(&c->rng);
   c->dir = rnd01(&c->rng) < 0.5 ? -1.0 : 1.0;
 }
@@ -586,7 +591,12 @@ int chim_load_png(const char *path, uint8_t **rgba, int *w, int *h);   // pngloa
 int main(void) {
   Img fly; memset(&fly, 0, sizeof fly);
   static Flap flap; static TplSet ts;
-  if (!load_raw("fly.raw", &fly)) { fprintf(stderr, "thieu fly.raw\n"); return 3; }
+  char skin[16] = "", raw[32] = "fly.raw";                  // file "skin" (người dùng chọn trong One All): chim | phuong | rong; chưa có thì lấy "skin.default" đi kèm gói
+  { FILE *sf = fopen("skin", "r"); if (!sf) sf = fopen("skin.default", "r");
+    if (sf) { if (fscanf(sf, "%15s", skin) != 1) skin[0] = 0; fclose(sf); } }
+  if (!strcmp(skin, "rong") || !strcmp(skin, "phuong")) snprintf(raw, sizeof raw, "fly_%s.raw", skin);
+  if (!load_raw(raw, &fly)) { snprintf(raw, sizeof raw, "fly.raw"); if (!load_raw(raw, &fly)) { fprintf(stderr, "thieu fly.raw\n"); return 3; } }
+  fprintf(stderr, "con vat: %s\n", raw); fflush(stderr);
   static const char *icons[2] = {"../icon.png", "../icon_update.png"};
   for (int i = 0; i < 2; i++) {
     uint8_t *rgba = NULL; int w = 0, h = 0;
@@ -627,6 +637,7 @@ int main(void) {
   e.fb = (uint8_t *)mmap(NULL, maplen, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
   if (e.fb == MAP_FAILED) { perror("mmap"); return 4; }
   fprintf(stderr, "chimbay 2.0.5: fb %dx%d stride %d trang %d, %d co icon\n", e.W, e.H, e.stride, e.pages, ts.n);
+  if (!strcmp(raw, "fly_phuong.raw") || !strcmp(raw, "fly_rong.raw")) { g_dragon = 1; WING_BOT = -1000; }   // phượng (chim lông cầu vồng) và rồng cưỡi mây: không có cánh để vỗ, bay nhấp nhô
   if (!flap_build(&fly, &flap)) { fprintf(stderr, "het bo nho\n"); return 6; }
 
   const int always = getenv("CHIM_ALWAYS") != NULL;
@@ -650,7 +661,10 @@ int main(void) {
     if (page < 0 || page >= e.pages) page = 0;
     const uint32_t *scr = (const uint32_t *)(e.fb + (size_t)page * e.H * e.stride);
     if (now >= nextshot && file_exists("chup")) { nextshot = now + 5; save_screen(&e, scr, shot++ % 3); }
+    static double lastchk = 0;
+    if (active && now - lastchk >= 0.05 && eng_dirty(&e)) nextlook = 0;
     if (now >= nextlook) {
+      lastchk = now;
       if (active) {                                        // icon không còn ở chỗ cũ (đổi tab, cuộn): ẩn ngay. Đọc nền thật dưới chim nên chim bay đè lên icon cũng không sao
         nextlook = now + 0.2;                       // 5 lần/giây là đủ: đọc framebuffer chậm, kiểm tra dày làm chim khựng
         const Set *under = &e.pg[page].s[e.pg[page].cur];
@@ -698,8 +712,10 @@ int main(void) {
       if (!fade && scene_t0 == cy.t0 && scene_k == k) rebuilt = 0;     // v2.0.5: cảnh y hệt nhịp trước -> không dựng lại, không vẽ lại thừa
       else { build_bird_bubble(&sc, &flap, &e, &pose, &bub, k, smooth01(age / 0.3) * BUB_ALPHA); scene_t0 = fade ? -1.0 : cy.t0; scene_k = k; }
     } else { build_bird(&sc, &flap, &e, &pose); scene_t0 = -1.0; scene_k = -1; }
+    if (cy.flying && vsync_ok) { uint32_t z = 0; if (ioctl(fd, FBIO_WAITFORVSYNC, &z) != 0) vsync_ok = 0; }   // vẽ đúng nhịp màn hình: bớt xé hình
     if (rebuilt || eng_dirty(&e)) eng_present(&e, &sc);
-    for (double t0 = now_s(); now_s() - t0 < 0.016; ) { usleep(1000); if (eng_dirty(&e)) eng_present(&e, &sc); }
+    static double due = 0; if (now_s() >= due) { due += 1.0 / 30; if (due < now_s()) due = now_s() + 1.0 / 30; }   // nhịp khung đều 30 hình/giây
+    while (now_s() < due) { usleep(1000); if (eng_dirty(&e)) break; }
   }
   eng_present(&e, NULL);                                   // thoát: trả sạch nền
   return 0;

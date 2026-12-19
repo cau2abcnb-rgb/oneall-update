@@ -1,11 +1,15 @@
-# AThu - One All - v2.0.6
+# AThu - One All - v2.0.7
 
 ## Cài nhanh trên TrimUI Brick / Brick Pro (Stock OS)
 
 1. Giải nén, chép **cả thư mục `OneAll`** vào thẻ SD thành `/mnt/SDCARD/Apps/ONE_ALL/` (phải có `oneall`, `launch.sh`, `config.json`, `assets/DejaVuSans.ttf`).
+   Muốn chim bay ra menu máy ngay từ lần bật máy đầu tiên: chép thêm thư mục **`System`** của gói vào gốc thẻ SD (chứa `System/starts/03_oneall_chim.sh`; mở One All một lần cũng tự tạo file này). Tắt chim: tạo file `chimbay/off`.
 2. Khởi động lại/ vào lại menu **Apps** của MainUI, chọn **AThu - One All**.
 3. Nếu không lên hình hoặc nút không nhận: mở `ONE_ALL/oneall.log` (nó ghi lỗi SDL, font và tên tay cầm). Muốn chỉnh nút, đổi `joymap.conf.example` thành `joymap.conf` và sửa số nút.
 
+
+### Đổi chim thành Phượng hoặc Rồng
+**Cài đặt → Giao diện → Con vật bay ở menu máy**: Chim · Phượng (chim lông cầu vồng) · Rồng (◄ ► hoặc A). Chim trong app (ổ báo lỗi, chat, Tổng quản) đổi **ngay**; chim ngoài menu máy đổi sau khi thoát One All. Cả ba có đủ biểu cảm (vui, nháy mắt, buồn, chán, nghĩ, nói). Lựa chọn lưu ở `chimbay/skin` và **không bị mất** khi cập nhật hoặc chép đè gói mới (gói chỉ kèm `chimbay/skin.default` = mặc định của bản cài mới). Tự đổi bằng tay: ghi `chim`, `phuong` hoặc `rong` vào `chimbay/skin`.
 
 ## Mới ở v1.8.2 (Chim AThu bay quanh ổ báo lỗi, nói lỗi trong bong bóng)
 
@@ -75,7 +79,7 @@ One All chạy trên nhiều firmware TrimUI Brick: **Stock OS, CrossMix-OS, Sto
 - Tìm kiếm khi tikwm.com chặn (403): thử **nguồn dự phòng**, báo lý do bằng tiếng Việt, rồi dùng video đã lưu; nút **Tải lại bằng cách khác** (Menu Y).
 - **Tiết kiệm pin** tự bật khi pin ≤ 30%, **gợi ý tìm kiếm** từ video đã thích, lưu 40/100/200 video để xem lại, tự nhờ One All bật WiFi khi mở.
 - Kèm pygame (giao diện nhanh hơn); không có thì dùng Pillow. Chi tiết: `CHANGELOG.md`.
-- Phát hành: đẩy tag `v2.0.6` lên GitHub, workflow tự build + tạo Release (xem `.github/workflows/build.yml`).
+- Phát hành: đẩy tag `v2.0.7` lên GitHub, workflow tự build + tạo Release (xem `.github/workflows/build.yml`).
 
 ## Yêu thích và ngôn ngữ (v1.4.0)
 

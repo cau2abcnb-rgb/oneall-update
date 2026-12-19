@@ -258,3 +258,66 @@ def probe(video):
     except Exception as e:
         dbg("probe %s -> loi %r" % (video["bt_play"], e))
         return False
+
+
+COLL_NAMES = {"following": "Đang theo dõi", "friends": "Bạn bè"}
+
+
+def collection_feed(kind, refresh=0, wait=45.0):
+    """(One All v2.0.7b) Danh sach video 'Dang theo doi' / 'Ban be' CUA TAI KHOAN dang nhap, giong giao dien goc TikTok Brick:
+      GET <endpoint>/feed?collection=<following|friends>&refresh=<n>
+    Resolver thu thap o nen: chua xong thi tra rong kem retry_next / retry_after_ms -> hoi lai bang &cache_only=1 (giong bricktok.elf).
+    Tra (danh_sach_video, thong_bao). Nem RuntimeError co thong bao tieng Viet. Moi buoc ghi btcore_debug.log."""
+    if kind not in COLL_NAMES:
+        raise RuntimeError("loại danh sách không hợp lệ")
+    name = COLL_NAMES[kind]
+    ep = start()
+    base = "%s/feed?collection=%s&refresh=%d" % (ep, kind, int(refresh))
+    t_end = time.time() + wait
+    url, note, polls = base, "", 0
+    while True:
+        dbg("GET %s" % url)
+        try:
+            raw = _get(url, 60).read()
+        except urllib.error.HTTPError as e:
+            body = e.read()[:600].decode("utf-8", "replace")
+            dbg("collection HTTP %s: %s" % (e.code, body))
+            if "not_exposed" in body or "refus" in body.lower():
+                raise RuntimeError("TikTok chưa cung cấp mục %s cho phiên web của bạn" % name)
+            raise RuntimeError("TikTok trả lỗi %s cho mục %s" % (e.code, name))
+        except Exception as e:
+            dbg("collection loi: %r" % (e,))
+            raise RuntimeError("không lấy được mục %s (%s)" % (name, type(e).__name__))
+        dbg("collection %d byte: %s" % (len(raw), raw[:3000].decode("utf-8", "replace")))
+        try:
+            data = json.loads(raw.decode("utf-8", "replace"))
+        except ValueError:
+            raise RuntimeError("resolver trả dữ liệu lạ (xem btcore_debug.log)")
+        items = _find_items(data) or []
+        out = [v for v in (norm(i, ep, "") for i in items if isinstance(i, dict)) if v]
+        if isinstance(data, dict):
+            note = str(data.get("notice") or data.get("message") or data.get("error") or note or "")[:160]
+        if out:
+            dbg("collection %s -> %d video" % (kind, len(out)))
+            return out, note
+        retry = isinstance(data, dict) and (data.get("retry_next") or data.get("retry_after_ms"))
+        if retry and time.time() < t_end:
+            try: ms = float(data.get("retry_after_ms") or 800)
+            except (TypeError, ValueError): ms = 800
+            time.sleep(min(max(ms, 300.0), 3000.0) / 1000.0)
+            polls += 1
+            url = base + "&cache_only=1"
+            continue
+        low = note.lower()
+        if "not_exposed" in low or "friends_not" in low:
+            raise RuntimeError("TikTok chưa cung cấp mục %s cho phiên web của bạn" % name)
+        raise RuntimeError(note or ("mục %s đang trống" % name if not retry else "mục %s tải quá lâu, thử lại sau" % name))
+
+
+def cancel_collection():
+    """huy viec thu thap dang chay (giong bricktok.elf goi /collection/cancel khi thoat man hinh)."""
+    try:
+        if _ep:
+            _get(_ep + "/collection/cancel", 5).read()
+    except Exception:
+        pass

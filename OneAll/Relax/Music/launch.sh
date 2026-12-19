@@ -138,6 +138,13 @@ cleanup() {
     [ "$MODE" = bg ] && rm -f "$LK"
     rm -f "$SOCK" /tmp/music_ov*.bgra
     [ "$MODE" = app ] && cp "$LOG" "$DBG" 2>/dev/null
+    # v2.0.6: nguoi dung chon "Spotify" -> ui.py ghi data/open_other (duong dan launch.sh cua Cau2abc Music). Mo sau khi don dep xong.
+    OTHER=""
+    if [ "$MODE" = app ] && [ -f "$APPDIR/data/open_other" ]; then
+        OTHER="$(head -n 1 "$APPDIR/data/open_other" 2>/dev/null)"
+        rm -f "$APPDIR/data/open_other" "$APPDIR/data/handover"
+        case "$OTHER" in */launch.sh) [ -f "$OTHER" ] || OTHER="" ;; *) OTHER="" ;; esac
+    fi
     # Thoat app khi nhac dang phat: ui.py de lai data/handover -> bat dich vu nen phat tiep dung bai/vi tri, Dashboard van thay thẻ nhac.
     if [ "$MODE" = app ] && [ -f "$APPDIR/data/handover" ]; then
         rm -f "$APPDIR/data/handover"
@@ -146,6 +153,10 @@ cleanup() {
         else
             MUSIC_AUTOPLAY=0 nohup sh "$APPDIR/launch.sh" bg </dev/null >/dev/null 2>&1 &
         fi
+    fi
+    if [ -n "$OTHER" ]; then
+        say "mo ung dung khac: $OTHER"
+        ( cd "$(dirname "$OTHER")" && sh "$OTHER" ) >>"$LOG" 2>&1
     fi
 }
 trap cleanup EXIT INT TERM

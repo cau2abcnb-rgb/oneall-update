@@ -8,6 +8,8 @@ namespace {
 const char* const kPairs[][2] = {
   {"Tổng quản","Supervisor"},
   {"Màu khung bong bóng chim & chat","Bubble color for bird & chat"},
+  {"Con vật bay ở menu máy","Mascot on the device menu"},
+  {"Chim · Phượng · Rồng (◄ ► để đổi). Trong app đổi ngay, menu máy đổi sau khi thoát One All","Bird · Phoenix · Dragon (◄ ► to change). Changes at once in the app; on the device menu after you exit One All"},
   {"Đổi màu khung nói của chim và tin nhắn chim trong chat (trái/phải để chọn)","Change the bird's speech bubble and its chat reply colors (left/right to choose)"},
   {"Theo giao diện","Follow theme"},
   {"Hồng","Pink"},
@@ -31,7 +33,7 @@ const char* const kPairs[][2] = {
   {"Chưa quét","Not scanned yet"},
   {"Đang quét...","Scanning..."},
   {"Chưa có file báo cáo","No report file yet"},
-  {"Chim AThu","AThu Bird"},
+  {"Chim AThu","AThu Bird"},{"Phượng AThu","AThu Phoenix"},{"Rồng AThu","AThu Dragon"},
   {"Mình đang vui! Hỏi gì cũng được.","I'm happy! Ask me anything."},
   {"Chán quá... trò chuyện với mình đi!","So bored... chat with me!"},
   {"Đang nghĩ... chờ mình một chút nhé","Thinking... one moment"},

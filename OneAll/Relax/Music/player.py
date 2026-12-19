@@ -4,6 +4,7 @@
 - Hang doi + lap lai + ngau nhien (next_index thuan, co kiem thu).
 - Nhac trong the: phat thang duong dan file.
 - Nhac YouTube: ytplay.resolve(vid) -> URL that -> di qua relay (cong 127.0.0.1) de mpv phat dung User-Agent.
+- v2.0.6: Radio (src "radio": link luong truc tiep, https di qua relay) va SoundCloud (src "sc": sc_resolver(url) -> link phat qua yt-dlp).
 - Ap dung cai dat: am luong, toc do, EQ (bo loc lavfi), hen gio tat.
 """
 import os, random, sys, urllib.parse
@@ -44,19 +45,19 @@ def relay_url(port, url, ua=None):
 
 
 class Player:
-    def __init__(self, mpv, settings, relay_port=8810, resolver=None, now=None, ia_resolver=None):
+    def __init__(self, mpv, settings, relay_port=8810, resolver=None, now=None, ia_resolver=None, sc_resolver=None):
         self.mpv = mpv
         self.s = settings
         self.port = relay_port
         self.resolver = resolver          # ham(vid) -> {"url", "ua"} hoac nem Exception
         self.ia_resolver = ia_resolver    # ham(identifier) -> URL mp3 cua Internet Archive
+        self.sc_resolver = sc_resolver    # ham(url bai SoundCloud) -> {"url", "ua"} (yt-dlp)
         self.now = now or (lambda: 0.0)
         self.queue = []
         self.idx = -1
         self.sleep_end = None
         self.stopped = False
         self.skipped = []                 # [(chi so bai, ly do)] cac bai khong phat duoc gan nhat
-        self.ytdl_resolver = None         # v2.0.6: ham(src, id) -> {"url", "ua"} cho YouTube Music / SoundCloud
 
     # ---------------------------------------------------------- cai dat & hang doi
     def apply_settings(self):
@@ -99,18 +100,19 @@ class Player:
             if not url:
                 raise RuntimeError("khong co URL phat")
             return relay_url(self.port, url, ua) if url.startswith("http") else url
-        if track.get("src") == "radio":                  # v2.0.6: dai radio la luong http(s) truc tiep
-            if not track.get("url"):
-                raise RuntimeError("dai khong co dia chi")
-            return track["url"]
-        if track.get("src") in ("ytm", "sc"):            # v2.0.6: yt-dlp (YouTube Music / SoundCloud)
-            if not self.ytdl_resolver:
-                raise RuntimeError("chua co bo giai ma yt-dlp")
-            info = self.ytdl_resolver(track["src"], track["id"])
-            url, ua = info.get("url"), info.get("ua")
+        if track.get("src") == "radio":
+            url = str(track.get("url") or "")
+            if not url.lower().startswith(("http://", "https://")):
+                raise RuntimeError("dai radio khong co link")
+            return relay_url(self.port, url) if url.lower().startswith("https://") else url
+        if track.get("src") == "sc":
+            if not self.sc_resolver:
+                raise RuntimeError("chua co bo giai ma SoundCloud")
+            info = self.sc_resolver(track.get("url") or "")
+            url = (info or {}).get("url")
             if not url:
                 raise RuntimeError("khong co URL phat")
-            return relay_url(self.port, url, ua) if url.startswith("http") else url
+            return relay_url(self.port, url, (info or {}).get("ua")) if url.startswith("https://") else url
         return track["path"]
 
     def play_index(self, i):

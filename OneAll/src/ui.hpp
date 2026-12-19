@@ -125,6 +125,7 @@ class UI {
   int textWidth(const std::string& s,int size);
   // ---- Tổng quản + chim AThu (v1.8.0): quét lỗi nền, thẻ Tổng quản trên Dashboard, chim ở header, cửa sổ chat AI ----
   enum Mood{kHappy=0,kBlink=1,kSad=2,kBored=3,kThink=4,kTalk=5};   // kTalk (v1.8.1): lo lắng + há mỏ, nhép miệng khi báo lỗi
+  int birdSkin_{0};   // con vật đang chọn (0 chim, 1 phượng, 2 rồng): chọn bộ ảnh assets/bird/<bird|phuong|rong>_<biểu cảm>.png
   SDL_Texture* birdTex_[6]{nullptr,nullptr,nullptr,nullptr,nullptr,nullptr}; int birdW_[6]{0,0,0,0,0,0}, birdH_[6]{0,0,0,0,0,0}; Uint32 birdTried_[6]{0,0,0,0,0,0};
   Uint32 lastInputAt_{0}; bool birdFocus_{false}; SDL_Rect birdRect_{528,35,68,54};
   int guardE_{0}, guardW_{0}; std::string guardFile_; Uint32 guardRead_{0}; bool guardHave_{false}; int guardPrevE_{-1};

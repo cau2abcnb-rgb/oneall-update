@@ -377,8 +377,10 @@ DEFAULTS = {
     "volume": 70,
     "online_yt": True,
     "online_archive": True,
+    "online_sc": True,                                 # v2.0.6: SoundCloud qua yt-dlp (chi tac dung khi co yt-dlp)
+    "online_ytm": True,                                # v2.0.6: YouTube Music qua yt-dlp
+    "skin": "c2a00",                                   # v2.0.6: chu de man hinh Dang phat (xem music_skin.py); "off" = kieu LED/Dia/Anh bia cu
     "genres": ["pop", "ballad", "rap", "indie", "remix"],
-    "theme": "",                                       # v2.0.6: giao dien Cau2abc (rong = mac dinh One All)
 }
 
 
@@ -419,9 +421,12 @@ def clean_settings(raw):
     s["volume"] = min(100, max(0, vol))
     s["online_yt"] = bool(raw.get("online_yt", True))
     s["online_archive"] = bool(raw.get("online_archive", True))
+    s["online_sc"] = bool(raw.get("online_sc", True))
+    s["online_ytm"] = bool(raw.get("online_ytm", True))
+    sk = str(raw.get("skin", DEFAULTS["skin"]) or "")
+    s["skin"] = sk if (sk == "off" or re.match(r"^[a-z0-9_-]{1,24}$", sk)) else DEFAULTS["skin"]
     g = raw.get("genres")
     s["genres"] = [x for x in g if x in GENRES] if isinstance(g, list) else list(DEFAULTS["genres"])
-    s["theme"] = str(raw.get("theme") or "")[:40]
     return s
 
 
@@ -542,6 +547,8 @@ VIZ_STYLE_KIND = {"wave": "wave", "bars": "led"}   # kieu LED Python -> kieu lav
 
 def viz_kind(settings):
     """'led' | 'wave' neu nen LED nen do mpv ve (engine=mpv, view=led, kieu Song/Cot); nguoc lai '' (Python ve)."""
+    if settings.get("skin", "off") != "off":          # v2.0.6: co chu de thi khong ve nen LED bang mpv
+        return ""
     if settings.get("view") == "led" and settings.get("led_engine") == "mpv":
         return VIZ_STYLE_KIND.get(settings.get("led_style"), "")
     return ""

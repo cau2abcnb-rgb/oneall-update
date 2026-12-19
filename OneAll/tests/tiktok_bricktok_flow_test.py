@@ -42,7 +42,7 @@ quits.clear(); app.page_account().items[2].act()
 check("Mo TikTok cua toi -> start-action open (khong return)", open(os.path.join(bt, "userdata", "start-action")).read() == "open\n" and quits == [1])
 check("Dang nhap lai/Dang xuat co buoc xac nhan", app.page_account().items[3].label.endswith("...") and app.page_account().items[4].label.endswith("..."))
 
-# --- che do goi chung: NXT nam trong TikTok Lite, du lieu o data/bricktok
+# --- che do goi chung: Cau2abc nam trong TikTok Lite, du lieu o data/bricktok
 app2 = ui.App("/nonexistent"); app2.toast = lambda *a: None; app2.BTK_DIR = btk
 bundled = os.path.join(dst, "TikTok_Cau2abc")
 check("goi kem co san trong nguon (launch.sh + bricktok.elf)", os.path.isfile(os.path.join(bundled, "launch.sh")) and os.path.isfile(os.path.join(bundled, "bricktok.elf")))
@@ -53,7 +53,7 @@ check("co goi kem -> dung thu muc trong TikTok Lite", app2.bt_dir() == os.path.j
 check("du lieu BrickTok o data/bricktok cua TikTok Lite (OTA giu)", app2.bt_data() == os.path.join(dst, "data", "bricktok"))
 app2.quit = lambda: None; app2.account_action()
 check("goi chung: start-action ghi vao data/bricktok", open(os.path.join(dst, "data", "bricktok", "start-action")).read() == "login\nreturn=" + dst + "\n")
-check("goi chung: next_app tro vao NXT trong TikTok Lite", open(os.path.join(dst, "data", "next_app")).read().strip() == os.path.join(dst, "TikTok_Cau2abc"))
+check("goi chung: next_app tro vao Cau2abc trong TikTok Lite", open(os.path.join(dst, "data", "next_app")).read().strip() == os.path.join(dst, "TikTok_Cau2abc"))
 
 def shot(name, scr):
     _, _, w, h = scr.rect(app); c = gfx.new_canvas(w, h); scr.draw(app, c, w, h)

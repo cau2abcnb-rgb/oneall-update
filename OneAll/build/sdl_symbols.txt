@@ -42,3 +42,4 @@ SDL_RenderDrawLines
 SDL_RenderCopyEx
 SDL_RenderDrawPoints
 SDL_RenderSetClipRect
+SDL_RenderCopyExF

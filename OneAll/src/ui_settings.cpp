@@ -27,12 +27,17 @@ std::string shortS(const std::string&s,size_t n){ // n = số KÝ TỰ (không p
   size_t keep=n>3?n-3:n,seen=0,i=0;for(;i<s.size();++i){if((static_cast<unsigned char>(s[i])&0xC0)!=0x80){if(seen==keep)break;++seen;}}
   return s.substr(0,i)+"...";}
 std::string settingsPath(){return appHome()+"/settings.conf";}
+// Con vật ở menu máy: chimbay đọc chimbay/skin (người dùng chọn ở đây: chim | phuong | rong); chưa chọn lần nào (không có file skin)
+// thì dùng chimbay/skin.default đi kèm gói. Gói KHÔNG chứa file skin nên cập nhật/chép đè không làm mất lựa chọn.
+const char* const kSkinNames[3]={"Chim","Phượng","Rồng"}; const char* const kSkinIds[3]={"chim","phuong","rong"};
+int skinIdx(){std::string s;{std::ifstream f(appHome()+"/chimbay/skin");if(f)f>>s;else{std::ifstream g(appHome()+"/chimbay/skin.default");g>>s;}}return s=="phuong"?1:(s=="rong"?2:0);}
 }
 int UI::textWidth(const std::string&s0,int size){const std::string s=tr(s0);
   int sel=size>=28?2:(size<=17?0:1);const FontFace*f=sel==2?&largeFont_:(sel==0?&smallFont_:&font_);if(!f->ok())f=&font_;return f->ok()?f->width(s):0;
 }
 void UI::applyThemeNow(){themeRef()=buildTheme(modeIdx_,accentIdx_,radiusIdx_);clearTextCache();}
 void UI::loadSettings(){
+  birdSkin_=skinIdx();
   std::ifstream f(settingsPath());std::string line;
   while(std::getline(f,line)){auto eq=line.find('=');if(eq==std::string::npos||line[0]=='#')continue;
     std::string k=trim(line.substr(0,eq));if(k=="lang"){gLang=trim(line.substr(eq+1))=="en"?kLangEn:kLangVi;continue;}if(k=="bg_path"){bgPath_=trim(line.substr(eq+1));continue;}if(k=="bird_name"){birdName_=cleanBirdName(line.substr(eq+1));continue;}int v=0;try{v=std::stoi(trim(line.substr(eq+1)));}catch(...){continue;}
@@ -56,6 +61,7 @@ std::vector<UI::SRow> UI::settingsRows() const {
   std::vector<SRow> v;const SystemSnapshot&s=cachedSnapshot_;
   if(setCat_==0){
     v.push_back({"Ngôn ngữ","Đổi chữ trên toàn bộ One All",gLang==kLangEn?"English":"Tiếng Việt",75,0});
+    v.push_back({"Con vật bay ở menu máy","Chim · Phượng · Rồng (◄ ► để đổi). Trong app đổi ngay, menu máy đổi sau khi thoát One All",kSkinNames[skinIdx()],79,0});
     v.push_back({"Chế độ nền","Tối, siêu tối (tiết kiệm pin màn OLED) hoặc sáng",kModeNames[modeIdx_],0,0});
     v.push_back({"Màu nhấn",std::string("Màu chủ đạo của toàn bộ app: ")+kAccentNames[accentIdx_],"",1,0});
     v.push_back({"Bo góc","Độ bo của thẻ, nút và hộp thoại",kRadiusNames[radiusIdx_],2,0});
@@ -124,6 +130,10 @@ void UI::settingsApply(int id,int delta,AppManager&manager){
     case 75:gLang=gLang==kLangEn?kLangVi:kLangEn;saveSettings();setToast(gLang==kLangEn?"Switched to English":"Đã đổi sang tiếng Việt");break;
     case 70:iconStyle_=(iconStyle_+d+kIconStyleCount)%kIconStyleCount;clearIconCache();saveSettings();setToast(std::string("Kiểu icon: ")+kIconStyleNames[iconStyle_]);break;
     case 71:iconFallback_=!iconFallback_;saveSettings();setToast(iconFallback_?"Icon nhóm cho app không có icon":"Hiện chữ cái đầu cho app không có icon");break;
+    case 79:{const int k=(skinIdx()+d+3)%3;const std::string p=appHome()+"/chimbay/skin";bool ok;
+      {std::ofstream o(p);o<<kSkinIds[k]<<"\n";o.close();ok=!o.fail();}
+      if(ok){birdSkin_=k;dropBird();}   // chim trong app đổi ngay; chim ở menu máy đổi sau khi thoát One All
+      setToast(ok?std::string("Con vật: ")+kSkinNames[k]+" · menu máy đổi sau khi thoát One All":std::string("Không ghi được file skin"));}break;
     case 78:bubbleColor_=bubbleCycle(bubbleColor_,d);saveSettings();setToast(std::string("Màu khung: ")+kBubblePals[bubbleColor_].name);break;
     case 76:birdAlertOn_=!birdAlertOn_;saveSettings();setToast(birdAlertOn_?"Chim sẽ bay quanh ổ báo lỗi":"Tắt chim báo lỗi: lỗi chỉ hiện thông báo chữ");break;
     case 77:{const bool was=birdAlertOn_;birdAlertOn_=true;birdAlert("Thử nghiệm chim báo lỗi","\"Game mẫu\" bị lỗi truy cập bộ nhớ (SIGSEGV) nên tắt đột ngột sau 3 giây. Đây chỉ là bản thử, không có lỗi thật.");birdAlertOn_=was;if(page_==3){}}break;

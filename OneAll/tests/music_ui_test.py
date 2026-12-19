@@ -50,7 +50,7 @@ def press(app, *names):
         app.handle(n)
 
 app, mpv = fresh_app()
-check("home: co 9 muc (them Anh bia bai hat; v2.0.6 them Radio & nhac mang)", len(app.screen().items) == 9)
+check("home: co 10 muc (them Radio va Spotify)", len(app.screen().items) == 10)
 check("home: tieu de Nghe nhac", app.screen().title == "Nghe nhạc")
 
 # thu vien trong the
@@ -84,7 +84,7 @@ check("yeu thich: ghi ra file", os.path.exists(U.LISTS_PATH))
 press(app, "b")
 check("quay lai: ve danh sach thu vien", app.screen().title == "Thư viện trong thẻ")
 press(app, "b")
-press(app, "down", "down", "down")  # chon 'Yeu thich'
+press(app, "down", "down", "down", "down")  # chon 'Yeu thich' (sau Radio)
 check("home: chon Yêu thích", app.screen().current().label == "Yêu thích")
 press(app, "a")
 check("yeu thich: co 1 bai", len(app.screen().items) == 1)

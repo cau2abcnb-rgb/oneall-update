@@ -43,7 +43,7 @@ def fresh(settings=None, now=1000.0):
     os.makedirs(U.DATA, exist_ok=True)
     if os.path.exists(U.LISTS_PATH):
         os.remove(U.LISTS_PATH)
-    s = dict({"music_root": MUSIC, "online_yt": False, "online_archive": False, "lyrics_online": False}, **(settings or {}))
+    s = dict({"music_root": MUSIC, "online_yt": False, "online_archive": False, "lyrics_online": False, "skin": "off"}, **(settings or {}))
     mc.save_settings(U.SETTINGS_PATH, mc.clean_settings(s))
     return U.App(None, mpv=FakeMpv(), pad=None, now=lambda: now)
 
