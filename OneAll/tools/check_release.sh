@@ -55,9 +55,9 @@ else
   echo "== Gói $ZIP"
   [ -s "$ZIP" ] || { bad "không có file $ZIP"; exit 1; }
   SIZE=$(wc -c < "$ZIP" | tr -d ' ')
-  if [ "$SIZE" -ge 40000000 ]; then bad "gói $SIZE byte vượt giới hạn tải 40 MB của ota.sh (máy sẽ không cập nhật được qua OTA)"
-  elif [ "$SIZE" -gt 38000000 ]; then warn "gói $SIZE byte còn dưới giới hạn tải 40 MB của ota.sh nhưng đã sát (khuyến nghị <= 38 MB): thêm nội dung nữa sẽ vượt"
-  else ok "dung lượng $SIZE byte (giới hạn tải của One All 40 MB)"; fi
+  if [ "$SIZE" -ge 150000000 ]; then bad "gói $SIZE byte vượt giới hạn tải 150 MB của ota.sh (máy sẽ không cập nhật được qua OTA)"
+  elif [ "$SIZE" -gt 140000000 ]; then warn "gói $SIZE byte còn dưới giới hạn tải 150 MB của ota.sh nhưng đã sát (khuyến nghị <= 140 MB): thêm nội dung nữa sẽ vượt"
+  else ok "dung lượng $SIZE byte (giới hạn tải của One All 150 MB)"; fi
   unzip -tq "$ZIP" >/dev/null 2>&1 && ok "unzip -t sạch" || bad "gói zip hỏng"
   T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; unzip -q "$ZIP" -d "$T" || { bad "không giải nén được"; exit 1; }
   P="$T/OneAll"; [ -d "$P" ] || { bad "thiếu thư mục gốc OneAll/ trong gói"; exit 1; }

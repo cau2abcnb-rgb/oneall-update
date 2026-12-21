@@ -22,6 +22,8 @@ _lock = threading.Lock()
 _last = [0.0]
 LAST_ERROR = [""]
 NOTICE = [""]          # thong bao tieng Viet cho nguoi dung (vd. dang dung video da luu), UI doc roi xoa
+COOLDOWN = 600         # v2.0.8: gap trang chong bot thi nghi 10 phut, khong goi don dap
+BLOCKED = {}           # (base, path) -> thoi diem duoc goi lai
 MANUAL = [None]        # None = tu dong; hoac (method, profile) do nguoi dung chon bang "Tai lai bang cach khac"
 
 
@@ -96,6 +98,7 @@ def cycle_method():
     i = METHODS.index(MANUAL[0]) if MANUAL[0] in METHODS else 0
     MANUAL[0] = METHODS[(i + 1) % len(METHODS)]
     _good.clear()
+    BLOCKED.clear()                                      # nguoi dung tu bam thu lai
     return method_label()
 
 
@@ -199,6 +202,10 @@ def _fetch_base(base, path, params, attempt):
         except urllib.error.HTTPError as e:
             blocked += 1
             LAST_ERROR[0] = "HTTP %s" % e.code
+            if "Just a moment" in (getattr(e, "body", "") or ""):
+                BLOCKED[(base, path)] = time.time() + COOLDOWN
+                _log("%s/api/%s -> trang chong bot (HTTP %s), nghi %ds" % (base, path, e.code, COOLDOWN))
+                return None, True
             _log("%s/%s %s/api/%s -> HTTP %s (try %d, %.1fs) %r" % (method, prof, base, path, e.code, attempt + 1,
                                                                    time.time() - t0, (getattr(e, "body", "") or "")[:100]))
         except Exception as e:
@@ -218,6 +225,10 @@ def _fetch(path, params, attempt):
     global BASE
     hard = False
     for base in list(BASES):
+        if time.time() < BLOCKED.get((base, path), 0):
+            LAST_ERROR[0] = "HTTP 403"
+            hard = True
+            continue
         txt, blk = _fetch_base(base, path, params, attempt)
         if txt:
             if base != BASES[0]:

@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.0.8
+- Cập nhật OTA: nâng giới hạn dung lượng gói từ 40 MB lên 150 MB, thời gian tải tối đa từ 10 lên 30 phút.
+- TikTok Lite: khi tikwm.com trả trang chống bot (403 "Just a moment"), app dừng gọi ngay và nghỉ 10 phút cho đúng chức năng đó (feed vẫn tải bình thường), thay vì thử dồn dập. **Tìm kiếm / thông tin tác giả vẫn không dùng được khi nguồn còn chặn.** "Tải lại bằng cách khác" cho phép thử lại ngay.
+- Cập nhật số phiên bản ghi trong chimbay.
+
 ## v2.0.7
 **Chọn con vật Chim / Phượng / Rồng (có đủ biểu cảm)** - `oneall` và `chimbay` được dịch lại cho phần này:
 - **Cài đặt > Giao diện > "Con vật bay ở menu máy"**: Chim · Phượng · Rồng (◄ ► hoặc A, xoay vòng). **Chim trong app đổi ngay** (ổ báo lỗi, khung chat, thẻ Tổng quản); **chim ngoài menu máy** đổi sau khi thoát One All (lúc đó `launch.sh` bật lại `chimbay`).

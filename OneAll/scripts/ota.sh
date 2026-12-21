@@ -174,8 +174,8 @@ fetch_once(){ # $1 url $2 out $3 secure|insecure $4 keep|clean (clean = bỏ LD_
     [ "$4" = clean ] && unset LD_LIBRARY_PATH
     CA_C=""; [ "$USE_CA" = 1 ] && [ -s "$CABUNDLE" ] && CA_C="--cacert $CABUNDLE"
     if [ "$TOOL" = curl ]; then
-      if [ "$3" = insecure ]; then curl -fsSL -k --connect-timeout 15 --max-time 600 --max-filesize 40000000 -o "$2" "$1"
-      else curl -fsSL $CA_C --connect-timeout 15 --max-time 600 --max-filesize 40000000 -o "$2" "$1"; fi
+      if [ "$3" = insecure ]; then curl -fsSL -k --connect-timeout 15 --max-time 1800 --max-filesize 150000000 -o "$2" "$1"
+      else curl -fsSL $CA_C --connect-timeout 15 --max-time 1800 --max-filesize 150000000 -o "$2" "$1"; fi
     else
       if [ "$3" = insecure ]; then wget -q --no-check-certificate -T 30 -O "$2" "$1"
       else wget -q -T 30 -O "$2" "$1"; fi
