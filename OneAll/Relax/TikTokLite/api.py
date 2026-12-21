@@ -79,6 +79,20 @@ def explain(err=None):
     return e[:60] if e else "lỗi mạng"
 
 
+def wait_minutes(path):
+    """so phut con phai nghi neu MOI nguon cua chuc nang nay dang bi chan; 0 = khong bi chan"""
+    now = time.time()
+    left = [BLOCKED.get((b, path), 0) - now for b in BASES]
+    if not left or min(left) <= 0:
+        return 0
+    return int(min(left) // 60) + 1
+
+
+def block_message(path):
+    m = wait_minutes(path)
+    return "Nguồn đang chặn, thử lại sau %d phút" % m if m else ""
+
+
 def take_notice():
     n = NOTICE[0]
     NOTICE[0] = ""
@@ -479,6 +493,7 @@ def _local_search(kw, want=12):
 
 def search(keyword, cursor=0, count=12, region="all"):
     """-> (videos, next_cursor, has_more)"""
+    LAST_ERROR[0] = ""
     kw = keyword.strip()
     if region == "vietnam" and not re.search(r"\b(vn|vietnam|việt nam)\b", kw, re.I):
         kw2 = kw + " Việt Nam"
@@ -499,6 +514,7 @@ def search(keyword, cursor=0, count=12, region="all"):
             _log("search %r refused by tikwm (%s) -> %d videos from local cache" % (kw, LAST_ERROR[0], len(vids)))
             why = explain()
             LAST_ERROR[0] = "offline: ket qua tu video da luu"
+            why = block_message("feed/search") or why
             NOTICE[0] = "%s - tìm trong video đã lưu" % why
         more = False
     elif vids:

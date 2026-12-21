@@ -407,7 +407,9 @@ class App:
             elif feed.kind.startswith("bt") and api.NOTICE[0]:
                 self.toast(api.take_notice(), 5)
             else:
-                self.toast("Không tải được: %s. Thử Menu > Tải lại bằng cách khác" % api.explain(), 5)
+                path = {"search": "feed/search", "user": "user/posts"}.get(feed.kind, "feed/list")
+                blocked = api.block_message(path)
+                self.toast(blocked or "Không tải được: %s. Thử Menu > Tải lại bằng cách khác" % api.explain(), 6)
                 if self.mode == "intro":
                     self.intro_fail = True
         if feed.items:                       # static list (liked / history)
@@ -968,7 +970,7 @@ class App:
             if d:
                 s = "%s theo dõi  -  %s thích  -  %s video" % (gfx.fmt_num(d["followers"]), gfx.fmt_num(d["likes"]), gfx.fmt_num(d["videos"]))
             else:
-                s = "Đang tải thông tin..."
+                s = info.get("err") or "Đang tải thông tin..."
             cv.text(x, y + px(74), cv.fit(s, fs(16), w), fs(16), th.SUB)
             if d and d.get("bio"):
                 for i, ln in enumerate(cv.wrap(d["bio"], fs(15), w, 2)):
@@ -989,7 +991,10 @@ class App:
         uid = v.get("uid")
 
         def got(d):
-            info["d"] = d; self.redraw_screen()
+            info["d"] = d
+            if not d:
+                info["err"] = api.block_message("user/info") or "Không tải được thông tin tác giả"
+            self.redraw_screen()
         if uid:
             self.bg(lambda: api.user_info(uid), got)
 

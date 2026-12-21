@@ -246,11 +246,13 @@ def parse_search(data, limit=None):
         thumb = "https://i.ytimg.com/vi/%s/mqdefault.jpg" % vid
         owner = _txt(v.get("ownerText")) or _txt(v.get("longBylineText"))
         length = _txt(v.get("lengthText"))
+        runs = (v.get("ownerText") or v.get("longBylineText") or {}).get("runs") or [{}]
+        cid = ((runs[0].get("navigationEndpoint") or {}).get("browseEndpoint") or {}).get("browseId", "")
         out.append({
             "title": _txt(v.get("title")) or "(không tên)",
             "yt": True, "archive": None, "vid": vid,
             "url": "https://youtu.be/" + vid,
-            "sub": owner, "channel": owner,
+            "sub": owner, "channel": owner, "channel_id": cid,
             "year": "", "published": _txt(v.get("publishedTimeText")),
             "length": length, "secs": _dur_secs(length),
             "thumb": thumb, "tag": "YouTube",

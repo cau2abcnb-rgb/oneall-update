@@ -1,5 +1,30 @@
 # Changelog
 
+## v2.2.2
+- Phim/YouTube: kết quả tìm hiện dạng danh sách kiểu YouTube (ảnh bìa ngang, thời lượng, tên phim 2 dòng, tên kênh).
+
+## v2.2.1
+- Phim: chỉ hiện phim thuyết minh/lồng tiếng (và phim Việt tiếng gốc); thêm phim lẻ Võ thuật, Cổ trang, Hình sự, Chiến tranh, Viễn tưởng; bỏ mục phim cổ điển tiếng nước ngoài khỏi mục Phim.
+
+## v2.2.0
+- Phim: thêm Hoạt hình 3D Trung Quốc (Tiên hiệp, Tu tiên, Xuyên không, Trọng sinh, Huyền huyễn) từ kênh Tencent Video Animation và YOUKU Animation. Xem trực tuyến.
+
+## v2.1.3
+- Phim: thêm Phim ngắn (3-40 phút); Tìm theo tên nhận cả phim dài lẫn video ngắn (phim dài xếp trước), tìm trên cả 5 kênh.
+
+## v2.1.2
+- Phim: mục nào ra dưới 8 kết quả thì tự tìm thêm bằng từ khóa khác; phim lẻ vẫn thiếu thì nhận cả video từ 40 phút.
+
+## v2.1.1
+- Phim: thêm Phim Việt Nam (kênh VTV, THVL), phim lẻ theo thể loại và phim cổ điển miễn phí.
+
+## v2.1.0
+- Thư giãn > Phim: phim kiếm hiệp/cổ trang (Phim bộ, Phim lẻ, Tìm theo tên, Xem lại tập gần nhất). Chỉ lấy video của kênh YouTube YOUKU Vietnam và WeTV Vietnam; dùng chung trình phát của Giải trí. Cần runtime Giải trí như trước.
+
+## v2.0.9
+- TikTok Lite: khi nguồn đang chặn, màn hình ghi "Nguồn đang chặn, thử lại sau N phút" (tìm kiếm, video và thông tin tác giả); thẻ tác giả không còn treo ở "Đang tải thông tin...".
+- Gõ "sửa lỗi" với chim (khi đã cấu hình AI): AI được chọn thêm cách sửa trong danh sách cho phép (cấp quyền chạy, bỏ CRLF có sao lưu, tạo thư mục thiếu), chỉ trong Apps/<app>/. AI không chạy lệnh, không xóa file; không sửa được mọi loại lỗi.
+
 ## v2.0.8
 - Cập nhật OTA: nâng giới hạn dung lượng gói từ 40 MB lên 150 MB, thời gian tải tối đa từ 10 lên 30 phút.
 - TikTok Lite: khi tikwm.com trả trang chống bot (403 "Just a moment"), app dừng gọi ngay và nghỉ 10 phút cho đúng chức năng đó (feed vẫn tải bình thường), thay vì thử dồn dập. **Tìm kiếm / thông tin tác giả vẫn không dùng được khi nguồn còn chặn.** "Tải lại bằng cách khác" cho phép thử lại ngay.

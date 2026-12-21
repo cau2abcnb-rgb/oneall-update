@@ -29,6 +29,7 @@ import telex                    # noqa: E402  (v1.8.5: Telex cho ban phim tim ph
 from lang import T, L           # noqa: E402
 import archsearch               # noqa: E402
 import ytapi                    # noqa: E402
+import kiemhiep                 # noqa: E402
 import ytplay                   # noqa: E402
 
 TITLE = "Giải trí"
@@ -461,6 +462,10 @@ class Browser:
         self.query, self.srcs = "", []
         self.offset = 0                # so muc cua ban (dung dau danh sach tim kiem) khong tinh vao tong Internet Archive
 
+    def shape(self):
+        """(so cot, so hang): ket qua YouTube hien dang danh sach 1 cot (anh bia ngang + ten), con lai luoi poster."""
+        return (1, 4) if self.tab == "yt" else (self.COLS, self.ROWS)
+
     @property
     def tab_i(self):
         return [t for t, _ in self.TABS].index(self.tab)
@@ -654,6 +659,70 @@ class App:
             self.stack.pop(); self.screen_dirty = True
             return True
         return False
+
+    # ---- Phim kiem hiep (kenh chinh thuc)
+    def kh_home(self):
+        def last():
+            return (self.state.get("kh_last") or {}).get("title", "Chưa xem phim nào")
+        rows = [
+            Row("Phim bộ", "Kiếm hiệp, cổ trang: các tập phim", lambda: self.kh_open("Phim bộ", "kiếm hiệp cổ trang tập 1", kiemhiep.MIN_EPISODE)),
+            Row("Phim lẻ", "Phim dài từ 60 phút", lambda: self.kh_open("Phim lẻ", "phim lẻ kiếm hiệp", kiemhiep.MIN_MOVIE)),
+            Row("Hoạt hình 3D Trung Quốc", "Tiên hiệp, tu tiên, xuyên không, trọng sinh", self.kh_donghua),
+            Row("Phim ngắn", "Từ 3 đến 40 phút", lambda: self.kh_open("Phim ngắn", "phim ngắn", 180, channels=kiemhiep.CHANNELS + kiemhiep.VN_CHANNELS, max_secs=2400)),
+            Row("Phim Việt Nam", "Phim truyền hình VTV, Vĩnh Long", lambda: self.kh_open("Phim Việt Nam", "phim tập 1", kiemhiep.MIN_EPISODE, channels=kiemhiep.VN_CHANNELS)),
+            Row("Phim lẻ thể loại khác", "Hành động, hài, tình cảm, kinh dị, hoạt hình", self.kh_genres),
+            Row("Tìm phim theo tên", "Gõ tên phim, xếp theo số tập", lambda: self.search_entry("TÌM PHIM KIẾM HIỆP", lambda q: self.kh_open(q, q, 180, True, channels=kiemhiep.CHANNELS + kiemhiep.VN_CHANNELS + kiemhiep.DONGHUA_CHANNELS))),
+            Row("Xem lại tập gần nhất", last, self.kh_resume),
+            Row("Thoát", "", self.quit),
+        ]
+        return Menu("PHIM THUYẾT MINH", rows, hint="A Chọn    B Thoát")
+
+    def kh_genres(self):
+        both = kiemhiep.CHANNELS + kiemhiep.VN_CHANNELS
+        def row(name, q):
+            return Row(name, "Phim dài từ 60 phút", lambda: self.kh_open(name, q, kiemhiep.MIN_MOVIE, channels=both))
+        self.push(Menu("PHIM LẺ", [row("Hành động", "phim lẻ hành động"), row("Hài", "phim hài"), row("Tình cảm", "phim lẻ tình cảm"),
+                                   row("Kinh dị", "phim lẻ kinh dị"), row("Hoạt hình", "phim hoạt hình"),
+                                   row("Võ thuật", "phim võ thuật"), row("Cổ trang", "phim lẻ cổ trang"), row("Hình sự", "phim hình sự"),
+                                   row("Chiến tranh", "phim chiến tranh"), row("Viễn tưởng", "phim viễn tưởng")], hint="A Chọn    B Quay lại"))
+
+    def kh_donghua(self):
+        def row(name, q, extra):
+            return Row(name, "Hoạt hình 3D", lambda: self.kh_open(name, q, 8 * 60, True, channels=kiemhiep.CHANNELS + kiemhiep.DONGHUA_CHANNELS, extra=extra))
+        self.push(Menu("HOẠT HÌNH 3D", [row(*g) for g in kiemhiep.DONGHUA], hint="A Chọn    B Quay lại"))
+
+    def kh_resume(self):
+        it = self.state.get("kh_last")
+        if it:
+            self.play_list([it], 0, "vod")
+        else:
+            self.toast("Chưa xem phim nào")
+
+    def kh_open(self, label, query, min_secs, by_episode=False, channels=None, max_secs=0, extra=()):
+        br = Browser("yt")
+        br.kh = (label, query, min_secs, by_episode, channels, max_secs, extra)   # man hinh muc Phim: START/Y van loc
+        self.push(br)
+        self.br_reset(br)
+        br.tab, br.focus, br.sidx, br.query = "yt", "grid", 0, label
+        br.srcs = [{"name": "YouTube", "yt": True, "tag": "YouTube"}]
+        br.loading = True
+        req = br.req
+
+        def done(res):
+            if req != br.req or br not in self.stack:
+                return
+            br.loading = False
+            if isinstance(res, Exception):
+                br.err = str(res) if isinstance(res, ytplay.PlayError) else "Không tìm được. Kiểm tra WiFi rồi thử lại."
+                log("kiemhiep loi: %s" % type(res).__name__)
+            else:
+                if by_episode:
+                    res.sort(key=lambda it: (it.get("secs", 0) < kiemhiep.MIN_EPISODE, kiemhiep.episode(it["title"]) or 999))
+                br.items, br.total, br.chunk = list(res), len(res), 1
+                if not res:
+                    br.err = "Không có trên các kênh chính thức."
+            self.screen_dirty = True
+        self.bg(lambda: kiemhiep.find(query, min_secs, channels=channels or kiemhiep.CHANNELS, max_secs=max_secs, extra=extra), done)
 
     def home(self):
         rows = [
@@ -1242,6 +1311,16 @@ class App:
             return
         if name in ("b", "menu"):
             return self.br_exit()
+        kh = getattr(br, "kh", None)
+        if kh:
+            if name == "start":
+                every = kiemhiep.CHANNELS + kiemhiep.VN_CHANNELS + kiemhiep.DONGHUA_CHANNELS
+                return self.search_entry("TÌM PHIM THUYẾT MINH", lambda q: self.kh_open(q, q + " tập", 180, True, channels=every))
+            if name == "y":
+                self.stack.remove(br)
+                return self.kh_open(*kh)
+            if name in ("l1", "r1") or (name == "up" and br.cur == 0):
+                return
         if name == "start":
             return self.br_ask(br)
         if name in ("l1", "r1"):
@@ -1271,7 +1350,9 @@ class App:
                     br.focus = "grid"
             self.screen_dirty = True
             return
-        n, C, P = len(br.items), Browser.COLS, Browser.PER
+        n = len(br.items)
+        C, R = br.shape()
+        P = C * R
         if name == "left":
             br.cur = max(0, br.cur - 1)
         elif name == "right":
@@ -1356,8 +1437,8 @@ class App:
             self.thumbs.popitem(last=False)
         self._thumb_flush = True
 
-    def br_geom(self, W, H):
-        C, R = Browser.COLS, Browser.ROWS
+    def br_geom(self, W, H, shape=None):
+        C, R = shape or (Browser.COLS, Browser.ROWS)
         side, gap = self.px(14), self.px(10)
         top = self.px(54 + 46 + 6)
         bottom = H - self.px(40) - self.px(6)
@@ -1367,7 +1448,8 @@ class App:
 
     def draw_browser(self, cv, br):
         W, H = cv.w, cv.h
-        C, P = Browser.COLS, Browser.PER
+        C, R = br.shape()
+        P = C * R
         cv.clear(PC["bg"])
         side = self.px(14)
         # --- dau trang: logo, o tim, nguon
@@ -1413,7 +1495,8 @@ class App:
             cv.text(x + tw // 2, ty + self.px(8), label, self.fs(18), PC["cyan_txt"] if on else PC["sub"], bold=on, anchor="c")
             x += tw + self.px(8)
         # --- luoi poster
-        side, top, cw, ch, gap = self.br_geom(W, H)
+        side, top, cw, ch, gap = self.br_geom(W, H, (C, R))
+        tw, th_ = (ch * 16 // 9, ch) if br.tab == "yt" else (cw, ch)
         page = br.cur // P if br.items else 0
         first = page * P
         if not br.items:
@@ -1428,10 +1511,13 @@ class App:
             it, k = br.items[i], i - first
             cx = side + (k % C) * (cw + gap)
             cy = top + (k // C) * (ch + gap)
-            self.draw_poster(cv, br, it, cx, cy, cw, ch, i == br.cur and br.focus == "grid")
+            if br.tab == "yt":
+                self.draw_yt_row(cv, it, cx, cy, cw, ch, i == br.cur and br.focus == "grid")
+            else:
+                self.draw_poster(cv, br, it, cx, cy, cw, ch, i == br.cur and br.focus == "grid")
         if br.items and first + P < len(br.items):          # nap truoc anh trang sau
             for it in br.items[first + P:first + 2 * P]:
-                self.thumb_get(it, cw, ch)
+                self.thumb_get(it, tw, th_)
         # --- chan trang
         fh = self.px(40)
         cv.rect(0, H - fh, W, fh, PC["panel"])
@@ -1453,6 +1539,28 @@ class App:
         if br.tab == "search":
             return T("Bấm A hoặc START để gõ tên phim cần tìm.")
         return T("Không có phim nào.")
+
+    def draw_yt_row(self, cv, it, x, y, w, h, sel):
+        """Kieu YouTube: anh bia 16:9 ben trai (co thoi luong), ten phim 2 dong va ten kenh ben phai."""
+        if sel:
+            cv.rect(x - self.px(4), y - self.px(4), w + self.px(8), h + self.px(8), COL["sel"], self.px(12))
+        cv.rect(x, y, w, h, PC["panel"], self.px(8))
+        tw = h * 16 // 9
+        img = self.thumb_get(it, tw, h)
+        if img is not None:
+            cv.image(img, x, y)
+        else:
+            cv.rect(x, y, tw, h, PC["ph"], self.px(8))
+        if it.get("length"):
+            lw = int(cv.measure(it["length"], self.fs(14), True)[0]) + self.px(12)
+            cv.rect(x + tw - lw - self.px(6), y + h - self.px(28), lw, self.px(22), (0, 0, 0, 255), self.px(5))
+            cv.text(x + tw - self.px(6) - lw // 2, y + h - self.px(25), it["length"], self.fs(14), PC["fg"], bold=True, anchor="c")
+        tx, room = x + tw + self.px(16), w - tw - self.px(28)
+        ty = y + self.px(14)
+        for ln in cv.wrap(it["title"], self.fs(22), room, 2, True):
+            cv.text(tx, ty, ln, self.fs(22), PC["fg"], bold=True); ty += self.px(30)
+        sub = "  ·  ".join(s for s in (it.get("sub"), it.get("published")) if s)
+        cv.text(tx, y + h - self.px(32), cv.fit(sub, self.fs(16), room), self.fs(16), PC["sub"])
 
     def draw_poster(self, cv, br, it, x, y, w, h, sel):
         if sel:
@@ -1530,6 +1638,9 @@ class App:
         if not (0 <= self.pidx < len(self.plist)):
             return
         it = self.plist[self.pidx]
+        if it.get("kh"):
+            self.state["kh_last"] = it
+            self.save_state()
         self.cur = it
         self.token += 1
         tok = self.token
@@ -1972,7 +2083,7 @@ class App:
             except Exception as e:
                 import traceback
                 log("intro loi: %r\n%s" % (e, traceback.format_exc()))
-        self.stack = [self.home()]
+        self.stack = [self.kh_home() if os.environ.get("GIAITRI_START") == "kiemhiep" else self.home()]
         self.screen_dirty = True
         return self.loop()
 
