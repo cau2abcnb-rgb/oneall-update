@@ -248,11 +248,13 @@ def parse_search(data, limit=None):
         length = _txt(v.get("lengthText"))
         runs = (v.get("ownerText") or v.get("longBylineText") or {}).get("runs") or [{}]
         cid = ((runs[0].get("navigationEndpoint") or {}).get("browseEndpoint") or {}).get("browseId", "")
+        verified = any("VERIFIED" in str(((b.get("metadataBadgeRenderer") or {}).get("style") or ""))
+                       for b in (v.get("ownerBadges") or []))
         out.append({
             "title": _txt(v.get("title")) or "(không tên)",
             "yt": True, "archive": None, "vid": vid,
             "url": "https://youtu.be/" + vid,
-            "sub": owner, "channel": owner, "channel_id": cid,
+            "sub": owner, "channel": owner, "channel_id": cid, "verified": verified,
             "year": "", "published": _txt(v.get("publishedTimeText")),
             "length": length, "secs": _dur_secs(length),
             "thumb": thumb, "tag": "YouTube",

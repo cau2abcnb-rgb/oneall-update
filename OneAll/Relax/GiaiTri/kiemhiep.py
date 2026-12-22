@@ -2,6 +2,7 @@
 """Muc Phim kiem hiep: CHI lay video cua cac kenh YouTube chinh thuc trong CHANNELS (loc theo ma kenh)."""
 import re
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 
 import ytplay
 
@@ -39,6 +40,22 @@ def episode(title):
 
 
 ENOUGH = 8
+ALL = CHANNELS + VN_CHANNELS + DONGHUA_CHANNELS
+GENRES_LE = (("Kiếm hiệp", "phim lẻ kiếm hiệp"), ("Hành động", "phim lẻ hành động"), ("Hài", "phim hài"),
+             ("Tình cảm", "phim lẻ tình cảm"), ("Kinh dị", "phim lẻ kinh dị"), ("Hoạt hình", "phim hoạt hình"),
+             ("Võ thuật", "phim võ thuật"), ("Cổ trang", "phim lẻ cổ trang"), ("Hình sự", "phim hình sự"),
+             ("Chiến tranh", "phim chiến tranh"), ("Viễn tưởng", "phim viễn tưởng"))
+# Cac tab cua muc Phim trong Giai tri: (ma, ten tab, toi thieu giay, toi da giay (0=khong), xep theo tap, kenh,
+#                                       [(ten the loai, tu khoa, tu khoa du phong)])
+TABS = (
+    ("bo", "Phim bộ", MIN_EPISODE, 0, True, CHANNELS,
+     [("Kiếm hiệp, cổ trang", "kiếm hiệp cổ trang tập 1", ()), ("Tiên hiệp", "tiên hiệp tập 1", ())]),
+    ("le", "Phim lẻ", MIN_MOVIE, 0, False, ALL, [(n, q, ()) for n, q in GENRES_LE]),
+    ("dh", "Hoạt hình 3D", 8 * 60, 0, True, CHANNELS + DONGHUA_CHANNELS, [(n, q, x) for n, q, x in DONGHUA]),
+    ("ng", "Phim ngắn", 180, 40 * 60, False, ALL, [("Phim ngắn", "phim ngắn", ())]),
+    ("vn", "Việt Nam", MIN_EPISODE, 0, True, VN_CHANNELS, [("Phim truyền hình", "phim tập 1", ())]),
+)
+SEARCH_MIN = 180
 # Tu khoa du phong khi mot muc ra it ket qua (van chi trong cac kenh chinh thuc)
 EXTRA = {
     "kiếm hiệp cổ trang tập 1": ("phim cổ trang tập 1", "tiên hiệp tập 1", "võ hiệp thuyết minh"),
@@ -52,34 +69,59 @@ EXTRA = {
 }
 
 
-def find(query, min_secs, search_page=None, channels=CHANNELS, max_secs=0, extra=()):
-    """-> video cua kenh chinh thuc. It hon ENOUGH thi thu them tu khoa; phim le van it thi nhan ca video tu 40 phut.
-    Nem loi cua lan goi cuoi neu khong goi duoc lan nao."""
+def find(query, min_secs, search_page=None, channels=CHANNELS, max_secs=0, extra=(), verified=False):
+    """-> video cua kenh chinh thuc (cac kenh duoc hoi song song). It hon ENOUGH thi thu them tu khoa;
+    phim le van it thi nhan ca video tu 40 phut. Nem loi neu khong goi duoc lan nao (mat mang)."""
     search_page = search_page or ytplay.search_page
     allowed = {cid for _, cid in channels}
+    vn = {cid for _, cid in VN_CHANNELS}
     floor = min(min_secs, 40 * 60)
     top = max_secs or 10 ** 9
     out, short, seen, err, ok = [], [], set(), None, False
-    for n, q in enumerate((query,) + (tuple(extra) or EXTRA.get(query, ()))):
-        if len(out) >= ENOUGH:
-            break
-        for name, _ in channels:
-            token = None
-            for _i in range(PAGES if n == 0 else 1):
-                try:
-                    items, token = search_page("%s %s%s" % (name, q, "" if (name, _) in VN_CHANNELS else " thuyết minh"), token)
-                except ytplay.PlayError as e:
-                    err = e
-                    break
-                ok = True
-                for it in items:
+
+    def one(name, cid, q, pages):
+        got, token = [], None
+        for _ in range(pages):
+            try:
+                items, token = search_page("%s %s%s" % (name, q, "" if cid in vn else " thuyết minh"), token)
+            except ytplay.PlayError as e:
+                return got, (True if getattr(e, "detail", "") == "empty" else False), e
+            got += items
+            if not token:
+                break
+        return got, True, None
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for n, q in enumerate((query,) + (tuple(extra) or EXTRA.get(query, ()))):
+            if len(out) >= ENOUGH:
+                break
+            jobs = [pool.submit(one, name, cid, q, PAGES if n == 0 else 1) for name, cid in channels]
+            for job in jobs:                       # giu thu tu kenh de ket qua on dinh
+                got, good, e = job.result()
+                ok = ok or good
+                err = e if (e is not None and not good) else err
+                for it in got:
                     if it.get("channel_id") in allowed and floor <= it.get("secs", 0) <= top and dubbed(it["title"], it["channel_id"]) and it["vid"] not in seen:
                         seen.add(it["vid"])
                         (out if it["secs"] >= min_secs else short).append(dict(it, kh=True))
-                if not token:
-                    break
-        if not ok and err:
-            break                      # mat mang: khong thu them tu khoa
+            if not ok and err:
+                break                              # mat mang: khong thu them tu khoa
+    if verified and len(out) + len(short) < ENOUGH:
+        # Khong co tren cac kenh da chon: tim tren YouTube nhung CHI nhan kenh da xac minh (dau tich) va co thuyet minh/long tieng
+        for q in (query + " thuyết minh", query + " lồng tiếng"):
+            try:
+                items, _t = search_page(q, None)
+            except ytplay.PlayError as e:
+                err = None if getattr(e, "detail", "") == "empty" else (err or e)
+                ok = ok or getattr(e, "detail", "") == "empty"
+                continue
+            ok = True
+            for it in items:
+                t = unicodedata.normalize("NFC", it["title"]).lower()
+                if (it.get("verified") and it["vid"] not in seen and it.get("secs", 0) >= floor
+                        and ("thuyết minh" in t or "lồng tiếng" in t)):
+                    seen.add(it["vid"])
+                    (out if it["secs"] >= min_secs else short).append(dict(it, kh=True))
     if not ok and err:
         raise err
     return out if len(out) >= ENOUGH else out + short

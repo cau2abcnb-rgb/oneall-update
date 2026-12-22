@@ -1,5 +1,16 @@
 # Changelog
 
+## v2.3.2
+- Tìm kiếm: tên phim không có trên các kênh đã chọn thì tìm tiếp trên YouTube, chỉ nhận kênh đã xác minh (dấu tích) và có thuyết minh/lồng tiếng trong tiêu đề.
+
+## v2.3.1
+- Sửa: từ khóa không có kết quả không còn làm dừng tìm dự phòng (YouTube báo "Không thấy video nào" khi 0 kết quả).
+- Mục Phim hỏi các kênh song song nên mở tab nhanh hơn nhiều.
+
+## v2.3.0
+- Gộp Phim vào Giải trí: bỏ ô "Phim" riêng ở Thư giãn và mục "Phim Free" trùng lặp. Giải trí có mục "Phim thuyết minh" với một thanh tab duy nhất: Yêu thích, Phim bộ, Phim lẻ, Hoạt hình 3D, Phim ngắn, Việt Nam, Tìm kiếm. Trái/phải chuyển tab, L1/R1 đổi thể loại, START tìm, Y tải lại, X thêm Yêu thích.
+- Có thêm "Xem lại tập gần nhất" ở màn hình chính Giải trí.
+
 ## v2.2.2
 - Phim/YouTube: kết quả tìm hiện dạng danh sách kiểu YouTube (ảnh bìa ngang, thời lượng, tên phim 2 dòng, tên kênh).
 

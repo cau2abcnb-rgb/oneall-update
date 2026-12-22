@@ -23,20 +23,33 @@ try:
 except ytplay.PlayError:
     pass
 
-import ui
+import ui, tempfile
 ui.gfx.init_backend(probe=False)
-import tempfile
 ui.DATA = tempfile.mkdtemp(); ui.LOGF = os.path.join(ui.DATA, "log")
 app = ui.App.__new__(ui.App)
-app.stack, app.state = [], {}
-app.br_reset = lambda br: (setattr(br, "items", []), setattr(br, "err", ""), setattr(br, "req", getattr(br, "req", 0)))
+app.stack, app.state, app.favs = [], {}, []
+app.br_reset = lambda br: (setattr(br, "items", []), setattr(br, "err", ""), setattr(br, "req", getattr(br, "req", 0)), setattr(br, "cur", 0))
 app.bg = lambda work, done: done(work())
-app.stack = [app.kh_home()]
-kiemhiep.find = lambda q, m, **k: got
-app.kh_open("Phim bộ", "kiem", 1)
-assert app.stack[-1].items == got and not app.stack[-1].err
-app.kh_genres(); assert len(app.stack[-1].rows) == 10
-print("kiemhiep_test: DAT")
+app.screen_dirty = False
+app.toast = lambda *a, **k: None
+seen = []
+kiemhiep.find = lambda q, m, **k: (seen.append((q, k.get("channels"))), got)[1]
+app.kh_open(); br = app.stack[-1]
+tabs = [t for t, _ in br.tabs]
+assert tabs == ["fav", "bo", "le", "dh", "ng", "vn", "search"] and len(set(tabs)) == 7, tabs
+for t in tabs:                                   # di het cac tab, khong tab nao nem loi
+    app.br_tab_move(br, 1); br.load_at = 0
+    if br.srcs and not br.items and t != "search":
+        app.br_load(br)
+assert br.tab == "bo"                            # vong lai dung tab dau
+app.kh_switch(br, "le"); app.br_load(br); n = len(br.srcs); assert n == 11
+app.br_source(br, 1); br.load_at = 0; app.br_load(br); assert br.srcs[br.sidx]["name"] == "Hành động" and seen[-1][0] == "phim lẻ hành động"
+app.br_key(br, "y", False); assert br.tab == "le" and br.sidx == 1          # Y tai lai dung the loai dang xem
+app.kh_search(br, "tiên nghịch"); br.load_at = 0
+assert br.tab == "search" and seen[-1][0] == "tiên nghịch" and seen[-1][1] == kiemhiep.ALL and br.items == got
+app.br_key(br, "x", False); assert app.favs and app.favs[0].get("vid") == "aaaaaaaaaaa"
+app.kh_switch(br, "fav"); assert br.items and br.items[0]["vid"] == "aaaaaaaaaaa"
+print("kiemhiep_tab: DAT")
 
 calls = []
 def later(q, t):                       # tu khoa dau trong, tu khoa du phong moi co
@@ -44,15 +57,52 @@ def later(q, t):                       # tu khoa dau trong, tu khoa du phong moi
     return (items if "phim ma" in q else []), None
 import importlib; importlib.reload(kiemhiep)
 assert [g["vid"] for g in kiemhiep.find("phim lẻ kinh dị", 3600, later)] == ["aaaaaaaaaaa"] and any("phim ma" in c for c in calls)
-print("du_phong: DAT")
-app.stack = []; app.kh_donghua(); assert len(app.stack[-1].rows) == 5
-print("donghua: DAT")
 assert not kiemhiep.dubbed("Phim A Vietsub", ok_id) and not kiemhiep.dubbed("Phim A", ok_id) and kiemhiep.dubbed("Phim A Lồng Tiếng", ok_id)
-print("thuyet_minh: DAT")
+print("du_phong + thuyet_minh: DAT")
+
+# that su: YouTube bao "Khong thay video nao" (PlayError empty) khi 0 ket qua -> van phai thu tu khoa du phong
+calls2 = []
+def empty_then_ok(q, t):
+    calls2.append(q)
+    if "phim ma" in q:
+        return items, None
+    raise ytplay.PlayError("Không thấy video nào.", "empty")
+assert [g["vid"] for g in kiemhiep.find("phim lẻ kinh dị", 3600, empty_then_ok)] == ["aaaaaaaaaaa"] and any("phim ma" in c for c in calls2)
+def all_empty(q, t):
+    raise ytplay.PlayError("Không thấy video nào.", "empty")
+assert kiemhiep.find("phim lẻ kinh dị", 3600, all_empty) == []        # rong that su: tra danh sach rong, khong bao loi mang
+def offline(q, t):
+    raise ytplay.PlayError("Không kết nối được YouTube. Kiểm tra WiFi.", "URLError")
+try:
+    kiemhiep.find("phim lẻ kinh dị", 3600, offline); raise SystemExit("phai bao loi mang")
+except ytplay.PlayError as e:
+    assert "WiFi" in str(e)
+print("empty_vs_mang: DAT")
+
+# phim bam that: tu danh sach len thanh tab, trai/phai doi tab, xuong ve danh sach (khong tab nao nem loi)
 kiemhiep.find = lambda q, m, **k: got
-app.stack = [app.kh_home()]; app.screen_dirty = False
-app.kh_open("Phim bộ", "kiem", 1); br = app.stack[-1]
-app.br_yt_search = lambda *a: (_ for _ in ()).throw(AssertionError("tim khong loc"))
-app.br_key(br, "y", False); assert app.stack[-1] is not br and app.stack[-1].kh
-app.br_key(app.stack[-1], "up", False); assert app.stack[-1].focus == "grid"
-print("phim_nut: DAT")
+app.stack = []; app.kh_open(); br = app.stack[-1]; br.load_at = 0; app.br_load(br)
+app.br_key(br, "up", False); assert br.focus == "tabs"
+order = []
+for _ in range(7):
+    app.br_key(br, "right", False); order.append(br.tab)
+assert order == ["le", "dh", "ng", "vn", "search", "fav", "bo"], order
+for _ in range(7):
+    app.br_key(br, "left", False)
+assert br.tab == "bo"
+app.br_key(br, "down", False); assert br.focus == "grid"
+print("phim_phim_bam: DAT")
+
+# tim du phong tren YouTube: chi nhan kenh da xac minh + co thuyet minh
+importlib.reload(kiemhiep)
+def wide(q, t):
+    mk = lambda vid, ver, title: dict(ytplay.parse_search({"c": [node(vid, "UCother", "50:00", title)]})[0], verified=ver)
+    return [mk("vvvvvvvvvv1", True, "Phim X (Thuyết Minh)"), mk("vvvvvvvvvv2", False, "Phim X (Thuyết Minh)"),
+            mk("vvvvvvvvvv3", True, "Phim X Vietsub")], None
+r = kiemhiep.find("phim x", 180, wide, channels=kiemhiep.ALL, verified=True)
+assert [g["vid"] for g in r] == ["vvvvvvvvvv1"], r
+assert kiemhiep.find("phim x", 180, wide, channels=kiemhiep.ALL) == []     # khong bat co -> khong tim rong
+b = {"videoRenderer": {"videoId": "ddddddddddd", "title": {"simpleText": "t"}, "lengthText": {"simpleText": "9:00"},
+     "ownerBadges": [{"metadataBadgeRenderer": {"style": "BADGE_STYLE_TYPE_VERIFIED"}}]}}
+assert ytplay.parse_search({"c": [b]})[0]["verified"] is True
+print("xac_minh: DAT")

@@ -449,8 +449,10 @@ class Browser:
     COLS, ROWS = 4, 2
     PER = COLS * ROWS
 
-    def __init__(self, tab="le"):
+    def __init__(self, tab="le", tabs=None):
         self.tab = tab
+        self.tabs = tabs or self.TABS
+        self.kh = False                # True: muc Phim thuyet minh (danh sach kieu YouTube, tab rieng)
         self.focus = "grid"            # grid | tabs
         self.sidx = 0                  # nguon dang chon trong tab (L1/R1)
         self.items, self.total, self.chunk = [], 0, 0
@@ -464,11 +466,11 @@ class Browser:
 
     def shape(self):
         """(so cot, so hang): ket qua YouTube hien dang danh sach 1 cot (anh bia ngang + ten), con lai luoi poster."""
-        return (1, 4) if self.tab == "yt" else (self.COLS, self.ROWS)
+        return (1, 4) if (self.tab == "yt" or self.kh) else (self.COLS, self.ROWS)
 
     @property
     def tab_i(self):
-        return [t for t, _ in self.TABS].index(self.tab)
+        return [t for t, _ in self.tabs].index(self.tab)
 
 
 PC = {   # bang mau man hinh poster
@@ -660,74 +662,83 @@ class App:
             return True
         return False
 
-    # ---- Phim kiem hiep (kenh chinh thuc)
-    def kh_home(self):
-        def last():
-            return (self.state.get("kh_last") or {}).get("title", "Chưa xem phim nào")
-        rows = [
-            Row("Phim bộ", "Kiếm hiệp, cổ trang: các tập phim", lambda: self.kh_open("Phim bộ", "kiếm hiệp cổ trang tập 1", kiemhiep.MIN_EPISODE)),
-            Row("Phim lẻ", "Phim dài từ 60 phút", lambda: self.kh_open("Phim lẻ", "phim lẻ kiếm hiệp", kiemhiep.MIN_MOVIE)),
-            Row("Hoạt hình 3D Trung Quốc", "Tiên hiệp, tu tiên, xuyên không, trọng sinh", self.kh_donghua),
-            Row("Phim ngắn", "Từ 3 đến 40 phút", lambda: self.kh_open("Phim ngắn", "phim ngắn", 180, channels=kiemhiep.CHANNELS + kiemhiep.VN_CHANNELS, max_secs=2400)),
-            Row("Phim Việt Nam", "Phim truyền hình VTV, Vĩnh Long", lambda: self.kh_open("Phim Việt Nam", "phim tập 1", kiemhiep.MIN_EPISODE, channels=kiemhiep.VN_CHANNELS)),
-            Row("Phim lẻ thể loại khác", "Hành động, hài, tình cảm, kinh dị, hoạt hình", self.kh_genres),
-            Row("Tìm phim theo tên", "Gõ tên phim, xếp theo số tập", lambda: self.search_entry("TÌM PHIM KIẾM HIỆP", lambda q: self.kh_open(q, q, 180, True, channels=kiemhiep.CHANNELS + kiemhiep.VN_CHANNELS + kiemhiep.DONGHUA_CHANNELS))),
-            Row("Xem lại tập gần nhất", last, self.kh_resume),
-            Row("Thoát", "", self.quit),
-        ]
-        return Menu("PHIM THUYẾT MINH", rows, hint="A Chọn    B Thoát")
+    # ---- Phim thuyet minh (kenh chinh thuc): MOT man hinh co thanh tab, di chuyen trai/phai
+    KH_TABS = [("fav", "Yêu thích")] + [(t[0], t[1]) for t in kiemhiep.TABS] + [("search", "Tìm kiếm")]
 
-    def kh_genres(self):
-        both = kiemhiep.CHANNELS + kiemhiep.VN_CHANNELS
-        def row(name, q):
-            return Row(name, "Phim dài từ 60 phút", lambda: self.kh_open(name, q, kiemhiep.MIN_MOVIE, channels=both))
-        self.push(Menu("PHIM LẺ", [row("Hành động", "phim lẻ hành động"), row("Hài", "phim hài"), row("Tình cảm", "phim lẻ tình cảm"),
-                                   row("Kinh dị", "phim lẻ kinh dị"), row("Hoạt hình", "phim hoạt hình"),
-                                   row("Võ thuật", "phim võ thuật"), row("Cổ trang", "phim lẻ cổ trang"), row("Hình sự", "phim hình sự"),
-                                   row("Chiến tranh", "phim chiến tranh"), row("Viễn tưởng", "phim viễn tưởng")], hint="A Chọn    B Quay lại"))
-
-    def kh_donghua(self):
-        def row(name, q, extra):
-            return Row(name, "Hoạt hình 3D", lambda: self.kh_open(name, q, 8 * 60, True, channels=kiemhiep.CHANNELS + kiemhiep.DONGHUA_CHANNELS, extra=extra))
-        self.push(Menu("HOẠT HÌNH 3D", [row(*g) for g in kiemhiep.DONGHUA], hint="A Chọn    B Quay lại"))
-
-    def kh_resume(self):
-        it = self.state.get("kh_last")
-        if it:
-            self.play_list([it], 0, "vod")
-        else:
-            self.toast("Chưa xem phim nào")
-
-    def kh_open(self, label, query, min_secs, by_episode=False, channels=None, max_secs=0, extra=()):
-        br = Browser("yt")
-        br.kh = (label, query, min_secs, by_episode, channels, max_secs, extra)   # man hinh muc Phim: START/Y van loc
+    def kh_open(self):
+        br = Browser("bo", tabs=self.KH_TABS)
+        br.kh = True
         self.push(br)
+        self.kh_switch(br, "bo")
+
+    def kh_spec(self, tab):
+        return next((t for t in kiemhiep.TABS if t[0] == tab), None)
+
+    def kh_switch(self, br, tab, keep=False):
+        sidx, query = (br.sidx, br.query) if keep else (0, br.query)
+        br.tab = tab
         self.br_reset(br)
-        br.tab, br.focus, br.sidx, br.query = "yt", "grid", 0, label
-        br.srcs = [{"name": "YouTube", "yt": True, "tag": "YouTube"}]
+        br.sidx, br.query = sidx, query
+        if tab == "fav":
+            br.srcs = []
+            br.items = list(self.favs); br.total = len(br.items)
+        elif tab == "search":
+            br.srcs = [{"name": T("Tìm: %s") % query}] if query else []
+            if query:
+                br.loading = True; self.kh_load(br)
+        else:
+            br.srcs = [{"name": g[0]} for g in self.kh_spec(tab)[6]]
+            br.loading = True
+            br.load_at = time.time() + 0.3
+        self.screen_dirty = True
+
+    def kh_search(self, br, q):
+        if br not in self.stack:
+            return
+        br.query, br.focus, br.sidx = q, "grid", 0
+        self.kh_switch(br, "search", keep=True)
+
+    def kh_load(self, br):
+        if br.tab == "fav":
+            return
         br.loading = True
+        br.req += 1
         req = br.req
+        if br.tab == "search":
+            q, mn, mx, by_ep, ch, extra = br.query, kiemhiep.SEARCH_MIN, 0, True, kiemhiep.ALL, ()
+        else:
+            spec = self.kh_spec(br.tab)
+            _, q, extra = spec[6][br.sidx % len(spec[6])]
+            mn, mx, by_ep, ch = spec[2], spec[3], spec[4], spec[5]
 
         def done(res):
             if req != br.req or br not in self.stack:
                 return
             br.loading = False
             if isinstance(res, Exception):
-                br.err = str(res) if isinstance(res, ytplay.PlayError) else "Không tìm được. Kiểm tra WiFi rồi thử lại."
+                br.err = str(res) if isinstance(res, ytplay.PlayError) else "Không tìm được. Kiểm tra WiFi rồi bấm Y thử lại."
                 log("kiemhiep loi: %s" % type(res).__name__)
             else:
-                if by_episode:
+                if by_ep:
                     res.sort(key=lambda it: (it.get("secs", 0) < kiemhiep.MIN_EPISODE, kiemhiep.episode(it["title"]) or 999))
                 br.items, br.total, br.chunk = list(res), len(res), 1
                 if not res:
                     br.err = "Không có trên các kênh chính thức."
             self.screen_dirty = True
-        self.bg(lambda: kiemhiep.find(query, min_secs, channels=channels or kiemhiep.CHANNELS, max_secs=max_secs, extra=extra), done)
+        self.bg(lambda: kiemhiep.find(q, mn, channels=ch, max_secs=mx, extra=extra, verified=(br.tab == "search")), done)
+
+    def kh_resume(self):
+        it = self.state.get("kh_last")
+        if it:
+            self.play_list([it], 0, "vod")
+        else:
+            self.toast(T("Chưa xem phim nào"))
 
     def home(self):
         rows = [
             Row("Kênh TV", "Kênh Việt Nam, tin tức, thể thao, kênh phim...", lambda: self.open_sources("tv")),
-            Row("Phim Free", "Phim lẻ, phim bộ, hoạt hình: poster, nguồn miễn phí", lambda: self.open_browser("new")),
+            Row("Phim thuyết minh", "Phim bộ, phim lẻ, hoạt hình 3D, phim ngắn, phim Việt Nam", self.kh_open),
+            Row("Xem lại tập gần nhất", lambda: (self.state.get("kh_last") or {}).get("title", "Chưa xem phim nào"), self.kh_resume),
             Row("Thêm kênh và phim của bạn", "Cách thêm link M3U hoặc file danh sách", self.help_screen),
             Row("Cài đặt", "Kiểu hiển thị danh sách hoặc lưới", self.settings_screen),
             Row("Thoát", "", self.quit),
@@ -1031,7 +1042,7 @@ class App:
         return srcs
 
     def fav_key(self, it):
-        return it.get("archive") or it.get("url") or it.get("title")
+        return it.get("archive") or it.get("url") or it.get("vid") or it.get("title")
 
     def is_fav(self, it):
         k = self.fav_key(it)
@@ -1046,7 +1057,7 @@ class App:
             self.favs = [f for f in self.favs if self.fav_key(f) != k]
             self.toast(T("Đã bỏ khỏi Yêu thích"), 1.5)
         else:
-            keep = ("title", "archive", "url", "year", "sub", "thumb", "tag", "group")
+            keep = ("title", "archive", "url", "year", "sub", "thumb", "tag", "group", "vid", "yt", "kh", "length", "secs", "channel", "channel_id")
             self.favs.insert(0, {a: it[a] for a in keep if it.get(a)})
             self.toast(T("Đã thêm vào Yêu thích"), 1.5)
         try:
@@ -1072,6 +1083,8 @@ class App:
         br.req += 1; br.load_at = 0; br.loading = False
 
     def br_switch(self, br, tab, now=False):
+        if br.kh:
+            return self.kh_switch(br, tab)
         br.tab = tab; br.sidx = 0
         self.br_reset(br)
         if tab == "fav":
@@ -1099,6 +1112,8 @@ class App:
 
     def br_load(self, br):
         """Tai dot tiep theo cua nguon dang chon (dot dau neu chua co gi)."""
+        if br.kh:
+            return self.kh_load(br)
         if br.tab == "fav" or not br.srcs:
             return
         if br.tab == "yt" and br.yt:
@@ -1157,6 +1172,8 @@ class App:
         self.screen_dirty = True
 
     def br_ask(self, br):
+        if br.kh:
+            return self.search_entry("TÌM PHIM THUYẾT MINH", lambda q: self.kh_search(br, q))
         if br.tab == "yt":
             self.search_entry("TÌM VIDEO YOUTUBE", lambda q: self.br_yt_search(br, q), hist=yt_hist_path())
         else:
@@ -1298,8 +1315,8 @@ class App:
         self.bg(work, done)
 
     def br_tab_move(self, br, d):
-        i = (br.tab_i + d) % len(Browser.TABS)
-        self.br_switch(br, Browser.TABS[i][0])
+        i = (br.tab_i + d) % len(br.tabs)
+        self.br_switch(br, br.tabs[i][0])
 
     def br_exit(self):
         if not self.pop():
@@ -1311,22 +1328,17 @@ class App:
             return
         if name in ("b", "menu"):
             return self.br_exit()
-        kh = getattr(br, "kh", None)
-        if kh:
-            if name == "start":
-                every = kiemhiep.CHANNELS + kiemhiep.VN_CHANNELS + kiemhiep.DONGHUA_CHANNELS
-                return self.search_entry("TÌM PHIM THUYẾT MINH", lambda q: self.kh_open(q, q + " tập", 180, True, channels=every))
-            if name == "y":
-                self.stack.remove(br)
-                return self.kh_open(*kh)
-            if name in ("l1", "r1") or (name == "up" and br.cur == 0):
-                return
         if name == "start":
             return self.br_ask(br)
         if name in ("l1", "r1"):
             return self.br_source(br, -1 if name == "l1" else 1)
         if name == "y":
-            if br.failed_more and br.items:
+            if br.kh:
+                if br.tab == "fav":
+                    self.kh_switch(br, "fav")
+                else:
+                    self.kh_switch(br, br.tab, keep=True)
+            elif br.failed_more and br.items:
                 br.failed_more, br.note = False, ""
                 self.br_load(br)
             elif br.tab in ("search", "yt") and br.query:
@@ -1455,13 +1467,13 @@ class App:
         # --- dau trang: logo, o tim, nguon
         hh = self.px(54)
         cv.rect(0, 0, W, hh, PC["panel"])
-        h1, h2 = ("YOU", "TUBE") if br.tab == "yt" else ("PHIM", "FREE")
+        h1, h2 = ("PHIM", "THUYẾT MINH") if br.kh else (("YOU", "TUBE") if br.tab == "yt" else ("PHIM", "FREE"))
         bw = cv.text(side, self.px(12), h1, self.fs(26), PC["fg"], bold=True)
         cv.text(side + bw + self.px(8), self.px(12), h2, self.fs(26), PC["cyan"], bold=True)
         sx, sw = self.px(300), self.px(400)
         cv.rect(sx, self.px(11), sw, self.px(32), PC["pill"], self.px(16))
         cv.icon("search", sx + self.px(12), self.px(17), self.px(20), PC["sub"])
-        cv.text(sx + self.px(42), self.px(16), br.query if br.tab in ("search", "yt") and br.query else T("Tìm video YouTube..." if br.tab == "yt" else "Tìm tên phim..."), self.fs(16), PC["fg"] if br.query and br.tab == "search" else PC["sub"])
+        cv.text(sx + self.px(42), self.px(16), br.query if br.tab in ("search", "yt") and br.query else T("Tìm phim thuyết minh..." if br.kh else ("Tìm video YouTube..." if br.tab == "yt" else "Tìm tên phim...")), self.fs(16), PC["fg"] if br.query and br.tab == "search" else PC["sub"])
         cv.rect(sx + sw - self.px(66), self.px(16), self.px(56), self.px(22), PC["cyan"], self.px(11))
         cv.text(sx + sw - self.px(38), self.px(19), "START", self.fs(12), PC["cyan_txt"], bold=True, anchor="c")
         if br.tab == "search":
@@ -1479,7 +1491,7 @@ class App:
         # --- thanh tab
         ty, th = hh + self.px(6), self.px(38)
         x = side
-        for tid, label in Browser.TABS:
+        for tid, label in br.tabs:
             if tid == "fav":
                 label = T("Yêu thích (%d)") % len(self.favs)
             elif tid == "search" and br.query and br.tab == "search":
@@ -1496,7 +1508,7 @@ class App:
             x += tw + self.px(8)
         # --- luoi poster
         side, top, cw, ch, gap = self.br_geom(W, H, (C, R))
-        tw, th_ = (ch * 16 // 9, ch) if br.tab == "yt" else (cw, ch)
+        tw, th_ = (ch * 16 // 9, ch) if C == 1 else (cw, ch)
         page = br.cur // P if br.items else 0
         first = page * P
         if not br.items:
@@ -1511,7 +1523,7 @@ class App:
             it, k = br.items[i], i - first
             cx = side + (k % C) * (cw + gap)
             cy = top + (k // C) * (ch + gap)
-            if br.tab == "yt":
+            if C == 1:
                 self.draw_yt_row(cv, it, cx, cy, cw, ch, i == br.cur and br.focus == "grid")
             else:
                 self.draw_poster(cv, br, it, cx, cy, cw, ch, i == br.cur and br.focus == "grid")
@@ -1522,7 +1534,9 @@ class App:
         fh = self.px(40)
         cv.rect(0, H - fh, W, fh, PC["panel"])
         hint = T("A Chọn | B Thoát | X Thích | START Tìm | L1/R1 Nguồn | L2/R2 Trang | Y Tải lại")
-        if br.tab == "yt":
+        if br.kh:
+            hint = T("A Xem | B Thoát | X Thích | START Tìm | L1/R1 Thể loại | Y Tải lại")
+        elif br.tab == "yt":
             hint = T("A Xem | B Thoát | START Tìm | L2/R2 Trang | Y Tải lại")
         cv.text(side, H - fh + self.px(11), cv.fit(hint, self.fs(15), W - side * 2 - self.px(260)), self.fs(15), PC["sub"])
         if br.items:
@@ -2083,7 +2097,7 @@ class App:
             except Exception as e:
                 import traceback
                 log("intro loi: %r\n%s" % (e, traceback.format_exc()))
-        self.stack = [self.kh_home() if os.environ.get("GIAITRI_START") == "kiemhiep" else self.home()]
+        self.stack = [self.home()]
         self.screen_dirty = True
         return self.loop()
 
