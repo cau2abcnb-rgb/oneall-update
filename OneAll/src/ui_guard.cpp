@@ -73,7 +73,7 @@ std::string UI::birdSays(int mood){
 }
 void UI::drawBirdHeader(){
   if(alertOn_){drawNest();return;}
-  if(page_!=0&&!birdFocus_)return;                                   // tab khác Dashboard: ẩn chim                                  // v1.8.1: chim đang bay đi báo lỗi, ổ trống
+  // v2.5.0: chim và ổ hiện ở MỌI tab (trước đây chỉ ở Dashboard)
   const int mood=birdMood();const Uint32 now=SDL_GetTicks();
   const double amp=0.0,per=mood==kSad?700.0:(mood==kThink?180.0:340.0);
   SDL_Rect r=birdRect_;r.y+=(int)std::lround(std::sin(now/per)*amp);
@@ -319,7 +319,8 @@ void UI::drawWingMarks(SDL_Rect br){
 }
 // v1.8.4: đang có bản OTA mới hoặc đang cập nhật -> chim bay đến tab Cài đặt và đậu; xong việc thì bay về ổ.
 void UI::updatePerch(Uint32 now,bool alertBusy){
-  const bool want=((otaModal_&&!otaDone_)||!otaAvail_.empty())&&!alertBusy;
+  const bool want=((otaModal_&&!otaDone_)||!otaAvail_.empty()||!appUpd_.empty())&&!alertBusy;
+  perchApps_=!(otaModal_&&!otaDone_)&&otaAvail_.empty()&&!appUpd_.empty();   // chỉ app có bản mới: đậu ở tab Ứng dụng
   switch(perchState_){
     case 0: if(want){perchState_=1;perchT0_=now;} break;
     case 1: if(!want){perchState_=3;perchT0_=now;} else if(now-perchT0_>=1200){perchState_=2;} break;
@@ -328,7 +329,7 @@ void UI::updatePerch(Uint32 now,bool alertBusy){
   }
 }
 void UI::drawPerchBird(Uint32 now){
-  double tx,ty;perchTarget(tx,ty);
+  double tx,ty;perchTarget(tx,ty,perchApps_);
   const double nx=birdRect_.x+birdRect_.w/2.0,ny=birdRect_.y+birdRect_.h/2.0;
   const double t=(double)(now-perchT0_);
   HuntPose p;
@@ -341,7 +342,7 @@ void UI::drawPerchBird(Uint32 now){
   const SDL_Rect br{(int)std::lround(p.cx-bw0/2.0),(int)std::lround(p.cy-bh0/2.0),bw0,bh0};
   drawBird(br,updating?kThink:kHappy,p.angle);
   if(perchState_!=2)return;
-  const std::string msg=updating?std::string("Đang cập nhật One All, chờ mình nhé!"):std::string("Có bản One All mới rồi đó!");
+  const std::string msg=updating?std::string("Đang cập nhật One All, chờ mình nhé!"):(perchApps_?std::to_string(appUpd_.size())+" app có bản mới rồi đó!":std::string("Có bản One All mới rồi đó!"));
   const int tw=textWidth(msg,16);
   const int w=std::min(440,tw+32),h=44;
   const int bx=std::clamp((int)std::lround(tx)-w/2,40,1024-40-w);
@@ -370,8 +371,9 @@ void UI::drawBubble(const std::string& msg,int cx,int by){
 void UI::drawHunt(){
   if(!renderer_)return;
   const Uint32 now=SDL_GetTicks()?SDL_GetTicks():1;
+  updatePerch(now,alertOn_||chatOn_);   // v2.5.0: trước đây hàm này không được gọi nên chim không bao giờ đậu khi có bản mới
   if(perchState_!=0){huntStart_=0;huntNext_=0;trickT0_=0;drawPerchBird(now);return;}
-  if(page_!=0){huntStart_=0;huntNext_=0;questBack_=0;trickT0_=0;return;}   // chỉ bay ở Dashboard
+  // v2.5.0: bay ở mọi tab
   const bool busy=alertOn_||chatOn_||confirm_||detail_||menu_||oskOn_;
   // v1.8.4: hành động đáng yêu: chỉ khi rảnh tay, không đi săn, không báo lỗi
   if(busy||huntStart_!=0){trickT0_=0;trickNext_=0;}
@@ -379,7 +381,7 @@ void UI::drawHunt(){
     if(trickNext_==0)trickNext_=now+(Uint32)(trickDelaySec(trickSeed_)*1000.0);
     if(trickT0_!=0&&now-trickT0_>=(Uint32)trickDurMs(trickKind_)){trickT0_=0;trickNext_=now+(Uint32)(trickDelaySec(trickSeed_)*1000.0);}
     else if(trickT0_==0&&now>=trickNext_){trickKind_=(int)(huntMix(trickSeed_)%3);trickSeed_++;trickT0_=now;}
-    if(trickT0_!=0&&huntStart_==0){drawBubble(std::string(trickLine(trickKind_)),birdRect_.x+birdRect_.w/2,168);}
+    if(trickT0_!=0&&huntStart_==0&&page_==0){drawBubble(std::string(trickLine(trickKind_)),birdRect_.x+birdRect_.w/2,168);}   // bong bóng chỉ ở Dashboard (ở tab khác sẽ đè lên nội dung)
   }
   if(busy){huntStart_=0;huntNext_=0;questReportEnd_=0;return;}
   if(huntStart_==0){
@@ -401,9 +403,9 @@ void UI::drawHunt(){
         quest_.assign(1,{"","",-80,400});huntStart_=questBack_=now;questFx_=-80;questFy_=400;return;
       }
     }
-    if(huntNext_==0)huntNext_=now+30000;                              // đậu 30 giây
+    if(huntNext_==0)huntNext_=now+15000;                              // đậu 15 giây rồi bay lượn
     if(now>=huntNext_){huntStart_=now;trickT0_=0;}
-    else if(huntNext_-now>24000&&trickT0_==0)drawBubble(huntLine(huntSeed_),birdRect_.x+birdRect_.w/2,168);
+    else if(page_==0&&huntNext_-now>9000&&trickT0_==0)drawBubble(huntLine(huntSeed_),birdRect_.x+birdRect_.w/2,168);
     return;
   }
   const double nx=birdRect_.x+birdRect_.w/2.0,ny=birdRect_.y+birdRect_.h/2.0;
@@ -413,13 +415,15 @@ void UI::drawHunt(){
     drawBird({(int)std::lround(p.cx)-37,(int)std::lround(p.cy)-30,74,60},kHappy,p.angle);return;
   }
   const double t=(now-huntStart_)/1000.0;                             // bay quanh app đúng 10 giây
-  if(t>=10.0){huntStart_=0;huntNext_=now+30000;huntSeed_++;return;}
+  if(t>=10.0){huntStart_=0;huntNext_=now+20000;huntSeed_++;return;}
   auto ease=[](double u){u=std::clamp(u,0.0,1.0);return u*u*(3.0-2.0*u);};
-  const double a=2.0*3.14159265358979323846*t/5.0,k=ease(t/1.2)*ease((10.0-t)/1.2);
-  const double cx=nx+(512.0+400.0*std::sin(a)-nx)*k,cy=ny+(390.0-270.0*std::cos(a)-ny)*k;
+  const int kind=(int)(huntSeed_%kFlightKinds);                         // v2.5.0: mỗi lượt một kiểu bay khác nhau
+  const double k=ease(t/1.2)*ease((10.0-t)/1.2);
+  double px,py;flightPath(kind,t,px,py);
+  const double cx=nx+(px-nx)*k,cy=ny+(py-ny)*k;
   const int w=(int)std::lround(birdRect_.w*(1.0+0.15*k)),h=(int)std::lround(birdRect_.h*(1.0+0.15*k));
   dyOff_=0;
-  if(SDL_Texture*tx=birdTexFor(kHappy)){SDL_FRect d{(float)(cx-w/2.0),(float)(cy-h/2.0),(float)w,(float)h};SDL_RenderCopyExF(renderer_,tx,nullptr,&d,12.0*std::cos(a)*k,nullptr,SDL_FLIP_NONE);}
+  if(SDL_Texture*tx=birdTexFor(kHappy)){SDL_FRect d{(float)(cx-w/2.0),(float)(cy-h/2.0),(float)w,(float)h};SDL_RenderCopyExF(renderer_,tx,nullptr,&d,flightAngle(kind,t)*k,nullptr,SDL_FLIP_NONE);}
 }
 void UI::startQuest(Uint32 now){
   quest_.clear();questBack_=0;questWhen_.clear();questFixN_=0;questFixTxt_.clear();questTotal_=(int)viewApps_.size();

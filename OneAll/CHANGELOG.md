@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.5.0
+- Chim/rồng/phượng trong app One All giờ hiện ở MỌI tab (trước đây chỉ ở Dashboard). Bong bóng nói vẫn chỉ ở Dashboard để không che nội dung.
+- Bay lượn 5 kiểu, mỗi lượt một kiểu: vòng elip, số 8 lớn, quỹ đạo tròn, lượn sóng ngang, lao xuống - vút lên. Nghỉ 15-20 giây giữa các lượt.
+- Sửa lỗi có từ trước: chim không bao giờ đậu khi có bản mới vì hàm đậu không được gọi. Giờ có One All bản mới thì chim bay tới đậu ở tab Cài đặt, có app bản mới thì đậu ở tab Ứng dụng, kèm bong bóng; cập nhật xong thì bay về ổ.
+- Chim ở menu máy (chimbay) vẫn chỉ hiện ở mục Apps của menu máy (không đổi).
+
 ## v2.4.0
 - Phim bộ, Hoạt hình 3D, Việt Nam: mỗi dòng là một BỘ PHIM (danh sách phát chính thức của kênh), ghi đúng số tập. Bấm A để vào danh sách tập đúng thứ tự, B quay lại.
 - Nhớ phút đang xem của từng tập (lưu 10 giây một lần): vào lại phát tiếp từ chỗ dừng, con trỏ tự nhảy tới tập đang xem dở hoặc tập kế tiếp; có nhãn "Đã xem"/"Đang xem dở".

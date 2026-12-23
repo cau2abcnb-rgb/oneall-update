@@ -89,6 +89,27 @@ int main(){
   CK(trickEnd, "hành động kết thúc đúng vị trí ổ (không lệch)");
   CK(trickLines, "mỗi hành động có câu nói ngắn");
   CK(trickDelay, "lịch hành động trong 25-45 giây");
+  // --- v2.5.0: 5 kiểu bay lượn: liên tục, trong màn hình 1024x768, đủ khác nhau, góc nghiêng nhỏ; điểm đậu theo loại cập nhật
+  {
+    bool fOk=true,fIn=true,fAng=true;std::set<int> sig;
+    for(int kind=0;kind<kFlightKinds;kind++){
+      double px,py;flightPath(kind,0.0,px,py);double minx=1e9,maxx=-1e9,miny=1e9,maxy=-1e9;
+      for(int i=1;i<=1000;i++){
+        const double t=i*0.01;double x,y;flightPath(kind,t,x,y);
+        if(std::hypot(x-px,y-py)>40.0)fOk=false;                       // tối đa 40 px mỗi 10 ms
+        if(x<40||x>984||y<120||y>700)fIn=false;
+        if(std::fabs(flightAngle(kind,t))>12.0+1e-9)fAng=false;
+        minx=std::min(minx,x);maxx=std::max(maxx,x);miny=std::min(miny,y);maxy=std::max(maxy,y);px=x;py=y;
+      }
+      sig.insert((int)((maxx-minx)/10)*1000+(int)((maxy-miny)/10));
+    }
+    CK(fOk,"5 kiểu bay: đường bay liên tục");
+    CK(fIn,"5 kiểu bay: luôn trong màn hình");
+    CK(fAng,"5 kiểu bay: góc nghiêng <= 12 độ");
+    CK((int)sig.size()==kFlightKinds,"5 kiểu bay khác nhau");
+    double ax,ay,bx2,by2;perchTarget(ax,ay,false);perchTarget(bx2,by2,true);
+    CK(ax>bx2&&ay==by2,"đậu tab Cài đặt (One All mới) khác tab Ứng dụng (app mới)");
+  }
   std::printf("%d passed, %d failed\n",passes,fails);
   return fails?1:0;
 }

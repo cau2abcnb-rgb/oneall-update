@@ -158,8 +158,27 @@ inline HuntPose flyBetween(double tMs,double ax,double ay,double bx,double by,do
   p.flying=tMs<durMs;
   return p;
 }
-// Chỗ đậu khi đi cập nhật OTA: ngay trên tab "Cài đặt" (tab thứ 4: x = 48 + 3*155, rộng 147, y = 112).
-inline void perchTarget(double& tx,double& ty){tx=48.0+3*155+147/2.0; ty=86.0;}
+// Chỗ đậu khi có bản cập nhật: tab "Cài đặt" (One All có bản mới / đang cập nhật) hoặc tab "Ứng dụng" (app có bản mới).
+// Tab thứ k nằm ở x = 48 + k*155, rộng 147, y = 112.
+inline void perchTarget(double& tx,double& ty,bool apps=false){tx=48.0+(apps?1:3)*155+147/2.0; ty=86.0;}
+
+// v2.5.0: các kiểu bay lượn quanh app (10 giây mỗi lượt). kind: 0 vòng elip, 1 số 8 lớn, 2 quỹ đạo tròn, 3 lượn sóng ngang, 4 lao xuống - vút lên.
+constexpr int kFlightKinds=5;
+inline void flightPath(int kind,double t,double& x,double& y){
+  const double pi=3.14159265358979323846;
+  switch(((kind%kFlightKinds)+kFlightKinds)%kFlightKinds){
+    case 0:{const double a=2.0*pi*t/5.0;x=512.0+400.0*std::sin(a);y=390.0-270.0*std::cos(a);break;}
+    case 1:{const double a=2.0*pi*t/5.0;x=512.0+420.0*std::sin(a);y=370.0+170.0*std::sin(2.0*a);break;}
+    case 2:{const double a=2.0*pi*t/6.0;x=512.0+360.0*std::cos(a);y=380.0+230.0*std::sin(a);break;}
+    case 3:{const double u=std::fmod(t/5.0,2.0);const double tri=u<1.0?u:2.0-u;x=100.0+824.0*tri;y=370.0+150.0*std::sin(2.0*pi*t/2.5);break;}
+    default:{const double u=std::fmod(t/5.0,2.0);const double tri=u<1.0?u:2.0-u;x=100.0+824.0*tri;y=240.0+220.0*std::fabs(std::sin(pi*t/2.5));break;}
+  }
+}
+// Nghiêng người theo hướng bay (độ): ngả theo vận tốc ngang.
+inline double flightAngle(int kind,double t){
+  double x0,y0,x1,y1;flightPath(kind,t-0.03,x0,y0);flightPath(kind,t+0.03,x1,y1);
+  return std::clamp((x1-x0)/0.06/500.0,-1.0,1.0)*12.0;
+}
 
 // v1.8.4: hành động đáng yêu khi chim đậu ở ổ và rảnh tay. kind: 0 nghiêng đầu, 1 nhảy chào, 2 ngáp.
 struct TrickPose{double dx{0}, dy{0}, angle{0};};

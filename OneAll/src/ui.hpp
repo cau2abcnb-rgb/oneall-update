@@ -152,6 +152,8 @@ class UI {
   void startAlert(const AlertMsg& m); void alertDismiss(); bool alertAction(int action); void startAlertAsk();
   void drawBirdAlert(); void drawNest(); void checkGuardAlert();
   // ---- Chim săn sâu khi rảnh (v1.8.2): 5-10 giây bay một lần quanh menu bắt sâu (= lỗi nhỏ), vừa bay vừa nói chuyện, rồi về ổ ----
+  void debugShot(const char* dir);
+  bool perchApps_{false};   // v2.5.0: chim đậu ở tab Ứng dụng (chỉ app có bản mới) thay vì tab Cài đặt
   Uint32 huntStart_{0}, huntNext_{0}; uint32_t huntSeed_{1}; double huntBx_{0}, huntBy_{0}; std::string huntSay_;
   std::vector<std::string> preyLines_, preyFolders_;   // preyFolders_: thư mục game có lỗi (chấm đỏ)
   void readPrey();

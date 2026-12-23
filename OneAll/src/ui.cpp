@@ -782,6 +782,22 @@ void UI::renderPage(AppManager&,const std::vector<AppEntry>&apps,const SystemSna
   drawBgPicker();
   drawOtaModal();
   if(ringFrame_&&ringStyle_>0)drawRing({24,20,976,728},20,ringStyle_,3,0.85,true); // khung ngoài của mọi màn hình
+  if(const char*sd=std::getenv("ONEALL_SHOT_DIR"))debugShot(sd);   // chỉ dùng để chụp ảnh kiểm thử trên máy tính; máy thật không đặt biến này
   SDL_RenderPresent(renderer_);
+}
+// Chụp ảnh kiểm thử: ONEALL_SHOT_PAGE=n (chuyển tab ở khung 1), ONEALL_SHOT_AT="khung1,khung2,..." (chụp BMP vào ONEALL_SHOT_DIR, thoát sau ảnh cuối),
+// ONEALL_SHOT_FAST=1 (chim bay lượn sau 0,3 giây thay vì 15 giây).
+void UI::debugShot(const char* dir){
+  static int frame=0;++frame;
+  if(frame==1){if(const char*p=std::getenv("ONEALL_SHOT_PAGE"))page_=std::atoi(p);if(std::getenv("ONEALL_SHOT_FAST"))huntNext_=SDL_GetTicks()+300;if(const char*sd2=std::getenv("ONEALL_SHOT_SEED"))huntSeed_=(uint32_t)std::atoi(sd2);}
+  const char*at=std::getenv("ONEALL_SHOT_AT");if(!at)return;
+  std::vector<int> fr;{std::string s=at;size_t i=0;while(i<s.size()){size_t j=s.find(',',i);if(j==std::string::npos)j=s.size();fr.push_back(std::atoi(s.substr(i,j-i).c_str()));i=j+1;}}
+  for(size_t k=0;k<fr.size();k++)if(frame==fr[k]){
+    int w=0,h=0;SDL_GetRendererOutputSize(renderer_,&w,&h);
+    if(SDL_Surface*sf=SDL_CreateRGBSurfaceWithFormat(0,w,h,32,SDL_PIXELFORMAT_ARGB8888)){
+      SDL_RenderReadPixels(renderer_,nullptr,SDL_PIXELFORMAT_ARGB8888,sf->pixels,sf->pitch);
+      SDL_SaveBMP(sf,(std::string(dir)+"/f"+std::to_string(frame)+".bmp").c_str());SDL_FreeSurface(sf);}
+    if(k+1==fr.size())std::exit(0);
+  }
 }
 }
