@@ -636,7 +636,7 @@ int main(void) {
   e.rgbmask = (0xFFu << e.rs) | (0xFFu << e.gs) | (0xFFu << e.bs);
   e.fb = (uint8_t *)mmap(NULL, maplen, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
   if (e.fb == MAP_FAILED) { perror("mmap"); return 4; }
-  fprintf(stderr, "chimbay 2.3.2: fb %dx%d stride %d trang %d, %d co icon\n", e.W, e.H, e.stride, e.pages, ts.n);
+  fprintf(stderr, "chimbay 2.4.0: fb %dx%d stride %d trang %d, %d co icon\n", e.W, e.H, e.stride, e.pages, ts.n);
   if (!strcmp(raw, "fly_phuong.raw") || !strcmp(raw, "fly_rong.raw")) { g_dragon = 1; WING_BOT = -1000; }   // phượng (chim lông cầu vồng) và rồng cưỡi mây: không có cánh để vỗ, bay nhấp nhô
   if (!flap_build(&fly, &flap)) { fprintf(stderr, "het bo nho\n"); return 6; }
 

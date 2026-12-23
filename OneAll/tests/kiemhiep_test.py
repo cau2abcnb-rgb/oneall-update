@@ -106,3 +106,67 @@ b = {"videoRenderer": {"videoId": "ddddddddddd", "title": {"simpleText": "t"}, "
      "ownerBadges": [{"metadataBadgeRenderer": {"style": "BADGE_STYLE_TYPE_VERIFIED"}}]}}
 assert ytplay.parse_search({"c": [b]})[0]["verified"] is True
 print("xac_minh: DAT")
+
+# ===================== v2.4.0: bo phim = danh sach phat, tap dung thu tu, nho phut xem
+import json
+importlib.reload(kiemhiep)
+pl = {"x": [{"playlistRenderer": {"playlistId": "PL1", "title": {"simpleText": "[Thuyết Minh] Phim A"}, "videoCount": "24",
+      "shortBylineText": {"runs": [{"text": "YOUKU Vietnam", "navigationEndpoint": {"browseEndpoint": {"browseId": ok_id}}}]},
+      "navigationEndpoint": {"watchEndpoint": {"videoId": "aaaaaaaaaaa"}}}},
+     {"playlistRenderer": {"playlistId": "PL2", "title": {"simpleText": "Phim B Vietsub"}, "videoCount": "30",
+      "shortBylineText": {"runs": [{"text": "YOUKU Vietnam", "navigationEndpoint": {"browseEndpoint": {"browseId": ok_id}}}]}}},
+     {"playlistRenderer": {"playlistId": "PL3", "title": {"simpleText": "Phim C Thuyết Minh"}, "videoCount": "30",
+      "shortBylineText": {"runs": [{"text": "Kenh La", "navigationEndpoint": {"browseEndpoint": {"browseId": "UCfake"}}}]}}},
+     {"playlistRenderer": {"playlistId": "PL4", "title": {"simpleText": "Clip Thuyết Minh"}, "videoCount": "2",
+      "shortBylineText": {"runs": [{"text": "YOUKU Vietnam", "navigationEndpoint": {"browseEndpoint": {"browseId": ok_id}}}]}}}]}
+ps = ytplay.parse_playlists(pl)
+assert [p["plid"] for p in ps] == ["PL1", "PL2", "PL3", "PL4"] and ps[0]["count"] == 24 and "aaaaaaaaaaa" in ps[0]["thumb"]
+ser = kiemhiep.find_series("phim a", kiemhiep.CHANNELS, lambda q: ps)
+assert [s["plid"] for s in ser] == ["PL1"] and ser[0]["length"] == "24 tập" and ser[0]["series"], ser
+
+def pv(vid, title, secs, playable=True):
+    r = {"videoId": vid, "title": {"runs": [{"text": title}]}, "lengthSeconds": str(secs) if secs else None,
+         "shortBylineText": {"runs": [{"text": "YOUKU Vietnam"}]}}
+    if not playable: r["isPlayable"] = False
+    return {"playlistVideoRenderer": {k: v for k, v in r.items() if v is not None}}
+page1 = {"c": [pv("e00000000%02d" % i, "Phim A Tập %d" % i, 2400) for i in (1, 2, 3)] + [pv("del00000001", "Đã xóa", 0), pv("pri00000001", "Riêng tư", 100, False),
+         {"continuationItemRenderer": {"continuationEndpoint": {"continuationCommand": {"token": "TOK2"}}}}]}
+page2 = {"c": [pv("e00000000%02d" % i, "Phim A Tập %d" % i, 2400) for i in (4, 5)] + [pv("trl00000001", "Trailer", 90)]}
+posts = []
+def fakepost(url, body, h, t):
+    posts.append(body); return page2 if body.get("continuation") == "TOK2" else page1
+eps = kiemhiep.episodes("PL1", lambda plid: ytplay.playlist_videos(plid, post=fakepost))
+assert [e["title"] for e in eps] == ["Phim A Tập %d" % i for i in range(1, 6)], eps          # dung thu tu, du 5 tap, bo xoa/rieng tu/trailer
+assert [e["ep"] for e in eps] == [1, 2, 3, 4, 5] and posts[0]["browseId"] == "VLPL1" and len(posts) == 2
+print("danh_sach_phat: DAT")
+
+# ---- giao dien: vao bo phim, con tro nhay den tap dang xem, nho phut, tu sang tap ke, het bo thi dung
+import time as _t
+app.save_state = lambda: None; app.playing = True; app.pos = app.dur = 0.0; app.resume_to = 0; app.kh_vid = None; app.mpv = type("M", (), {"cmd": lambda *a, **k: None, "set": lambda *a, **k: None})()
+app.ov_off = lambda *a: None; app.toast_until = 0; app.token = 0; app.plist = []; app.pidx = 0
+kiemhiep.find_series = lambda q, ch, **k: ser
+kiemhiep.episodes = lambda plid: [dict(e) for e in eps]
+app.stack = []; app.state = {}; app.kh_open(); br = app.stack[-1]; br.load_at = 0; app.br_load(br)
+assert br.items and br.items[0]["plid"] == "PL1" and br.items[0]["length"] == "24 tập"
+app.br_key(br, "x", False); assert not app.favs or not app.favs[0].get("plid")             # bo phim khong them yeu thich
+app.br_key(br, "a", False); assert br.ep and [i["title"] for i in br.items] == [e["title"] for e in eps] and br.cur == 0
+app.br_key(br, "b", False); assert br.ep is None and br.items[0]["plid"] == "PL1" and app.stack[-1] is br    # B ve danh sach bo, khong thoat muc Phim
+# da xem tap 1-2, dang xem do tap 3 -> con tro tai tap 3
+app.state["kh_pos"] = {eps[0]["vid"]: [2390, 2400], eps[1]["vid"]: [2400, 2400], eps[2]["vid"]: [900, 2400]}
+app.br_key(br, "a", False); assert br.cur == 2, br.cur
+assert br.items[0]["sub"].startswith("Đã xem") and "Đang xem dở" in br.items[2]["sub"] and br.items[3]["sub"] == "YOUKU Vietnam"
+# phat tap 3: tiep tuc tu phut da luu (900 -> 897)
+app.plist, app.pidx = br.items, 2
+assert app.kh_resume_pos(eps[2]["vid"]) == 897 and app.kh_resume_pos(eps[0]["vid"]) == 0 and app.kh_resume_pos(eps[3]["vid"]) == 0
+# luu vi tri: khong ghi trong 8 giay dau, sau do 10 giay mot lan
+app.kh_vid, app.pos, app.dur, app.resume_to = eps[2]["vid"], 1200.0, 2400.0, 0
+app.kh_started_at = app.kh_saved_at = _t.time(); app.kh_save(); assert app.state["kh_pos"][eps[2]["vid"]] == [900, 2400]
+app.kh_started_at = app.kh_saved_at = _t.time() - 20; app.kh_save(); assert app.state["kh_pos"][eps[2]["vid"]] == [1200, 2400]
+# het tap -> danh dau da xem, sang tap ke; het bo -> dung, khong quay ve tap 1
+played = []
+app.play_current = lambda: played.append(app.pidx); app.stop_play = lambda: played.append("stop")
+app.kh_done(); assert app.kh_is_done(app.state["kh_pos"][eps[2]["vid"]])
+app.step(1); assert played == [3]
+app.pidx = len(eps) - 1; app.step(1); assert played[-1] == "stop"
+app.pidx = 0; app.step(-1); assert played[-1] == "stop" and len(played) == 2                       # o tap dau bam lui: khong lam gi
+print("bo_phim_ui: DAT")

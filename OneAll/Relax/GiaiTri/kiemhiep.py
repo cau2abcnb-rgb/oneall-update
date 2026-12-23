@@ -125,3 +125,54 @@ def find(query, min_secs, search_page=None, channels=CHANNELS, max_secs=0, extra
     if not ok and err:
         raise err
     return out if len(out) >= ENOUGH else out + short
+
+
+MIN_SERIES = 3          # danh sach phat it hon 3 video khong phai mot bo phim
+
+
+def find_series(query, channels=CHANNELS, search_pl=None, extra=()):
+    """Cac BO PHIM (danh sach phat chinh thuc cua kenh) khop tu khoa, chi thuyet minh/long tieng.
+    -> [{plid, title, count, length='N tap', thumb, channel, channel_id, kh, series}]. [] neu khong co."""
+    search_pl = search_pl or ytplay.search_playlists
+    allowed = {cid for _, cid in channels}
+    vn = {cid for _, cid in VN_CHANNELS}
+    out, seen, err, ok = [], set(), None, False
+
+    def one(name, cid, q):
+        try:
+            return search_pl("%s %s%s" % (name, q, "" if cid in vn else " thuyết minh")), None
+        except ytplay.PlayError as e:
+            return [], e
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for n, q in enumerate((query,) + (tuple(extra) or EXTRA.get(query, ()))):
+            if len(out) >= ENOUGH:
+                break
+            jobs = [pool.submit(one, name, cid, q) for name, cid in channels]
+            for job in jobs:
+                got, e = job.result()
+                if e is None:
+                    ok = True
+                else:
+                    err = e
+                for p in got:
+                    if (p["channel_id"] in allowed and p["count"] >= MIN_SERIES and p["plid"] not in seen
+                            and dubbed(p["title"], p["channel_id"])):
+                        seen.add(p["plid"])
+                        out.append(dict(p, kh=True, series=True, length="%d tập" % p["count"], sub=p["channel"]))
+            if not ok and err:
+                break
+    if not ok and err:
+        raise err
+    return out
+
+
+def episodes(plid, playlist_videos=None):
+    """Cac tap cua mot bo phim, DUNG THU TU danh sach phat; bo video duoi 3 phut (trailer/clip)."""
+    pv = playlist_videos or ytplay.playlist_videos
+    eps = [dict(v, kh=True) for v in pv(plid) if v["secs"] >= 180]
+    if not eps:
+        raise ytplay.PlayError("Danh sách phim trống hoặc đã bị xóa.", "empty")
+    for i, e in enumerate(eps, 1):
+        e["ep"] = i
+    return eps

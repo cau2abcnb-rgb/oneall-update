@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.4.0
+- Phim bộ, Hoạt hình 3D, Việt Nam: mỗi dòng là một BỘ PHIM (danh sách phát chính thức của kênh), ghi đúng số tập. Bấm A để vào danh sách tập đúng thứ tự, B quay lại.
+- Nhớ phút đang xem của từng tập (lưu 10 giây một lần): vào lại phát tiếp từ chỗ dừng, con trỏ tự nhảy tới tập đang xem dở hoặc tập kế tiếp; có nhãn "Đã xem"/"Đang xem dở".
+- Hết tập tự phát tập kế tiếp; hết bộ thì dừng (không quay lại tập 1). L1/R1 chuyển tập.
+- Tìm kiếm: hiện bộ phim trước, rồi các video lẻ.
+
 ## v2.3.2
 - Tìm kiếm: tên phim không có trên các kênh đã chọn thì tìm tiếp trên YouTube, chỉ nhận kênh đã xác minh (dấu tích) và có thuyết minh/lồng tiếng trong tiêu đề.
 

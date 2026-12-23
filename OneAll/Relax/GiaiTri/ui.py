@@ -452,6 +452,7 @@ class Browser:
     def __init__(self, tab="le", tabs=None):
         self.tab = tab
         self.tabs = tabs or self.TABS
+        self.ep = None                 # bo phim dang mo (danh sach tap) trong muc Phim
         self.kh = False                # True: muc Phim thuyet minh (danh sach kieu YouTube, tab rieng)
         self.focus = "grid"            # grid | tabs
         self.sidx = 0                  # nguon dang chon trong tab (L1/R1)
@@ -676,6 +677,7 @@ class App:
 
     def kh_switch(self, br, tab, keep=False):
         sidx, query = (br.sidx, br.query) if keep else (0, br.query)
+        br.ep = None
         br.tab = tab
         self.br_reset(br)
         br.sidx, br.query = sidx, query
@@ -719,13 +721,122 @@ class App:
                 br.err = str(res) if isinstance(res, ytplay.PlayError) else "Không tìm được. Kiểm tra WiFi rồi bấm Y thử lại."
                 log("kiemhiep loi: %s" % type(res).__name__)
             else:
-                if by_ep:
+                if by_ep and not any(it.get("series") for it in res):
                     res.sort(key=lambda it: (it.get("secs", 0) < kiemhiep.MIN_EPISODE, kiemhiep.episode(it["title"]) or 999))
                 br.items, br.total, br.chunk = list(res), len(res), 1
                 if not res:
                     br.err = "Không có trên các kênh chính thức."
             self.screen_dirty = True
-        self.bg(lambda: kiemhiep.find(q, mn, channels=ch, max_secs=mx, extra=extra, verified=(br.tab == "search")), done)
+        searching = br.tab == "search"
+
+        def work():
+            if by_ep:                       # bo phim: lay danh sach phat chinh thuc (dung so tap, dung thu tu)
+                try:
+                    series = kiemhiep.find_series(q, ch, extra=extra)
+                except ytplay.PlayError:
+                    series = []
+                if series and not searching:
+                    return series
+            else:
+                series = []
+            try:
+                vids = kiemhiep.find(q, mn, channels=ch, max_secs=mx, extra=extra, verified=searching)
+            except ytplay.PlayError:
+                if series:
+                    return series
+                raise
+            return series + vids
+        self.bg(work, done)
+
+    # ---- bo phim: danh sach tap (dung thu tu danh sach phat), nho tap/phut dang xem
+    def kh_pos(self):
+        return self.state.setdefault("kh_pos", {})
+
+    def kh_resume_pos(self, vid):
+        p = self.kh_pos().get(vid)
+        if p and p[0] >= 15 and not self.kh_is_done(p):
+            return max(0, p[0] - 3)
+        return 0
+
+    @staticmethod
+    def kh_is_done(p):
+        return bool(p) and p[1] > 0 and (p[0] >= p[1] - 20 or p[0] >= p[1] * 0.95)
+
+    def kh_save(self, force=False):
+        vid = getattr(self, "kh_vid", None)
+        if not vid or not self.playing or self.pos <= 0 or getattr(self, "resume_to", 0) > 0:
+            return
+        now = time.time()
+        if now - getattr(self, "kh_started_at", 0) < 8:
+            return                      # vua bat dau/vua tua den cho cu: chua luu, tranh ghi de bang vi tri 0
+        if not force and now - getattr(self, "kh_saved_at", 0) < 10:
+            return
+        self.kh_saved_at = now
+        d = self.kh_pos()
+        d.pop(vid, None)
+        d[vid] = [int(self.pos), int(self.dur)]
+        while len(d) > 400:
+            d.pop(next(iter(d)))
+        self.save_state()
+
+    def kh_done(self):
+        vid = getattr(self, "kh_vid", None)
+        if vid and self.dur > 0:
+            d = self.kh_pos(); d.pop(vid, None); d[vid] = [int(self.dur), int(self.dur)]
+            self.save_state()
+            self.kh_vid = None
+
+    def kh_mark(self, items):
+        """Ghi 'Đã xem' / 'Đang xem dở' vao dong phu cua tung tap."""
+        d = self.kh_pos()
+        for it in items:
+            base = it.setdefault("base", it.get("sub") or "")
+            p = d.get(it["vid"])
+            tag = ""
+            if self.kh_is_done(p):
+                tag = T("Đã xem")
+            elif p and p[0] >= 15:
+                tag = T("Đang xem dở") + " " + fmt_t(p[0])
+            it["sub"] = "  ·  ".join(x for x in (tag, base) if x)
+
+    def kh_start_index(self, items):
+        d = self.kh_pos()
+        prog = [i for i, it in enumerate(items) if d.get(it["vid"]) and d[it["vid"]][0] >= 15 and not self.kh_is_done(d[it["vid"]])]
+        if prog:
+            return prog[-1]
+        done = [i for i, it in enumerate(items) if self.kh_is_done(d.get(it["vid"]))]
+        return min(done[-1] + 1, len(items) - 1) if done else 0
+
+    def kh_series(self, br, series, first=True):
+        if first:
+            br.ep = {"series": series, "back": (br.items, br.cur, br.total, br.err, br.srcs, br.sidx)}
+        self.br_reset(br)
+        br.srcs, br.loading = [{"name": series["title"]}], True
+        br.req += 1
+        req = br.req
+
+        def done(res):
+            if req != br.req or br.ep is None or br not in self.stack:
+                return
+            br.loading = False
+            if isinstance(res, Exception):
+                br.err = str(res) if isinstance(res, ytplay.PlayError) else "Không tải được danh sách tập. Kiểm tra WiFi rồi bấm Y."
+                log("kiemhiep tap loi: %s" % type(res).__name__)
+            else:
+                self.kh_mark(res)
+                br.items, br.total, br.chunk = list(res), len(res), 1
+                br.cur = self.kh_start_index(res)
+            self.screen_dirty = True
+        self.bg(lambda: kiemhiep.episodes(series["plid"]), done)
+        self.screen_dirty = True
+
+    def kh_back(self, br):
+        items, cur, total, err, srcs, sidx = br.ep["back"]
+        br.ep = None
+        br.req += 1
+        br.loading = False
+        br.items, br.cur, br.total, br.err, br.srcs, br.sidx = items, cur, total, err, srcs, sidx
+        self.screen_dirty = True
 
     def kh_resume(self):
         it = self.state.get("kh_last")
@@ -1052,6 +1163,8 @@ class App:
         if not (0 <= br.cur < len(br.items)):
             return
         it = br.items[br.cur]
+        if it.get("plid"):
+            self.toast(T("Mở bộ phim rồi thêm từng tập"), 2); return
         k = self.fav_key(it)
         if self.is_fav(it):
             self.favs = [f for f in self.favs if self.fav_key(f) != k]
@@ -1327,13 +1440,17 @@ class App:
         if rep and name not in dirs:
             return
         if name in ("b", "menu"):
+            if br.kh and br.ep:
+                return self.kh_back(br)
             return self.br_exit()
         if name == "start":
             return self.br_ask(br)
         if name in ("l1", "r1"):
             return self.br_source(br, -1 if name == "l1" else 1)
         if name == "y":
-            if br.kh:
+            if br.kh and br.ep:
+                self.kh_series(br, br.ep["series"], first=False)
+            elif br.kh:
                 if br.tab == "fav":
                     self.kh_switch(br, "fav")
                 else:
@@ -1385,6 +1502,8 @@ class App:
             self.toggle_fav(br)
         elif name == "a":
             if 0 <= br.cur < n:
+                if br.kh and br.items[br.cur].get("plid"):
+                    return self.kh_series(br, br.items[br.cur])
                 self.play_list(br.items, br.cur, "vod")     # YouTube cung phat: play_current tu lay link luc bam
             return
         else:
@@ -1534,7 +1653,9 @@ class App:
         fh = self.px(40)
         cv.rect(0, H - fh, W, fh, PC["panel"])
         hint = T("A Chọn | B Thoát | X Thích | START Tìm | L1/R1 Nguồn | L2/R2 Trang | Y Tải lại")
-        if br.kh:
+        if br.kh and br.ep:
+            hint = T("A Xem | B Về danh sách phim | X Thích | Y Tải lại")
+        elif br.kh:
             hint = T("A Xem | B Thoát | X Thích | START Tìm | L1/R1 Thể loại | Y Tải lại")
         elif br.tab == "yt":
             hint = T("A Xem | B Thoát | START Tìm | L2/R2 Trang | Y Tải lại")
@@ -1658,6 +1779,9 @@ class App:
         self.cur = it
         self.token += 1
         tok = self.token
+        self.kh_vid = it["vid"] if it.get("kh") and it.get("vid") else None
+        self.kh_saved_at = self.kh_started_at = time.time()
+        self.resume_to = self.kh_resume_pos(self.kh_vid) if self.kh_vid else 0
         self.pos = self.dur = 0.0
         self.paused = False
         self.buffering = True
@@ -1701,16 +1825,32 @@ class App:
     def step(self, d):
         if not self.plist:
             return
+        if self.plist[self.pidx].get("kh"):        # phim: khong quay vong ve tap 1
+            j = self.pidx + d
+            if j < 0:
+                return self.toast(T("Đây là tập đầu"), 2)
+            if j >= len(self.plist):
+                self.toast(T("Hết phim"), 3)
+                return self.stop_play()
+            self.pidx = j
+            self.err_streak = 0
+            return self.play_current()
         self.pidx = (self.pidx + d) % len(self.plist)
         self.err_streak = 0
         self.play_current()
 
     def stop_play(self):
+        self.kh_save(force=True)
+        self.kh_vid = None
+        self.resume_to = 0
         self.playing = False
         self.token += 1
         self.mpv.cmd("stop")
         self.ov_off(2, 4, 3)
         self.toast_until = 0
+        for b in self.stack:
+            if isinstance(b, Browser) and b.kh and b.ep and b.items:
+                self.kh_mark(b.items)
         self.screen_dirty = True
 
     def on_error(self, why):
@@ -1850,11 +1990,14 @@ class App:
         e = ev.get("event")
         if e == "property-change":
             nm, val = ev.get("name"), ev.get("data")
-            if nm == "time-pos" and val is not None: self.pos = float(val)
+            if nm == "time-pos" and val is not None:
+                self.pos = float(val)
+                self.kh_save()
             elif nm == "duration" and val: self.dur = float(val)
             elif nm == "pause": self.paused = bool(val)
             elif nm == "paused-for-cache": self.buffering = bool(val); self.hud_dirty = True
             elif nm == "eof-reached" and val and self.playing and self.mode == "vod":
+                self.kh_done()
                 self.step(1)
             elif nm in ("osd-width", "osd-height") and val:
                 if nm == "osd-width" and int(val) != self.W:
@@ -1862,6 +2005,10 @@ class App:
                 if nm == "osd-height" and int(val) != self.H:
                     self.H = int(val); self.k = self.H / 768.0; self.screen_dirty = True
         elif e == "file-loaded":
+            if getattr(self, "resume_to", 0) > 0:
+                self.mpv.cmd("seek", self.resume_to, "absolute")
+                self.toast(T("Phát tiếp từ %s") % fmt_t(self.resume_to), 3)
+                self.resume_to = 0
             self.err_streak = 0
             self.buffering = False
             self.hud_dirty = True

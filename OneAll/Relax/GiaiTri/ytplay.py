@@ -274,6 +274,91 @@ def next_token(data):
     return None
 
 
+BROWSE = "https://www.youtube.com/youtubei/v1/browse?prettyPrint=false"
+_HDR = {"User-Agent": WEB_UA, "X-YouTube-Client-Name": "1", "X-YouTube-Client-Version": WEB_CLIENT["clientVersion"]}
+
+
+def _digits(s):
+    d = re.sub(r"[^0-9]", "", str(s or ""))
+    return int(d) if d else 0
+
+
+def _channel_of(v):
+    runs = (v.get("shortBylineText") or v.get("longBylineText") or v.get("ownerText") or {}).get("runs") or [{}]
+    r0 = runs[0] if runs else {}
+    return r0.get("text", ""), ((r0.get("navigationEndpoint") or {}).get("browseEndpoint") or {}).get("browseId", "")
+
+
+def parse_playlists(data):
+    """Ket qua tim 'danh sach phat' -> [{plid, title, count, channel, channel_id, thumb}]."""
+    nodes, out = [], []
+    _walk(data, "playlistRenderer", nodes)
+    for v in nodes:
+        pid = v.get("playlistId")
+        if not pid:
+            continue
+        name, cid = _channel_of(v)
+        vid = ""
+        for c in v.get("videos") or []:
+            vid = ((c.get("childVideoRenderer") or {}).get("videoId")) or vid
+            if vid:
+                break
+        vid = vid or (((v.get("navigationEndpoint") or {}).get("watchEndpoint") or {}).get("videoId", ""))
+        out.append({"plid": pid, "title": _txt(v.get("title")), "count": _digits(v.get("videoCount") or _txt(v.get("videoCountText"))),
+                    "channel": name, "channel_id": cid,
+                    "thumb": "https://i.ytimg.com/vi/%s/mqdefault.jpg" % vid if vid else ""})
+    return out
+
+
+def search_playlists(q, timeout=TIMEOUT, post=None):
+    """Tim danh sach phat (khong can khoa API). [] neu khong co; nem PlayError neu loi mang."""
+    post = post or _post
+    body = {"context": {"client": dict(WEB_CLIENT)}, "query": " ".join(str(q).split()), "params": "EgIQAw=="}
+    try:
+        data = post(SEARCH, body, _HDR, timeout)
+    except urllib.error.HTTPError as e:
+        raise PlayError("YouTube lỗi. Thử lại sau.", "HTTP %s" % e.code)
+    except Exception as e:
+        raise PlayError("Không kết nối được YouTube. Kiểm tra WiFi.", type(e).__name__)
+    return parse_playlists(data)
+
+
+def playlist_videos(plid, timeout=TIMEOUT, post=None, max_pages=10):
+    """Mot danh sach phat -> [{vid, title, secs, length, thumb, channel, channel_id}] DUNG THU TU cua danh sach."""
+    post = post or _post
+    out, token = [], None
+    for _ in range(max_pages):
+        if token:
+            body = {"context": {"client": dict(WEB_CLIENT)}, "continuation": token}
+        else:
+            body = {"context": {"client": dict(WEB_CLIENT)}, "browseId": "VL" + str(plid)}
+        try:
+            data = post(BROWSE, body, _HDR, timeout)
+        except urllib.error.HTTPError as e:
+            raise PlayError("YouTube lỗi. Thử lại sau.", "HTTP %s" % e.code)
+        except Exception as e:
+            if out:
+                break                    # da co mot phan: dung phan do con hon bao loi
+            raise PlayError("Không kết nối được YouTube. Kiểm tra WiFi.", type(e).__name__)
+        nodes = []
+        _walk(data, "playlistVideoRenderer", nodes)
+        for v in nodes:
+            vid = v.get("videoId")
+            secs = _digits(v.get("lengthSeconds")) or _dur_secs(_txt(v.get("lengthText")))
+            if not vid or not secs or v.get("isPlayable") is False:
+                continue                 # video da bi xoa / rieng tu / khong phat duoc
+            name, cid = _channel_of(v)
+            out.append({"vid": vid, "title": _txt(v.get("title")), "secs": secs, "yt": True,
+                        "length": _txt(v.get("lengthText")) or "%d:%02d" % (secs // 60, secs % 60),
+                        "thumb": "https://i.ytimg.com/vi/%s/mqdefault.jpg" % vid, "channel": name, "channel_id": cid, "sub": name})
+        token = next_token(data)
+        if not token:
+            break
+    if not out:
+        raise PlayError("Danh sách phim trống hoặc đã bị xóa.", "empty")
+    return out
+
+
 def search(q, timeout=TIMEOUT, post=None):
     """Trang dau ket qua tim (khong can khoa API). Nem PlayError neu loi."""
     return search_page(q, None, timeout, post)[0]
