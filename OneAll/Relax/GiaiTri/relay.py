@@ -18,7 +18,7 @@ except AttributeError:
     CTX = None
 LOG = os.environ.get("GIAITRI_LOG", "")
 TIMEOUT = 20
-MAX_PLAYLIST = 4 * 1024 * 1024
+MAX_PLAYLIST = 32 * 1024 * 1024    # phim dai vai gio: danh sach doan HLS co the gan 10 MB
 
 
 def log(msg):

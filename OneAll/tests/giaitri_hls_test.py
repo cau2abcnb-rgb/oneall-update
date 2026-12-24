@@ -19,4 +19,9 @@ assert r['url'].endswith('v480.m3u8') and r['audio'].endswith('a.m3u8') and slep
 try: ytplay.resolve('cAR5-3g0sVI',post=lambda *a:resp,probe=lambda *a:(403,''),sleep=lambda s:None,ytdlp_paths=['/nonexistent']); raise SystemExit('bad')
 except ytplay.PlayError as e: print(e.detail)
 assert '&ua=X' in relay.rewrite_m3u8('#EXTM3U\nseg.ts\n','https://h/p.m3u8',8809,'X')
+s=[]
+try: ytplay.resolve('cAR5-3g0sVI',post=lambda *a:resp,probe=lambda *a:(403,''),sleep=s.append,ytdlp_paths=['/nonexistent'])
+except ytplay.PlayError: pass
+assert s==[5], s
+assert relay.MAX_PLAYLIST >= 16*1024*1024
 print('NEW OK')

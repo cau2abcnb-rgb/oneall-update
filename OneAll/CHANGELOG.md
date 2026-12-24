@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.7.0
+- Giải trí: phim dài nhiều giờ không còn bị cắt danh sách đoạn video.
+- Giải trí: khi link bị chặn chỉ chờ thử lại 1 lần, mở phim đỡ lâu.
+
 ## v2.6.0
 - Giải trí: Lên/Xuống chọn phim, Trái/Phải đổi tab (không còn phải leo lên thanh tab).
 - Giải trí: sửa phim YouTube báo HTTP 403 (bỏ client ANDROID_VR, thêm VISIONOS; tải thử link trước khi phát; hỗ trợ hình và tiếng tách riêng, tối đa 480p).

@@ -264,6 +264,12 @@ def resolve(video_id, timeout=TIMEOUT, post=None, ytdlp_paths=None, ytdlp_run=No
     post = post or _post
     last_msg, last_detail, net_err = "", "", False
     visitor, tried = "", []
+    waited, real_sleep = [], sleep
+
+    def sleep(secs):              # ca mot lan mo phim chi cho 1 lan, tranh cong don
+        if not waited:
+            waited.append(secs)
+            real_sleep(secs)
     for cl in CLIENTS:
         try:
             body, hdr = _player_body(cl, vid), _player_headers(cl)
