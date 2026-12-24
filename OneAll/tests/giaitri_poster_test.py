@@ -63,8 +63,8 @@ app.stack = [app.home()]
 app.open_browser("le"); br = app.stack[-1]
 check("mo Phim le: tab le, 48 muc dau", br.tab == "le" and len(br.items) == 48 and br.total == 130)
 check("tong trang = 17", -(-br.total // ui.Browser.PER) == 17)
-app.on_pad("down", "down"); check("xuong = +4", br.cur == 4)
-app.on_pad("right", "down"); check("phai = +1", br.cur == 5)
+app.on_pad("down", "down"); check("xuong = +1", br.cur == 1)
+br.cur = 5
 app.on_pad("r2", "down"); check("R2 = sang trang (+8)", br.cur == 13)
 app.on_pad("l2", "down"); check("L2 = ve trang (-8)", br.cur == 5)
 br.cur = 41; app.br_more(br)
@@ -75,16 +75,16 @@ app.on_pad("r2", "down"); check("R2 o cuoi khong vuot", br.cur == 129)
 
 # ---- 4. tab bar
 br.cur = 2; app.on_pad("up", "down")
-check("len o hang dau -> thanh tab", br.focus == "tabs")
-app.on_pad("right", "down"); check("phai tren tab -> Phim bo", br.tab == "bo" and br.focus == "tabs")
-app.on_pad("right", "down"); check("phai tiep -> Hoat hinh", br.tab == "hh")
+check("len = phim truoc", br.cur == 1 and br.focus == "grid")
+app.on_pad("right", "rep"); check("giu phai khong nhay tab lien tuc", br.tab == "le")
+app.on_pad("right", "down"); app.on_pad("right", "down"); check("phai tiep -> Hoat hinh", br.tab == "hh")
 app.on_pad("left", "down"); app.on_pad("left", "down"); app.on_pad("left", "down")
 check("trai ve Moi cap nhat", br.tab == "new")
 app.on_pad("left", "down"); check("trai ve Yeu thich", br.tab == "fav")
 app.on_pad("left", "down"); check("vong sang Tim kiem", br.tab == "search")
 app.on_pad("right", "down"); app.on_pad("right", "down"); app.on_pad("right", "down")
 check("quay lai Phim le", br.tab == "le")
-app.on_pad("down", "down"); check("xuong tu tab -> luoi", br.focus == "grid")
+app.on_pad("down", "down"); check("luon o luoi phim", br.focus == "grid")
 
 # ---- 5. doi nguon L1/R1
 n0 = br.srcs[br.sidx]["name"]

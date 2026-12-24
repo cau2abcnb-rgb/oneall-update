@@ -186,6 +186,8 @@ EN = {
     "Chưa có phim yêu thích. Bấm X ở một phim để thêm.": "No favorite movies yet. Press X on a movie to add it.",
     "Bấm A hoặc START để gõ tên phim cần tìm.": "Press A or START to type a movie name.",
     "Không có phim nào.": "No movies.",
+    "Trái/Phải Tab | Lên/Xuống Phim | A Xem | B Thoát | START Tìm":
+        "Left/Right Tab | Up/Down Movie | A Watch | B Exit | START Search",
     "A Chọn | B Thoát | X Thích | START Tìm | L1/R1 Nguồn | L2/R2 Trang | Y Tải lại":
         "A Select | B Exit | X Favorite | START Search | L1/R1 Source | L2/R2 Page | Y Reload",
     "Trang %d/%d · %d/%d%s": "Page %d/%d · %d/%d%s",

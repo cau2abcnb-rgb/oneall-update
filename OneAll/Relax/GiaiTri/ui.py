@@ -1465,37 +1465,21 @@ class App:
                 self.br_reset(br); br.sidx = src_keep; br.loading = True; self.br_load(br)
             self.screen_dirty = True
             return
-        if br.focus == "tabs":
-            if name == "left":
-                self.br_tab_move(br, -1)
-            elif name == "right":
-                self.br_tab_move(br, 1)
-            elif name == "down":
-                br.focus = "grid"
-            elif name == "a":
-                if br.tab in ("search", "yt"):
-                    self.br_ask(br)
-                else:
-                    br.focus = "grid"
-            self.screen_dirty = True
-            return
         n = len(br.items)
         C, R = br.shape()
         P = C * R
-        if name == "left":
-            br.cur = max(0, br.cur - 1)
-        elif name == "right":
+        br.focus = "grid"                 # v2.6: khong con phai leo len thanh tab
+        if name in ("left", "right"):     # Trai/Phai: doi tab ngay, o bat ky dau
+            if not rep:
+                self.br_tab_move(br, -1 if name == "left" else 1)
+                self.screen_dirty = True
+            return
+        if name == "a" and not n and br.tab in ("search", "yt"):
+            return self.br_ask(br)
+        if name == "down":                # Len/Xuong: chon phim lan luot, tu lat trang
             br.cur = min(max(0, n - 1), br.cur + 1)
-        elif name == "down":
-            if br.cur + C < n:
-                br.cur += C
-            elif n and br.cur // C < (n - 1) // C:
-                br.cur = n - 1
         elif name == "up":
-            if br.cur >= C:
-                br.cur -= C
-            else:
-                br.focus = "tabs"
+            br.cur = max(0, br.cur - 1)
         elif name in ("l2", "r2"):
             br.cur = max(0, min(max(0, n - 1), br.cur + (P if name == "r2" else -P)))
         elif name == "x":
@@ -1659,6 +1643,8 @@ class App:
             hint = T("A Xem | B Thoát | X Thích | START Tìm | L1/R1 Thể loại | Y Tải lại")
         elif br.tab == "yt":
             hint = T("A Xem | B Thoát | START Tìm | L2/R2 Trang | Y Tải lại")
+        if not (br.kh and br.ep):
+            hint = T("Trái/Phải Tab | Lên/Xuống Phim | A Xem | B Thoát | START Tìm")
         cv.text(side, H - fh + self.px(11), cv.fit(hint, self.fs(15), W - side * 2 - self.px(260)), self.fs(15), PC["sub"])
         if br.items:
             pages = max(1, -(-max(br.total, len(br.items)) // P))
@@ -1758,7 +1744,8 @@ class App:
     def relay_url(self, url, ua=None):
         ext = ".m3u8" if ".m3u8" in url.lower() else (os.path.splitext(urllib.parse.urlsplit(url).path)[1] or ".mp4")
         if ua:
-            ext = ".mp4"      # googlevideo: duoi trong URL thuong la /videoplayback, ep .mp4 cho mpv
+            if ext != ".m3u8" and "/manifest/" not in url:
+                ext = ".mp4"  # googlevideo: duoi trong URL thuong la /videoplayback, ep .mp4 cho mpv
             return "http://127.0.0.1:%d/r/x%s?u=%s&ua=%s" % (PORT, ext, urllib.parse.quote(url, safe=""), urllib.parse.quote(ua, safe=""))
         return "http://127.0.0.1:%d/r/x%s?u=%s" % (PORT, ext, urllib.parse.quote(url, safe=""))
 
@@ -1791,7 +1778,7 @@ class App:
         self.show_hud(6)
         self.toast(T("Đang mở: %s") % it["title"][:40], 4)
 
-        def start(url, ua=None):
+        def start(url, ua=None, audio=""):
             if tok != self.token:
                 return
             if not url:
@@ -1799,6 +1786,9 @@ class App:
             u = self.relay_url(url, ua) if url.startswith("http") else url
             log("play %s -> %s" % (it["title"][:40], "YouTube " + it.get("vid", "") if ua else url[:100]))   # khong ghi URL luong YouTube
             widget_status.write(HERE, "Giải trí", "Đang xem: " + it["title"][:60], "YouTube" if ua else "Thẻ / Archive")
+            self.mpv.cmd("change-list", "audio-files", "clr", "")
+            if audio:
+                self.mpv.cmd("change-list", "audio-files", "append", self.relay_url(audio, ua))
             self.mpv.cmd("loadfile", u, "replace")
             self.mpv.set("pause", False)
         if it.get("yt") and it.get("vid"):
@@ -1814,7 +1804,7 @@ class App:
                     log("youtube phat loi: %s" % type(res).__name__)
                     self.yt_fail("Không phát được video YouTube. Kiểm tra WiFi."); return
                 log("youtube %s: %s %s" % (it["vid"], res.get("client", ""), res.get("quality", "")))
-                start(res["url"], res["ua"])
+                start(res["url"], res["ua"], res.get("audio", ""))
             self.bg(work, got)
         elif it.get("archive") and not it.get("url"):
             def work(): return archive_url(it["archive"])

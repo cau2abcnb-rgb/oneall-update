@@ -15,6 +15,8 @@ import json
 import os
 import re
 import subprocess
+import time
+import urllib.parse
 import urllib.error
 import urllib.request
 
@@ -26,14 +28,15 @@ TIMEOUT = 10
 VID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
 CLIENTS = (
-    {"clientName": "ANDROID_VR", "clientVersion": "1.65.10", "num": "28", "androidSdkVersion": 32,
-     "userAgent": "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
-     "osName": "Android", "osVersion": "12L"},
+    # ANDROID_VR 1.65 da bi bo: tu 17/08/2026 moi link cua client nay deu HTTP 403.
+    {"clientName": "VISIONOS", "clientVersion": "1.02", "num": "101", "deviceMake": "Apple",
+     "deviceModel": "RealityDevice17,1", "osName": "visionOS", "osVersion": "26.5.23O471",
+     "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"},
     {"clientName": "ANDROID", "clientVersion": "21.26.364", "num": "3", "androidSdkVersion": 30,
      "userAgent": "com.google.android.youtube/21.26.364 (Linux; U; Android 11) gzip",
      "osName": "Android", "osVersion": "11"},
-    {"clientName": "IOS", "clientVersion": "21.02.3", "num": "5",
-     "userAgent": "com.google.ios.youtube/21.02.3 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+    {"clientName": "IOS", "clientVersion": "21.26.4", "num": "5",
+     "userAgent": "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
      "deviceMake": "Apple", "deviceModel": "iPhone16,2", "osName": "iPhone", "osVersion": "18.3.2.22D82"},
 )
 WEB_CLIENT = {"clientName": "WEB", "clientVersion": "2.20260708.00.00", "hl": "vi", "gl": "VN"}
@@ -131,6 +134,97 @@ def find_ytdlp(paths=None):
     return None
 
 
+def ua_for_url(url):
+    """Link googlevideo ghi ro client da lay no (c=...). Phat bang User-Agent khac se bi HTTP 403."""
+    m = re.search(r"[?&]c=([A-Z_]+)", str(url))
+    for cl in CLIENTS:
+        if m and cl["clientName"] == m.group(1):
+            return cl["userAgent"]
+    return WEB_UA
+
+
+MAX_HEIGHT = 480          # giai ma phan mem tren Brick: cao hon se giat / cho lau
+
+
+def _probe(url, ua):
+    """Tai thu vai byte (hoac ca danh sach HLS). Tra ve (ma HTTP, noi dung)."""
+    h = {"User-Agent": ua, "Accept": "*/*", "Accept-Encoding": "identity"}
+    hls = ".m3u8" in url or "/manifest/" in url
+    if not hls:
+        h["Range"] = "bytes=0-1"
+    try:
+        req = urllib.request.Request(url, headers=h)
+        with urllib.request.urlopen(req, timeout=TIMEOUT, context=ytapi.make_ssl_context()) as r:
+            body = r.read(2 * 1024 * 1024 if hls else 2)
+            return getattr(r, "status", 200) or 200, body.decode("utf-8", "ignore")
+    except urllib.error.HTTPError as e:
+        return e.code, ""
+    except Exception:
+        return 0, ""
+
+
+def _check(url, ua, probe, sleep):
+    """(chay duoc?, noi dung). Link vua cap co the bi 403 trong vai giay dau -> cho roi thu lai 1 lan."""
+    code, body = probe(url, ua)
+    if code == 403:
+        sleep(5)
+        code, body = probe(url, ua)
+    return code in (200, 206), body
+
+
+def _attrs(line):
+    return {k: v.strip('"') for k, v in re.findall(r'([A-Z0-9-]+)=("[^"]*"|[^,]*)', line.split(":", 1)[1])}
+
+
+def pick_hls(text, base):
+    """Tu danh sach HLS tong: (luong hinh H.264 <= MAX_HEIGHT, luong tieng rieng hoac "")."""
+    audio, variants = {}, []
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    for i, ln in enumerate(lines):
+        if ln.startswith("#EXT-X-MEDIA:"):
+            a = _attrs(ln)
+            if a.get("TYPE") == "AUDIO" and a.get("URI"):
+                # uu tien tieng goc (DEFAULT=YES), khong lay ban long tieng tu dong
+                if a.get("GROUP-ID") not in audio or a.get("DEFAULT") == "YES":
+                    audio[a.get("GROUP-ID")] = urllib.parse.urljoin(base, a["URI"])
+        elif ln.startswith("#EXT-X-STREAM-INF:") and i + 1 < len(lines):
+            a = _attrs(ln)
+            m = re.search(r"x(\d+)", a.get("RESOLUTION", ""))
+            if m and "avc1" in a.get("CODECS", "avc1"):
+                variants.append((int(m.group(1)), int(a.get("BANDWIDTH") or 0),
+                                 urllib.parse.urljoin(base, lines[i + 1]), a.get("AUDIO")))
+    if not variants:
+        return None
+    variants.sort(key=lambda v: v[:2])
+    ok = [v for v in variants if v[0] <= MAX_HEIGHT]
+    h, _, url, group = ok[-1] if ok else variants[0]
+    return url, audio.get(group, ""), h
+
+
+def candidates(resp, ua, probe, sleep):
+    """Sinh lan luot cac cach phat cua mot phan hoi, CHI tra ve link da tai thu duoc."""
+    sd = (resp or {}).get("streamingData") or {}
+    fmt = pick_format(resp)
+    if fmt and _check(fmt["url"], ua, probe, sleep)[0]:
+        return {"url": fmt["url"], "quality": str(fmt.get("qualityLabel") or "360p")}
+    master = sd.get("hlsManifestUrl")
+    if master:
+        ok, body = _check(master, ua, probe, sleep)
+        got = pick_hls(body, master) if ok else None
+        if got and _check(got[0], ua, probe, sleep)[0]:
+            return {"url": got[0], "audio": got[1], "quality": "%dp" % got[2]}
+    ad = [f for f in sd.get("adaptiveFormats") or [] if f.get("url")]
+    vids = [f for f in ad if "avc1" in str(f.get("mimeType")) and 0 < int(f.get("height") or 0) <= MAX_HEIGHT]
+    auds = [f for f in ad if "mp4a" in str(f.get("mimeType"))]
+    if vids and auds:
+        v = max(vids, key=lambda f: int(f["height"]))
+        a = max(auds, key=lambda f: ((f.get("audioTrack") or {}).get("audioIsDefault", True),
+                                     int(f.get("bitrate") or 0)))
+        if _check(v["url"], ua, probe, sleep)[0] and _check(a["url"], ua, probe, sleep)[0]:
+            return {"url": v["url"], "audio": a["url"], "quality": "%dp" % int(v["height"])}
+    return None
+
+
 def ytdlp_url(vid, paths=None, run=None, timeout=YTDLP_TIMEOUT):
     """Du phong: hoi yt-dlp da cai san. Tra ve {"url","ua","quality","client"} hoac None. Khong ghi URL ra log."""
     exe = find_ytdlp(paths)
@@ -156,43 +250,57 @@ def ytdlp_url(vid, paths=None, run=None, timeout=YTDLP_TIMEOUT):
             continue
         lines = [ln.strip() for ln in str(getattr(r, "stdout", "") or "").splitlines() if ln.strip().startswith("http")]
         if getattr(r, "returncode", 1) == 0 and lines:
-            return {"url": lines[0], "ua": WEB_UA, "quality": "yt-dlp", "title": "", "client": "yt-dlp"}
+            return {"url": lines[0], "ua": ua_for_url(lines[0]), "quality": "yt-dlp", "title": "", "client": "yt-dlp"}
     return None
 
 
-def resolve(video_id, timeout=TIMEOUT, post=None, ytdlp_paths=None, ytdlp_run=None):
+def resolve(video_id, timeout=TIMEOUT, post=None, ytdlp_paths=None, ytdlp_run=None, probe=None, sleep=time.sleep):
     """Tra ve {"url","ua","quality","title"} hoac nem PlayError. `post`, `ytdlp_*` chi de kiem thu."""
     vid = str(video_id or "").strip()
     if not VID_RE.match(vid):
         raise PlayError("Mã video không hợp lệ.", "bad-id")
+    if probe is None:             # kiem thu (post gia) khong cham mang
+        probe = _probe if post is None else (lambda url, ua: (200, ""))
     post = post or _post
     last_msg, last_detail, net_err = "", "", False
+    visitor, tried = "", []
     for cl in CLIENTS:
         try:
-            resp = post(PLAYER, _player_body(cl, vid), _player_headers(cl), timeout)
+            body, hdr = _player_body(cl, vid), _player_headers(cl)
+            if visitor:
+                body["context"]["client"]["visitorData"] = visitor
+                hdr["X-Goog-Visitor-Id"] = visitor
+            resp = post(PLAYER, body, hdr, timeout)
+            fresh = ((resp or {}).get("responseContext") or {}).get("visitorData", "")
+            if fresh and not visitor and not (resp or {}).get("streamingData"):
+                visitor = fresh   # YouTube doi ma khach: gui lai kem ma
+                body["context"]["client"]["visitorData"] = visitor
+                hdr["X-Goog-Visitor-Id"] = visitor
+                resp = post(PLAYER, body, hdr, timeout)
+            visitor = visitor or fresh
         except urllib.error.HTTPError as e:
             last_detail = "%s HTTP %s" % (cl["clientName"], e.code); continue
         except Exception as e:
             net_err = True
             last_detail = "%s %s" % (cl["clientName"], type(e).__name__); continue
         net_err = False
-        fmt = pick_format(resp)
-        if fmt:
+        got = candidates(resp, cl["userAgent"], probe, sleep)
+        if got:
             det = resp.get("videoDetails") or {}
-            q = str(fmt.get("qualityLabel") or ("%sp" % fmt.get("height") if fmt.get("height") else "360p"))
-            return {"url": fmt["url"], "ua": cl["userAgent"], "quality": q, "title": str(det.get("title") or ""),
-                    "client": cl["clientName"]}
+            got.update({"ua": cl["userAgent"], "title": str(det.get("title") or ""), "client": cl["clientName"]})
+            return got
+        tried.append("%s=%s" % (cl["clientName"], (resp.get("playabilityStatus") or {}).get("status", "?")))
         msg = _fail_message(resp.get("playabilityStatus"))
         if msg:
             last_msg = msg
             if "tồn tại" in msg or "riêng tư" in msg or "độ tuổi" in msg:
                 break           # client khac cung khong cuu duoc
-        last_detail = "%s khong co dinh dang tron" % cl["clientName"]
+        last_detail = "khong co link chay duoc: " + " ".join(tried)
     if last_msg and any(m in last_msg for m in FINAL_ERRORS):
         raise PlayError(last_msg, last_detail)
     if not net_err:                  # mang van tot nhung Innertube khong ra link -> thu yt-dlp co san tren may
         got = ytdlp_url(vid, ytdlp_paths, ytdlp_run)
-        if got:
+        if got and _check(got["url"], got["ua"], probe, sleep)[0]:
             return got
     if last_msg:
         raise PlayError(last_msg, last_detail)

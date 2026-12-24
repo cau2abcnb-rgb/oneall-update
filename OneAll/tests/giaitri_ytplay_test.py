@@ -35,7 +35,7 @@ def post_ok(url, body, headers, timeout=10):
     calls.append((body["context"]["client"]["clientName"], headers.get("User-Agent")))
     return OK
 r = ytplay.resolve("dQw4w9WgXcQ", post=post_ok)
-check("resolve: tra url googlevideo + UA cua client", r["url"].startswith("https://rr1.googlevideo.com/") and "com.google.android" in r["ua"], r)
+check("resolve: tra url googlevideo + UA cua client", r["url"].startswith("https://rr1.googlevideo.com/") and "Macintosh" in r["ua"], r)
 check("resolve: chat luong 360p", r["quality"] == "360p")
 check("resolve: client dau tien thanh cong thi dung lai", len(calls) == 1)
 for bad_id in ("", "short", "dQw4w9WgXcQ; rm -rf", None, "https://youtu.be/dQw4w9WgXcQ"):
@@ -46,11 +46,11 @@ for bad_id in ("", "short", "dQw4w9WgXcQ; rm -rf", None, "https://youtu.be/dQw4w
 seq = []
 def post_fallback(url, body, headers, timeout=10):
     n = body["context"]["client"]["clientName"]; seq.append(n)
-    if n == "ANDROID_VR":
+    if n == "VISIONOS":
         return {"playabilityStatus": {"status": "LOGIN_REQUIRED", "reason": "Sign in"}}
     return OK
 r = ytplay.resolve("dQw4w9WgXcQ", post=post_fallback)
-check("resolve: client dau that bai -> thu client ke tiep", seq == ["ANDROID_VR", "ANDROID"] and r["client"] == "ANDROID", seq)
+check("resolve: client dau that bai -> thu client ke tiep", seq == ["VISIONOS", "ANDROID"] and r["client"] == "ANDROID", seq)
 
 def post_age(url, body, headers, timeout=10):
     return {"playabilityStatus": {"status": "LOGIN_REQUIRED", "reason": "This video may be inappropriate for some users. Sign in to confirm your age"}}

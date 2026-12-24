@@ -6,7 +6,7 @@ mpv tren may cam tay thuong khong co TLS (https) va nhieu may chu tu choi yeu ca
 Relay nay cho mpv mo  http://127.0.0.1:PORT/r/<ten>.<duoi>?u=<url da ma hoa>; Python tai URL that va tra ve
 (ho tro Range de tua phim). Danh sach HLS (.m3u8) duoc viet lai de moi doan video / khoa cung di qua relay.
 """
-import os, re, ssl, sys, time, threading, urllib.request, urllib.parse, urllib.error
+import os, re, socket, ssl, sys, time, threading, urllib.request, urllib.parse, urllib.error
 from http.server import BaseHTTPRequestHandler
 from socketserver import ThreadingMixIn, TCPServer
 
@@ -37,16 +37,17 @@ def ext_of(url, default):
     return ("." + m.group(1).lower()) if m else default
 
 
-def proxied(port, url, default_ext=".ts"):
+def proxied(port, url, default_ext=".ts", ua=""):
     if url.lower().startswith("data:"):
         return url
-    return "http://127.0.0.1:%d/r/x%s?u=%s" % (port, ext_of(url, default_ext), urllib.parse.quote(url, safe=""))
+    return "http://127.0.0.1:%d/r/x%s?u=%s" % (port, ext_of(url, default_ext), urllib.parse.quote(url, safe="")) + (
+        "&ua=" + urllib.parse.quote(ua, safe="") if ua else "")
 
 
 _URI = re.compile(r'URI="([^"]+)"')
 
 
-def rewrite_m3u8(text, base, port):
+def rewrite_m3u8(text, base, port, ua=""):
     """Viet lai moi dia chi trong danh sach HLS thanh dia chi qua relay (tuyet doi hoa theo `base`)."""
     out = []
     for line in text.splitlines():
@@ -56,11 +57,11 @@ def rewrite_m3u8(text, base, port):
         if s.startswith("#"):
             def sub(m):
                 u = urllib.parse.urljoin(base, m.group(1))
-                return 'URI="%s"' % proxied(port, u, ".key" if "KEY" in s else ".m3u8" if "MEDIA" in s else ".ts")
+                return 'URI="%s"' % proxied(port, u, ".key" if "KEY" in s else ".m3u8" if "MEDIA" in s else ".ts", ua)
             out.append(_URI.sub(sub, line))
         else:
             u = urllib.parse.urljoin(base, s)
-            out.append(proxied(port, u, ".ts"))
+            out.append(proxied(port, u, ".ts", ua))
     return "\n".join(out) + "\n"
 
 
@@ -106,7 +107,7 @@ class Handler(BaseHTTPRequestHandler):
             if is_pl:
                 body = first + up.read(MAX_PLAYLIST)
                 text = body.decode("utf-8", "ignore").lstrip("﻿")
-                data = rewrite_m3u8(text, up.geturl(), self.port).encode("utf-8")
+                data = rewrite_m3u8(text, up.geturl(), self.port, ua).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "application/vnd.apple.mpegurl")
                 self.send_header("Content-Length", str(len(data)))
@@ -148,7 +149,16 @@ class Server(ThreadingMixIn, TCPServer):
     daemon_threads = True
 
 
+_getaddrinfo = socket.getaddrinfo
+
+
+def ipv4_first(*a, **k):
+    """Link YouTube gan voi IP luc lay (lay bang -4), nen uu tien IPv4 de khong bi 403."""
+    return sorted(_getaddrinfo(*a, **k), key=lambda r: r[0] != socket.AF_INET)
+
+
 def main():
+    socket.getaddrinfo = ipv4_first
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8809
     Handler.port = port
     srv = Server(("127.0.0.1", port), Handler)

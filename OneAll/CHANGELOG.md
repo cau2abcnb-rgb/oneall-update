@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.6.0
+- Giải trí: Lên/Xuống chọn phim, Trái/Phải đổi tab (không còn phải leo lên thanh tab).
+- Giải trí: sửa phim YouTube báo HTTP 403 (bỏ client ANDROID_VR, thêm VISIONOS; tải thử link trước khi phát; hỗ trợ hình và tiếng tách riêng, tối đa 480p).
+- Build: thêm 4 hàm SDL còn thiếu vào build/sdl_symbols.txt.
+
 ## v2.5.0
 - Chim/rồng/phượng trong app One All giờ hiện ở MỌI tab (trước đây chỉ ở Dashboard). Bong bóng nói vẫn chỉ ở Dashboard để không che nội dung.
 - Bay lượn 5 kiểu, mỗi lượt một kiểu: vòng elip, số 8 lớn, quỹ đạo tròn, lượn sóng ngang, lao xuống - vút lên. Nghỉ 15-20 giây giữa các lượt.
