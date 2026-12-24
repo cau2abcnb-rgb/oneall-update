@@ -69,7 +69,7 @@ EXTRA = {
 }
 
 
-def find(query, min_secs, search_page=None, channels=CHANNELS, max_secs=0, extra=(), verified=False):
+def find(query, min_secs, search_page=None, channels=CHANNELS, max_secs=0, extra=(), verified=False, on_part=None):
     """-> video cua kenh chinh thuc (cac kenh duoc hoi song song). It hon ENOUGH thi thu them tu khoa;
     phim le van it thi nhan ca video tu 40 phut. Nem loi neu khong goi duoc lan nao (mat mang)."""
     search_page = search_page or ytplay.search_page
@@ -91,7 +91,7 @@ def find(query, min_secs, search_page=None, channels=CHANNELS, max_secs=0, extra
                 break
         return got, True, None
 
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=7) as pool:
         for n, q in enumerate((query,) + (tuple(extra) or EXTRA.get(query, ()))):
             if len(out) >= ENOUGH:
                 break
@@ -104,6 +104,8 @@ def find(query, min_secs, search_page=None, channels=CHANNELS, max_secs=0, extra
                     if it.get("channel_id") in allowed and floor <= it.get("secs", 0) <= top and dubbed(it["title"], it["channel_id"]) and it["vid"] not in seen:
                         seen.add(it["vid"])
                         (out if it["secs"] >= min_secs else short).append(dict(it, kh=True))
+                if on_part and out:
+                    on_part(list(out))
             if not ok and err:
                 break                              # mat mang: khong thu them tu khoa
     if verified and len(out) + len(short) < ENOUGH:
@@ -130,7 +132,7 @@ def find(query, min_secs, search_page=None, channels=CHANNELS, max_secs=0, extra
 MIN_SERIES = 3          # danh sach phat it hon 3 video khong phai mot bo phim
 
 
-def find_series(query, channels=CHANNELS, search_pl=None, extra=()):
+def find_series(query, channels=CHANNELS, search_pl=None, extra=(), on_part=None):
     """Cac BO PHIM (danh sach phat chinh thuc cua kenh) khop tu khoa, chi thuyet minh/long tieng.
     -> [{plid, title, count, length='N tap', thumb, channel, channel_id, kh, series}]. [] neu khong co."""
     search_pl = search_pl or ytplay.search_playlists
@@ -144,7 +146,7 @@ def find_series(query, channels=CHANNELS, search_pl=None, extra=()):
         except ytplay.PlayError as e:
             return [], e
 
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=7) as pool:
         for n, q in enumerate((query,) + (tuple(extra) or EXTRA.get(query, ()))):
             if len(out) >= ENOUGH:
                 break
@@ -160,6 +162,8 @@ def find_series(query, channels=CHANNELS, search_pl=None, extra=()):
                             and dubbed(p["title"], p["channel_id"])):
                         seen.add(p["plid"])
                         out.append(dict(p, kh=True, series=True, length="%d tập" % p["count"], sub=p["channel"]))
+                if on_part and out:
+                    on_part(list(out))
             if not ok and err:
                 break
     if not ok and err:

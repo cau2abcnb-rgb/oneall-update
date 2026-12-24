@@ -29,7 +29,8 @@ import telex                    # noqa: E402  (v1.8.5: Telex cho ban phim tim ph
 from lang import T, L           # noqa: E402
 import archsearch               # noqa: E402
 import ytapi                    # noqa: E402
-import kiemhiep                 # noqa: E402
+import kiemhiep
+import kh_cache                 # noqa: E402
 import ytplay                   # noqa: E402
 
 TITLE = "Giải trí"
@@ -690,8 +691,12 @@ class App:
                 br.loading = True; self.kh_load(br)
         else:
             br.srcs = [{"name": g[0]} for g in self.kh_spec(tab)[6]]
-            br.loading = True
-            br.load_at = time.time() + 0.3
+            key = self.kh_key(tab, br.sidx)
+            br.items = self.kh_store().get(key)
+            br.total, br.chunk = len(br.items), 1 if br.items else 0
+            br.loading = not br.items
+            if not br.items or not self.kh_store().fresh(key):
+                br.load_at = time.time() + 0.3
         self.screen_dirty = True
 
     def kh_search(self, br, q):
@@ -700,53 +705,192 @@ class App:
         br.query, br.focus, br.sidx = q, "grid", 0
         self.kh_switch(br, "search", keep=True)
 
-    def kh_load(self, br):
-        if br.tab == "fav":
-            return
-        br.loading = True
-        br.req += 1
-        req = br.req
-        if br.tab == "search":
-            q, mn, mx, by_ep, ch, extra = br.query, kiemhiep.SEARCH_MIN, 0, True, kiemhiep.ALL, ()
+    # ---- ban luu danh sach (hien ngay) + tai ngam
+    def kh_store(self):
+        st = getattr(self, "_kh_store", None)
+        if st is None:
+            st = self._kh_store = kh_cache.Store(os.path.join(DATA, "kh_lists.json"), os.path.join(HERE, "kh_seed.json"))
+        return st
+
+    def kh_key(self, tab, sidx):
+        return "%s:%d" % (tab, sidx % len(self.kh_spec(tab)[6]))
+
+    def kh_fetch(self, tab, sidx=0, query="", on_part=None):
+        """Lay mot danh sach tu YouTube (chay o luong nen). on_part(muc) duoc goi moi khi them kenh tra loi."""
+        searching = tab == "search"
+        if searching:
+            q, mn, mx, by_ep, ch, extra = query, kiemhiep.SEARCH_MIN, 0, True, kiemhiep.ALL, ()
         else:
-            spec = self.kh_spec(br.tab)
-            _, q, extra = spec[6][br.sidx % len(spec[6])]
+            spec = self.kh_spec(tab)
+            _, q, extra = spec[6][sidx % len(spec[6])]
             mn, mx, by_ep, ch = spec[2], spec[3], spec[4], spec[5]
 
+        def order(items):
+            if by_ep and not any(it.get("series") for it in items):
+                items.sort(key=lambda it: (it.get("secs", 0) < kiemhiep.MIN_EPISODE, kiemhiep.episode(it["title"]) or 999))
+            return items
+
+        def part(head):
+            return (lambda got: on_part(order(head + got))) if on_part else None
+        series = []
+        if by_ep:                       # bo phim: lay danh sach phat chinh thuc (dung so tap, dung thu tu)
+            try:
+                series = kiemhiep.find_series(q, ch, extra=extra, on_part=part([]))
+            except ytplay.PlayError:
+                series = []
+            if series and not searching:
+                return series
+        try:
+            vids = kiemhiep.find(q, mn, channels=ch, max_secs=mx, extra=extra, verified=searching, on_part=part(series))
+        except ytplay.PlayError:
+            if series:
+                return series
+            raise
+        return order(series + vids)
+
+    @staticmethod
+    def kh_id(it):
+        return it.get("plid") or it.get("vid")
+
+    def kh_show(self, br, items):
+        """Thay danh sach dang hien, con tro van o dung phim dang chon."""
+        keep = self.kh_id(br.items[br.cur]) if 0 <= br.cur < len(br.items) else None
+        br.items = list(items)
+        br.total, br.chunk = len(br.items), 1
+        br.cur = next((i for i, it in enumerate(br.items) if self.kh_id(it) == keep),
+                      min(br.cur, max(0, len(br.items) - 1)))
+
+    def kh_load(self, br, force=False):
+        if br.tab == "fav":
+            return
+        had = bool(br.items)                 # da co ban luu: cap nhat ngam, khong che man hinh
+        br.loading, br.err = not had, ""
+        br.req += 1
+        req, tab, sidx, query = br.req, br.tab, br.sidx, br.query
+        key = None if tab == "search" else self.kh_key(tab, sidx)
+
+        def alive():
+            return req == br.req and br in self.stack
+
+        def part(items):
+            def show():
+                if alive():
+                    self.kh_show(br, items)
+                    self.screen_dirty = True
+            if not had:
+                self.post(show)
+
         def done(res):
-            if req != br.req or br not in self.stack:
+            if not alive():
                 return
             br.loading = False
             if isinstance(res, Exception):
-                br.err = str(res) if isinstance(res, ytplay.PlayError) else "Không tìm được. Kiểm tra WiFi rồi bấm Y thử lại."
                 log("kiemhiep loi: %s" % type(res).__name__)
-            else:
-                if by_ep and not any(it.get("series") for it in res):
-                    res.sort(key=lambda it: (it.get("secs", 0) < kiemhiep.MIN_EPISODE, kiemhiep.episode(it["title"]) or 999))
-                br.items, br.total, br.chunk = list(res), len(res), 1
-                if not res:
-                    br.err = "Không có trên các kênh chính thức."
+                if not br.items:
+                    br.err = str(res) if isinstance(res, ytplay.PlayError) else "Không tìm được. Kiểm tra WiFi rồi bấm Y thử lại."
+                elif force:
+                    self.toast(T("Không tải lại được"), 3)
+            elif res:
+                self.kh_show(br, res)
+            elif not br.items:
+                br.err = "Không có trên các kênh chính thức."
             self.screen_dirty = True
-        searching = br.tab == "search"
 
         def work():
-            if by_ep:                       # bo phim: lay danh sach phat chinh thuc (dung so tap, dung thu tu)
-                try:
-                    series = kiemhiep.find_series(q, ch, extra=extra)
-                except ytplay.PlayError:
-                    series = []
-                if series and not searching:
-                    return series
-            else:
-                series = []
-            try:
-                vids = kiemhiep.find(q, mn, channels=ch, max_secs=mx, extra=extra, verified=searching)
-            except ytplay.PlayError:
-                if series:
-                    return series
-                raise
-            return series + vids
+            res = self.kh_fetch(tab, sidx, query, on_part=part)
+            if key:
+                self.kh_store().put(key, res)    # luu ca khi nguoi dung da chuyen tab
+            return res
         self.bg(work, done)
+
+    def kh_warmup(self, pause=1.0):
+        """Luong nen: tai san moi danh sach (kem anh va danh sach tap dau tien) de mo tab la co ngay."""
+        st, fails = self.kh_store(), 0
+        for tab, _, _, _, _, _, genres in kiemhiep.TABS:
+            for i in range(len(genres)):
+                while self.playing:              # dang xem phim: khong tranh mang/CPU
+                    time.sleep(3)
+                key = self.kh_key(tab, i)
+                try:
+                    if not st.fresh(key):
+                        st.put(key, self.kh_fetch(tab, i))
+                        time.sleep(pause)
+                    items = st.get(key)
+                    for it in items[:8]:
+                        if it.get("thumb"):
+                            try:
+                                self.thumb_bytes(it["thumb"])
+                            except Exception:
+                                pass
+                    if i == 0:
+                        for it in items[:4]:
+                            if it.get("plid"):
+                                self.kh_fetch_eps(it["plid"])
+                    fails = 0
+                except Exception as e:
+                    log("kiemhiep tai san: tam bo qua (%s)" % type(e).__name__)
+                    fails += 1
+                    if fails >= 3:
+                        return                   # mat mang: thoi, mo tab se tai sau
+                    time.sleep(pause * 5)
+
+    def kh_fetch_eps(self, plid):
+        key = "ep:" + plid
+        if not self.kh_store().fresh(key, kh_cache.EP_TTL):
+            self.kh_store().put(key, kiemhiep.episodes(plid))
+
+    # ---- lay san: dung o phim nao mot chut thi chuan bi truoc de bam A la mo ngay
+    def kh_hover(self, br, now):
+        if self.dry or not br.items or not 0 <= br.cur < len(br.items):
+            return
+        hid = self.kh_id(br.items[br.cur])
+        if hid != getattr(self, "_hover", None):
+            self._hover, self._hover_t, self._hover_done = hid, now, False
+            return
+        if self._hover_done or now - self._hover_t < 0.7:
+            return
+        self._hover_done = True
+        it = br.items[br.cur]
+        if it.get("plid"):
+            page = br.cur // 4 * 4
+            plids = [it["plid"]] + [x["plid"] for x in br.items[page:page + 4] if x.get("plid") and x is not it]
+
+            def work():
+                for p in plids:
+                    self.kh_fetch_eps(p)
+            if not getattr(self, "_eps_busy", False):
+                self._eps_busy = True
+                self.bg(work, lambda res: setattr(self, "_eps_busy", False))
+            else:
+                self._hover_done = False
+        elif it.get("yt") and it.get("vid"):
+            self.kh_preresolve(it["vid"])
+
+    def kh_preresolve(self, vid):
+        cache = self.__dict__.setdefault("_links", {})
+        old = cache.get(vid)
+        if old and time.time() - old["ts"] < 1800:
+            return
+        if any(not e["ev"].is_set() for e in cache.values()):
+            self._hover_done = False             # moi luc chi lay mot link, thu lai sau
+            return
+        e = cache[vid] = {"ev": threading.Event(), "res": None, "ts": time.time()}
+
+        def work():
+            try:
+                e["res"] = ytplay.resolve(vid)
+            finally:
+                e["ev"].set()
+        self.bg(work)
+
+    def kh_link(self, vid):
+        """Link phat: dung link da lay san (moi link chi dung 1 lan), khong co thi lay ngay."""
+        e = self.__dict__.get("_links", {}).pop(vid, None)
+        if e and time.time() - e["ts"] < 1800:
+            e["ev"].wait(60)
+            if e["res"]:
+                return e["res"]
+        return ytplay.resolve(vid)
 
     # ---- bo phim: danh sach tap (dung thu tu danh sach phat), nho tap/phut dang xem
     def kh_pos(self):
@@ -807,28 +951,48 @@ class App:
         done = [i for i, it in enumerate(items) if self.kh_is_done(d.get(it["vid"]))]
         return min(done[-1] + 1, len(items) - 1) if done else 0
 
-    def kh_series(self, br, series, first=True):
+    def kh_series(self, br, series, first=True, force=False):
         if first:
             br.ep = {"series": series, "back": (br.items, br.cur, br.total, br.err, br.srcs, br.sidx)}
         self.br_reset(br)
-        br.srcs, br.loading = [{"name": series["title"]}], True
+        br.srcs = [{"name": series["title"]}]
         br.req += 1
-        req = br.req
+        req, plid = br.req, series["plid"]
+        key = "ep:" + plid
+        cached = self.kh_store().get(key)
+        if cached:
+            self.kh_mark(cached)
+            br.items, br.total, br.chunk = cached, len(cached), 1
+            br.cur = self.kh_start_index(cached)
+        br.loading = not cached
+        self.screen_dirty = True
+        if cached and not force and self.kh_store().fresh(key, kh_cache.EP_TTL):
+            return
 
         def done(res):
             if req != br.req or br.ep is None or br not in self.stack:
                 return
             br.loading = False
             if isinstance(res, Exception):
-                br.err = str(res) if isinstance(res, ytplay.PlayError) else "Không tải được danh sách tập. Kiểm tra WiFi rồi bấm Y."
                 log("kiemhiep tap loi: %s" % type(res).__name__)
+                if not br.items:
+                    br.err = str(res) if isinstance(res, ytplay.PlayError) else "Không tải được danh sách tập. Kiểm tra WiFi rồi bấm Y."
+                elif force:
+                    self.toast(T("Không tải lại được"), 3)
             else:
                 self.kh_mark(res)
-                br.items, br.total, br.chunk = list(res), len(res), 1
-                br.cur = self.kh_start_index(res)
+                if br.items:
+                    self.kh_show(br, res)
+                else:
+                    br.items, br.total, br.chunk = list(res), len(res), 1
+                    br.cur = self.kh_start_index(res)
             self.screen_dirty = True
-        self.bg(lambda: kiemhiep.episodes(series["plid"]), done)
-        self.screen_dirty = True
+
+        def work():
+            res = kiemhiep.episodes(plid)
+            self.kh_store().put(key, res)
+            return res
+        self.bg(work, done)
 
     def kh_back(self, br):
         items, cur, total, err, srcs, sidx = br.ep["back"]
@@ -836,6 +1000,10 @@ class App:
         br.req += 1
         br.loading = False
         br.items, br.cur, br.total, br.err, br.srcs, br.sidx = items, cur, total, err, srcs, sidx
+        if br.tab not in ("fav", "search"):      # bam vao bo phim khi danh sach dang tai do: lay ban day du
+            full = self.kh_store().get(self.kh_key(br.tab, br.sidx))
+            if len(full) > len(br.items):
+                self.kh_show(br, full)
         self.screen_dirty = True
 
     def kh_resume(self):
@@ -1278,9 +1446,13 @@ class App:
             self.toast(T("Mục này chỉ có một nguồn"), 1.2)
             return
         br.sidx = (br.sidx + d) % len(br.srcs)
-        self.br_reset(br)
-        br.loading = True
-        br.load_at = time.time() + 0.3
+        if br.kh and br.tab != "search":
+            br.ep = None
+            self.kh_switch(br, br.tab, keep=True)
+        else:
+            self.br_reset(br)
+            br.loading = True
+            br.load_at = time.time() + 0.3
         self.toast(T("Nguồn: %s") % br.srcs[br.sidx]["name"], 2)
         self.screen_dirty = True
 
@@ -1449,12 +1621,13 @@ class App:
             return self.br_source(br, -1 if name == "l1" else 1)
         if name == "y":
             if br.kh and br.ep:
-                self.kh_series(br, br.ep["series"], first=False)
+                self.kh_series(br, br.ep["series"], first=False, force=True)
             elif br.kh:
                 if br.tab == "fav":
                     self.kh_switch(br, "fav")
                 else:
-                    self.kh_switch(br, br.tab, keep=True)
+                    br.load_at = 0
+                    self.kh_load(br, force=True)
             elif br.failed_more and br.items:
                 br.failed_more, br.note = False, ""
                 self.br_load(br)
@@ -1499,18 +1672,22 @@ class App:
     def thumb_bytes(self, url):
         d = os.path.join(CACHE, "thumbs")
         os.makedirs(d, exist_ok=True)
-        fp = os.path.join(d, hashlib.sha1(url.encode()).hexdigest()[:20])
-        if os.path.exists(fp) and os.path.getsize(fp) > 200:
-            with open(fp, "rb") as f:
-                return f.read()
+        name = hashlib.sha1(url.encode()).hexdigest()[:20]
+        fp = os.path.join(d, name)
+        for p in (fp, os.path.join(HERE, "kh_seed_thumbs", name)):
+            if os.path.exists(p) and os.path.getsize(p) > 200:
+                with open(p, "rb") as f:
+                    return f.read()
         data = http_get(url, timeout=15, limit=3 * 1024 * 1024)
         if len(data) < 200:
             raise ValueError("anh rong")
-        with open(fp, "wb") as f:
+        tmp = "%s.%d.tmp" % (fp, threading.get_ident())
+        with open(tmp, "wb") as f:
             f.write(data)
+        os.replace(tmp, fp)
         try:
             names = os.listdir(d)
-            if len(names) > 500:
+            if len(names) > 800:
                 old = sorted((os.path.getmtime(os.path.join(d, x)), x) for x in names)[:150]
                 for _, x in old:
                     os.remove(os.path.join(d, x))
@@ -1792,7 +1969,7 @@ class App:
             self.mpv.cmd("loadfile", u, "replace")
             self.mpv.set("pause", False)
         if it.get("yt") and it.get("vid"):
-            def work(): return ytplay.resolve(it["vid"])
+            def work(): return self.kh_link(it["vid"])
 
             def got(res):
                 if tok != self.token:
@@ -2198,6 +2375,8 @@ class App:
         now = time.time()
         if self.toast_until and now > self.toast_until:
             self.toast_until = 0; self.ov_off(3)
+        if not self.playing and self.stack and isinstance(self.stack[-1], Browser) and self.stack[-1].kh:
+            self.kh_hover(self.stack[-1], now)
         if self.playing:
             if self.hud_until and now > self.hud_until:
                 self.hud_until = 0; self.ov_off(2, 4)
@@ -2229,6 +2408,8 @@ class App:
             self.on_mpv(ev)
         self.sources = load_sources()
         if not self.dry:
+            self.kh_store()
+            threading.Thread(target=self.kh_warmup, daemon=True).start()   # tai san ngay tu luc chay intro
             try:
                 self.run_intro()
             except Exception as e:

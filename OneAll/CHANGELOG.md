@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.8.0
+- Phim thuyết minh: lưu danh sách vào thẻ; mở mục/đổi tab/đổi thể loại hiện ngay tên + ảnh, cập nhật ngầm khi bản lưu cũ hơn 6 giờ.
+- Mở Giải trí là tải ngầm trước mọi mục (tạm dừng khi đang xem phim).
+- Lần tải đầu: kênh nào trả lời trước thì hiện trước, không chờ đủ.
+- Dừng ở một phim khoảng 1 giây là lấy sẵn link/danh sách tập, bấm A mở nhanh hơn. Danh sách tập cũng được lưu.
+- Mất mạng vẫn xem được danh sách đã lưu (phát phim vẫn cần mạng).
+- Thêm tools/make_kh_seed.py (chạy trên máy tính) để đóng gói sẵn danh sách + ảnh.
+
 ## v2.7.0
 - Giải trí: phim dài nhiều giờ không còn bị cắt danh sách đoạn video.
 - Giải trí: khi link bị chặn chỉ chờ thử lại 1 lần, mở phim đỡ lâu.

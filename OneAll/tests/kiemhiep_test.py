@@ -82,7 +82,7 @@ print("empty_vs_mang: DAT")
 # phim bam that: tu danh sach len thanh tab, trai/phai doi tab, xuong ve danh sach (khong tab nao nem loi)
 kiemhiep.find = lambda q, m, **k: got
 app.stack = []; app.kh_open(); br = app.stack[-1]; br.load_at = 0; app.br_load(br)
-app.br_key(br, "up", False); assert br.focus == "tabs"
+app.br_key(br, "up", False); assert br.focus == "grid"
 order = []
 for _ in range(7):
     app.br_key(br, "right", False); order.append(br.tab)
@@ -146,7 +146,7 @@ app.save_state = lambda: None; app.playing = True; app.pos = app.dur = 0.0; app.
 app.ov_off = lambda *a: None; app.toast_until = 0; app.token = 0; app.plist = []; app.pidx = 0
 kiemhiep.find_series = lambda q, ch, **k: ser
 kiemhiep.episodes = lambda plid: [dict(e) for e in eps]
-app.stack = []; app.state = {}; app.kh_open(); br = app.stack[-1]; br.load_at = 0; app.br_load(br)
+import kh_cache; app._kh_store = kh_cache.Store(os.path.join(tempfile.mkdtemp(), "l.json")); app.stack = []; app.state = {}; app.kh_open(); br = app.stack[-1]; br.load_at = 0; app.br_load(br)
 assert br.items and br.items[0]["plid"] == "PL1" and br.items[0]["length"] == "24 tập"
 app.br_key(br, "x", False); assert not app.favs or not app.favs[0].get("plid")             # bo phim khong them yeu thich
 app.br_key(br, "a", False); assert br.ep and [i["title"] for i in br.items] == [e["title"] for e in eps] and br.cur == 0

@@ -63,6 +63,7 @@ EN = {
     "Phim Free": "Free movies",
     "Phim lẻ, phim bộ, hoạt hình: poster, nguồn miễn phí": "Movies, series, animation: posters, free sources",
     "Phim thuyết minh": "Dubbed movies",
+    "Không tải lại được": "Could not refresh",
     "Mở bộ phim rồi thêm từng tập": "Open the series, then add single episodes",
     "Đây là tập đầu": "This is the first episode",
     "Hết phim": "End of series",
