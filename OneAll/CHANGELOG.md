@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.8.1
+- Phim thuyết minh: lần tải đầu mỗi kênh 1 trang cho nhanh; cuộn gần cuối danh sách thì tải thêm tới khi hết kết quả (mất mạng: bấm Y tải tiếp).
+- Vào một bộ phim rồi quay lại vẫn tải tiếp từ trang đang dở.
+- Tải ngầm nhường khi mục đang mở còn đang tải; log ghi rõ lỗi tải ngầm.
+
 ## v2.8.0
 - Phim thuyết minh: lưu danh sách vào thẻ; mở mục/đổi tab/đổi thể loại hiện ngay tên + ảnh, cập nhật ngầm khi bản lưu cũ hơn 6 giờ.
 - Mở Giải trí là tải ngầm trước mọi mục (tạm dừng khi đang xem phim).

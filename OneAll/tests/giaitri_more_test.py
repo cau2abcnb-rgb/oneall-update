@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Tai them khi cuon (v2.8.1): het trang thi bao, mat mang thi giu danh sach, vao bo phim roi quay lai. Khong can mang."""
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Relax", "GiaiTri"))
+import kiemhiep
+import ytplay
+import ui
+
+
+def page(q, token=None):
+    n = int(token or 0)
+    cid = next(c for name, c in kiemhiep.ALL if q.startswith(name + " "))
+    items = [{"vid": "%s-%d-%d" % (cid, n, i), "title": "Phim thuyết minh", "secs": 7000, "channel_id": cid} for i in range(2)]
+    return items, (str(n + 1) if n < 2 else None)
+
+
+def down(q, token=None):
+    raise ytplay.PlayError("mat mang", "timeout")
+
+
+def bg(work, done=None):
+    try:
+        res = work()
+    except Exception as e:
+        res = e
+    done(res)
+
+
+ytplay.search_page = page
+app = ui.App.__new__(ui.App)
+app.post, app.bg = (lambda f: f()), bg
+br = ui.Browser("le", tabs=app.KH_TABS)
+br.kh = True
+app.stack = [br]
+app.br_reset(br)
+br.items = [{"vid": "x"}]
+for _ in range(100):
+    br.cur = len(br.items) - 1
+    app.kh_more(br)
+ids = [x["vid"] for x in br.items]
+assert len(ids) == 1 + len(kiemhiep.ALL) * 6, len(ids)
+assert len(ids) == len(set(ids)) and br.jobs == [] and br.note == "Đã hết phim"
+print("PASS tai them toi het, khong trung")
+
+ytplay.search_page = down
+app.br_reset(br)
+br.items = [{"vid": "x"}]
+app.kh_more(br)
+assert br.failed_more and len(br.items) == 1 and not br.more_busy
+print("PASS mat mang: giu danh sach, cho bam Y")
+
+br.jobs, br.tab = ["dau-trang"], "fav"
+br.ep = {"back": (br.items, 0, 1, "", [], 0), "jobs": br.jobs}
+br.jobs = None
+app.kh_back(br)
+assert br.jobs == ["dau-trang"] and not br.failed_more
+print("PASS quay lai tu bo phim: tai tiep tu trang dang do")

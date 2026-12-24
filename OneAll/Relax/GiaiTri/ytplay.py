@@ -437,6 +437,23 @@ def search_playlists(q, timeout=TIMEOUT, post=None):
     return parse_playlists(data)
 
 
+def search_playlist_page(q, token=None, timeout=TIMEOUT, post=None):
+    """Mot trang ket qua 'danh sach phat' -> (muc, token trang sau hoac None)."""
+    post = post or _post
+    body = {"context": {"client": dict(WEB_CLIENT)}}
+    if token:
+        body["continuation"] = token
+    else:
+        body.update({"query": " ".join(str(q).split()), "params": "EgIQAw=="})
+    try:
+        data = post(SEARCH, body, _HDR, timeout)
+    except urllib.error.HTTPError as e:
+        raise PlayError("YouTube lỗi. Thử lại sau.", "HTTP %s" % e.code)
+    except Exception as e:
+        raise PlayError("Không kết nối được YouTube. Kiểm tra WiFi.", type(e).__name__)
+    return parse_playlists(data), next_token(data)
+
+
 def playlist_videos(plid, timeout=TIMEOUT, post=None, max_pages=10):
     """Mot danh sach phat -> [{vid, title, secs, length, thumb, channel, channel_id}] DUNG THU TU cua danh sach."""
     post = post or _post

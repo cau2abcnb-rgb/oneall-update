@@ -144,6 +144,7 @@ EN = {
     "%d mục": "%d items",
     "Kênh này đang lỗi, vẫn thử phát": "This channel has errors, trying anyway",
     "Đang tải thêm...": "Loading more...",
+    "Đã hết phim": "No more films",
     "Tải thêm...": "Load more...",
     "Hết danh sách": "End of list",
     "Đã bỏ khỏi Yêu thích": "Removed from Favorites",

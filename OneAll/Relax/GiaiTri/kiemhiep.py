@@ -19,7 +19,7 @@ DONGHUA = (("Tiên hiệp", "hoạt hình tiên hiệp", ("hoạt hình 3D kiế
            ("Xuyên không", "hoạt hình xuyên không", ("hoạt hình 3D dị giới",)),
            ("Trọng sinh", "hoạt hình trọng sinh", ("hoạt hình 3D chuyển sinh",)),
            ("Huyền huyễn", "hoạt hình huyền huyễn", ("hoạt hình 3D đấu khí",)))
-PAGES = 2
+PAGES = 1                  # lan dau chi 1 trang moi kenh cho nhanh; phan con lai tai khi cuon (more)
 MIN_EPISODE = 20 * 60      # bo trailer, clip cat
 MIN_MOVIE = 60 * 60
 
@@ -93,7 +93,7 @@ def find(query, min_secs, search_page=None, channels=CHANNELS, max_secs=0, extra
 
     with ThreadPoolExecutor(max_workers=7) as pool:
         for n, q in enumerate((query,) + (tuple(extra) or EXTRA.get(query, ()))):
-            if len(out) >= ENOUGH:
+            if n and out:              # da co phim: tu khoa du phong de danh cho luc cuon
                 break
             jobs = [pool.submit(one, name, cid, q, PAGES if n == 0 else 1) for name, cid in channels]
             for job in jobs:                       # giu thu tu kenh de ket qua on dinh
@@ -148,7 +148,7 @@ def find_series(query, channels=CHANNELS, search_pl=None, extra=(), on_part=None
 
     with ThreadPoolExecutor(max_workers=7) as pool:
         for n, q in enumerate((query,) + (tuple(extra) or EXTRA.get(query, ()))):
-            if len(out) >= ENOUGH:
+            if n and out:              # da co phim: tu khoa du phong de danh cho luc cuon
                 break
             jobs = [pool.submit(one, name, cid, q) for name, cid in channels]
             for job in jobs:
@@ -180,3 +180,55 @@ def episodes(plid, playlist_videos=None):
     for i, e in enumerate(eps, 1):
         e["ep"] = i
     return eps
+
+
+def start_jobs(query, channels, videos=True, playlists=False, extra=()):
+    """Hang doi trang can tai: (la_danh_sach_phat, ten kenh, ma kenh, tu khoa, token)."""
+    qs = (query,) + (tuple(extra) or EXTRA.get(query, ()))
+    kinds = ([True] if playlists else []) + ([False] if videos else [])
+    return [(pl, name, cid, q, None) for q in qs for pl in kinds for name, cid in channels]
+
+
+def more(jobs, seen, min_secs, max_secs=0, batch=7, video_page=None, playlist_page=None):
+    """Tai mot dot trang tiep theo -> (muc moi, hang doi con lai). Trang loi duoc giu lai de thu sau;
+    nem loi neu ca dot deu loi. `seen` (ma phim da co) duoc cap nhat."""
+    video_page = video_page or ytplay.search_page
+    playlist_page = playlist_page or ytplay.search_playlist_page
+    vn = {cid for _, cid in VN_CHANNELS}
+    floor, top = min(min_secs, 40 * 60), max_secs or 10 ** 9
+    now, rest = jobs[:batch], jobs[batch:]
+
+    def one(job):
+        pl, name, cid, q, token = job
+        text = "%s %s%s" % (name, q, "" if cid in vn else " thuyết minh")
+        try:
+            got, nxt = (playlist_page if pl else video_page)(text, token)
+        except ytplay.PlayError as e:
+            return job, [], None, (None if e.detail == "empty" else e)
+        return job, got, nxt, None
+
+    out, again, failed = [], [], []
+    with ThreadPoolExecutor(max_workers=batch) as pool:
+        for job, got, nxt, err in pool.map(one, now):
+            pl, name, cid, q, token = job
+            if err is not None:
+                failed.append(err)
+                again.append(job)
+                continue
+            if nxt and nxt != token:
+                again.append((pl, name, cid, q, nxt))
+            for it in got:
+                key = it.get("plid") or it.get("vid")
+                if key in seen or it.get("channel_id") != cid or not dubbed(it["title"], cid):
+                    continue
+                if pl:
+                    if it["count"] < MIN_SERIES:
+                        continue
+                    it = dict(it, series=True, length="%d tập" % it["count"], sub=it["channel"])
+                elif not floor <= it.get("secs", 0) <= top:
+                    continue
+                seen.add(key)
+                out.append(dict(it, kh=True))
+    if now and len(failed) == len(now):
+        raise failed[0]
+    return out, rest + again

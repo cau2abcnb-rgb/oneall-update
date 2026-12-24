@@ -463,6 +463,7 @@ class Browser:
         self.failed_more = False
         self.yt = None                 # trạng thái phân trang YouTube: {q, key, via, token}
         self.req, self.load_at = 0, 0
+        self.jobs, self.more_busy, self.refreshing = None, False, False   # tai them (muc Phim thuyet minh)
         self.query, self.srcs = "", []
         self.offset = 0                # so muc cua ban (dung dau danh sach tim kiem) khong tinh vao tong Internet Archive
 
@@ -765,6 +766,7 @@ class App:
             return
         had = bool(br.items)                 # da co ban luu: cap nhat ngam, khong che man hinh
         br.loading, br.err = not had, ""
+        br.jobs, br.more_busy, br.failed_more, br.note, br.refreshing = None, False, False, "", True
         br.req += 1
         req, tab, sidx, query = br.req, br.tab, br.sidx, br.query
         key = None if tab == "search" else self.kh_key(tab, sidx)
@@ -783,7 +785,7 @@ class App:
         def done(res):
             if not alive():
                 return
-            br.loading = False
+            br.loading = br.refreshing = False
             if isinstance(res, Exception):
                 log("kiemhiep loi: %s" % type(res).__name__)
                 if not br.items:
@@ -803,13 +805,62 @@ class App:
             return res
         self.bg(work, done)
 
+    def kh_more(self, br):
+        """Cuon gan cuoi: tai them trang, noi vao danh sach (khong ghi vao ban luu)."""
+        if (br.tab == "fav" or br.ep or br.loading or br.refreshing or br.more_busy or br.failed_more
+                or br.load_at or not br.items or br.cur < len(br.items) - 5):
+            return
+        jobs = br.jobs
+        if jobs is None:
+            if br.tab == "search":
+                jobs = kiemhiep.start_jobs(br.query, kiemhiep.ALL, playlists=True)
+                mn, mx = kiemhiep.SEARCH_MIN, 0
+            else:
+                spec = self.kh_spec(br.tab)
+                _, q, extra = spec[6][br.sidx % len(spec[6])]
+                jobs = kiemhiep.start_jobs(q, spec[5], videos=not spec[4], playlists=spec[4], extra=extra)
+        if not jobs:
+            return
+        if br.tab == "search":
+            mn, mx = kiemhiep.SEARCH_MIN, 0
+        else:
+            mn, mx = self.kh_spec(br.tab)[2:4]
+        br.more_busy, br.note = True, "Đang tải thêm..."
+        req, seen = br.req, {self.kh_id(x) for x in br.items}
+
+        def work():
+            found, left = [], jobs
+            for _ in range(3):              # trang toan phim trung thi lay tiep
+                found, left = kiemhiep.more(left, seen, mn, mx)
+                if found or not left:
+                    break
+            return found, left
+
+        def done(res):
+            if req != br.req or br not in self.stack:
+                return
+            br.more_busy, br.note = False, ""
+            if isinstance(res, Exception):
+                log("kiemhiep tai them loi: %s" % type(res).__name__)
+                br.failed_more, br.note = True, "Mất kết nối, bấm Y để tải tiếp"
+            else:
+                found, br.jobs = res
+                br.items = br.items + found
+                br.total = len(br.items)
+                if not br.jobs:
+                    br.note = "Đã hết phim"
+            self.screen_dirty = True
+        self.screen_dirty = True
+        self.bg(work, done)
+
     def kh_warmup(self, pause=1.0):
         """Luong nen: tai san moi danh sach (kem anh va danh sach tap dau tien) de mo tab la co ngay."""
         st, fails = self.kh_store(), 0
         for tab, _, _, _, _, _, genres in kiemhiep.TABS:
             for i in range(len(genres)):
-                while self.playing:              # dang xem phim: khong tranh mang/CPU
-                    time.sleep(3)
+                # dang xem phim hoac dang tai muc nguoi dung mo: khong tranh mang/CPU
+                while self.playing or any(getattr(m, "refreshing", False) or getattr(m, "more_busy", False) for m in list(self.stack)):
+                    time.sleep(1)
                 key = self.kh_key(tab, i)
                 try:
                     if not st.fresh(key):
@@ -828,7 +879,7 @@ class App:
                                 self.kh_fetch_eps(it["plid"])
                     fails = 0
                 except Exception as e:
-                    log("kiemhiep tai san: tam bo qua (%s)" % type(e).__name__)
+                    log("kiemhiep tai san: tam bo qua %s (%s: %s)" % (key, type(e).__name__, str(e)[:120]))
                     fails += 1
                     if fails >= 3:
                         return                   # mat mang: thoi, mo tab se tai sau
@@ -953,7 +1004,7 @@ class App:
 
     def kh_series(self, br, series, first=True, force=False):
         if first:
-            br.ep = {"series": series, "back": (br.items, br.cur, br.total, br.err, br.srcs, br.sidx)}
+            br.ep = {"series": series, "back": (br.items, br.cur, br.total, br.err, br.srcs, br.sidx), "jobs": br.jobs}
         self.br_reset(br)
         br.srcs = [{"name": series["title"]}]
         br.req += 1
@@ -996,6 +1047,8 @@ class App:
 
     def kh_back(self, br):
         items, cur, total, err, srcs, sidx = br.ep["back"]
+        br.jobs = br.ep.get("jobs")          # quay lai: tai tiep tu trang dang do
+        br.more_busy, br.failed_more, br.note = False, False, ""
         br.ep = None
         br.req += 1
         br.loading = False
@@ -1361,6 +1414,7 @@ class App:
         br.items, br.total, br.chunk = [], 0, 0
         br.yt = None
         br.cur, br.err, br.note, br.failed_more = 0, "", "", False
+        br.jobs, br.more_busy, br.refreshing = None, False, False
         br.req += 1; br.load_at = 0; br.loading = False
 
     def br_switch(self, br, tab, now=False):
@@ -1435,6 +1489,8 @@ class App:
 
     def br_more(self, br):
         """Con muc de tai va con tro da gan cuoi danh sach -> tai tiep."""
+        if br.kh:
+            return self.kh_more(br)
         if (br.tab == "fav" or br.loading or br.failed_more or br.load_at
                 or not br.srcs or len(br.items) >= br.total):
             return
@@ -1622,6 +1678,9 @@ class App:
         if name == "y":
             if br.kh and br.ep:
                 self.kh_series(br, br.ep["series"], first=False, force=True)
+            elif br.kh and br.failed_more:
+                br.failed_more, br.note = False, ""
+                self.kh_more(br)
             elif br.kh:
                 if br.tab == "fav":
                     self.kh_switch(br, "fav")
