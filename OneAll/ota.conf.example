@@ -1,0 +1,6 @@
+OTA_URL=https://example.com/oneall/latest.txt
+OTA_AUTO=1
+# OTA_AUTO=1 : tự kiểm tra bản mới khi mở One All (và mỗi 30 phút khi đang mở, nếu có Wi-Fi) rồi THÔNG BÁO bằng chấm đỏ.
+# OTA_AUTO=0 : không tự kiểm tra, chỉ kiểm tra khi bấm Cài đặt > Hệ thống > Kiểm tra cập nhật.
+# OTA_AUTO_INSTALL=1 : (tùy chọn) tự tải + cài ngay khi thấy bản mới, như One All <= 1.2.8. Mặc định KHÔNG bật.
+# latest.txt chỉ cần: version= và url= (sha256=, size= là tùy chọn)
