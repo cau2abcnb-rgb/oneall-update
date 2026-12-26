@@ -66,7 +66,7 @@ void UI::scanRelax(){
   for(const auto&e:std::filesystem::directory_iterator(root,ec)){
     if(ec)break;std::error_code e2;if(!e.is_directory(e2))continue;std::string id=e.path().filename().string();if(id.empty()||id[0]=='.')continue;
     if(!std::filesystem::is_regular_file(e.path()/"launch.sh",e2))continue;
-    AppEntry a;a.id=id;a.name=id=="TikTokLite"?"TikTok":id=="GiaiTri"?"Giải trí":id=="Music"?"Nghe nhạc":id;a.origName=a.name;a.path=e.path().string();a.launchPath="launch.sh";
+    AppEntry a;a.id=id;a.name=id=="TikTokLite"?"TikTok":id=="GiaiTri"?"Giải trí":id=="Music"?"Nghe nhạc":id=="DocTruyen"?"Đọc truyện":id;a.origName=a.name;a.path=e.path().string();a.launchPath="launch.sh";
     a.iconPath=std::filesystem::exists(e.path()/"icon.png",e2)?"icon.png":"";a.iconSelPath=a.iconPath;
     relaxItems_.push_back(std::move(a));
   }

@@ -34,14 +34,17 @@ app.screen_dirty = False
 app.toast = lambda *a, **k: None
 seen = []
 kiemhiep.find = lambda q, m, **k: (seen.append((q, k.get("channels"))), got)[1]
+kiemhiep.find_all = lambda **k: list(got)
+kiemhiep.more = lambda jobs, *a, **k: ([], [])
+kiemhiep.find_series = lambda *a, **k: []
 app.kh_open(); br = app.stack[-1]
 tabs = [t for t, _ in br.tabs]
-assert tabs == ["fav", "bo", "le", "dh", "ng", "vn", "search"] and len(set(tabs)) == 7, tabs
+assert tabs == ["fav", "all", "bo", "le", "dh", "ng", "vn", "search"] and len(set(tabs)) == 8, tabs
 for t in tabs:                                   # di het cac tab, khong tab nao nem loi
     app.br_tab_move(br, 1); br.load_at = 0
     if br.srcs and not br.items and t != "search":
         app.br_load(br)
-assert br.tab == "bo"                            # vong lai dung tab dau
+assert br.tab == "all"                           # vong lai dung tab dau
 app.kh_switch(br, "le"); app.br_load(br); n = len(br.srcs); assert n == 11
 app.br_source(br, 1); br.load_at = 0; app.br_load(br); assert br.srcs[br.sidx]["name"] == "Hành động" and seen[-1][0] == "phim lẻ hành động"
 app.br_key(br, "y", False); assert br.tab == "le" and br.sidx == 1          # Y tai lai dung the loai dang xem
@@ -81,15 +84,17 @@ print("empty_vs_mang: DAT")
 
 # phim bam that: tu danh sach len thanh tab, trai/phai doi tab, xuong ve danh sach (khong tab nao nem loi)
 kiemhiep.find = lambda q, m, **k: got
+kiemhiep.find_all = lambda **k: list(got)
+kiemhiep.more = lambda jobs, *a, **k: ([], [])
 app.stack = []; app.kh_open(); br = app.stack[-1]; br.load_at = 0; app.br_load(br)
 app.br_key(br, "up", False); assert br.focus == "grid"
 order = []
-for _ in range(7):
+for _ in range(8):
     app.br_key(br, "right", False); order.append(br.tab)
-assert order == ["le", "dh", "ng", "vn", "search", "fav", "bo"], order
-for _ in range(7):
+assert order == ["bo", "le", "dh", "ng", "vn", "search", "fav", "all"], order
+for _ in range(8):
     app.br_key(br, "left", False)
-assert br.tab == "bo"
+assert br.tab == "all"
 app.br_key(br, "down", False); assert br.focus == "grid"
 print("phim_phim_bam: DAT")
 
@@ -146,7 +151,8 @@ app.save_state = lambda: None; app.playing = True; app.pos = app.dur = 0.0; app.
 app.ov_off = lambda *a: None; app.toast_until = 0; app.token = 0; app.plist = []; app.pidx = 0
 kiemhiep.find_series = lambda q, ch, **k: ser
 kiemhiep.episodes = lambda plid: [dict(e) for e in eps]
-import kh_cache; app._kh_store = kh_cache.Store(os.path.join(tempfile.mkdtemp(), "l.json")); app.stack = []; app.state = {}; app.kh_open(); br = app.stack[-1]; br.load_at = 0; app.br_load(br)
+kiemhiep.more = lambda jobs, *a, **k: ([], [])
+import kh_cache; app._kh_store = kh_cache.Store(os.path.join(tempfile.mkdtemp(), "l.json")); app.stack = []; app.state = {}; app.kh_open(); br = app.stack[-1]; app.kh_switch(br, "bo"); br.load_at = 0; app.br_load(br)
 assert br.items and br.items[0]["plid"] == "PL1" and br.items[0]["length"] == "24 tập"
 app.br_key(br, "x", False); assert not app.favs or not app.favs[0].get("plid")             # bo phim khong them yeu thich
 app.br_key(br, "a", False); assert br.ep and [i["title"] for i in br.items] == [e["title"] for e in eps] and br.cur == 0

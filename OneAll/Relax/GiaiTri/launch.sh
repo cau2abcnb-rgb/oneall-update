@@ -171,7 +171,7 @@ while [ $RUNS -lt 50 ]; do
         sleep 1
         if ! kill -0 "$MPVPID" 2>/dev/null; then say "mpv vo=$vo chet luc khoi dong"; MPVPID=""; continue; fi
         T0=$(date +%s)
-        "$SHIM/python3" "$APPDIR/ui.py" "$SOCK" >>"$LOG" 2>&1
+        "$SHIM/python3" "${APP_PY:-$APPDIR/ui.py}" "$SOCK" >>"$LOG" 2>&1
         RC=$?
         DT=$(( $(date +%s) - T0 ))
         say "ui thoat=$RC sau ${DT}s (vo=$vo)"

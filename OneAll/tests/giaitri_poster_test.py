@@ -30,8 +30,8 @@ home = app.home()
 labels = [r.label for r in home.rows]
 check("trang chu: Kenh TV, Phim thuyet minh (khong con Phim Free)", labels[:2] == ["Kênh TV", "Phim thuyết minh"] and "Phim Free" not in labels and "Phim lẻ" not in labels)
 home.rows[1].act(); fb = app.stack[-1]
-check("Phim thuyet minh mo man hinh co tab, tab dau Phim bo", isinstance(fb, ui.Browser) and fb.kh and fb.tab == "bo")
-check("Phim thuyet minh co du tab, khong lap", [t for t, _ in fb.tabs] == ["fav", "bo", "le", "dh", "ng", "vn", "search"])
+check("Phim thuyet minh mo man hinh co tab, tab dau Phim bo", isinstance(fb, ui.Browser) and fb.kh and fb.tab == "all")
+check("Phim thuyet minh co du tab, khong lap", [t for t, _ in fb.tabs] == ["fav", "all", "bo", "le", "dh", "ng", "vn", "search"])
 app.pop()
 app.stack = [home]
 app.open_sources("tv"); tvm = app.stack[-1]

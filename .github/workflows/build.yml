@@ -21,10 +21,10 @@ env:
 
 jobs:
   build:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Tìm thư mục chứa build_zig.sh
         run: |
@@ -37,7 +37,7 @@ jobs:
           echo "APP=$(cd "$(dirname "$F")" && pwd)" >> "$GITHUB_ENV"
           echo "Tìm thấy: $F"
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
 
@@ -47,7 +47,9 @@ jobs:
           MISS=0
           for f in tools/check_release.sh tests/ota_test.sh tests/notify_test.sh tests/icons_ota_test.sh \
                    tests/guard_test.sh scripts/guard.sh src/ui_guard.cpp assets/bird/bird_happy.png tests/i18n_test.py tests/image_test.py tests/music_bg_test.py tests/music_bg_sh_test.sh VERSION CHANGELOG.md src/main.cpp \
-                   Relax/TikTokLite/.relax_stamp; do
+                   Relax/TikTokLite/.relax_stamp \
+                   Relax/DocTruyen/main.py Relax/DocTruyen/launch.sh Relax/DocTruyen/truyen.py Relax/DocTruyen/comics.py Relax/DocTruyen/skin.py Relax/DocTruyen/nghe.py tests/nghe_test.py tests/tranh_test.py \
+                   Relax/DocTruyen/icon.png Relax/DocTruyen/fonts/DejaVuSans.ttf Relax/DocTruyen/fonts/DejaVuSerif.ttf tests/truyen_test.py; do
             if [ ! -e "$f" ]; then echo "THIẾU trên repo: $APP/$f"; MISS=1; fi
           done
           if [ "$MISS" = 1 ]; then
@@ -66,7 +68,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libsdl2-dev zip unzip binutils file g++ ffmpeg
-          pip install ziglang cryptography pillow numpy
+          pip install ziglang==0.17.1 cryptography pillow numpy
 
       - name: Chạy bộ kiểm thử
         working-directory: ${{ env.APP }}
@@ -86,6 +88,11 @@ jobs:
           python3 tests/image_test.py
           python3 tests/giaitri_test.py
           python3 tests/giaitri_more_test.py
+          python3 tests/truyen_test.py
+          python3 tests/tranh_test.py
+          python3 tests/nghe_test.py
+          python3 tests/kh_cache_test.py
+          python3 tests/kiemhiep_test.py
           python3 tests/music_core_test.py
           python3 tests/music_player_test.py
           python3 tests/music_ui_test.py
@@ -121,12 +128,17 @@ jobs:
           cp -a . /tmp/pkg/OneAll/
           cd /tmp/pkg/OneAll
           cp "$APP/.zigbuild/oneall" ./oneall
-          rm -rf .zigbuild .git .github .ota .guard guard.conf ota.conf *.log *.result swap.cfg joymap.conf wifi.conf settings.conf meta.tsv oneall_update.zip* \
+          # Đọc truyện gửi địa chỉ repo làm liên hệ cho Wikisource (không có thì chỉ được 10 yêu cầu/phút)
+          echo "https://github.com/${GITHUB_REPOSITORY}" > Relax/DocTruyen/contact.txt
+          rm -rf .zigbuild .git .github .ota .guard guard.conf ota.conf ./*.log ./*.result swap.cfg joymap.conf wifi.conf settings.conf meta.tsv oneall_update.zip* \
                  Relax/TikTokLite/cache Relax/TikTokLite/data/*.tmp Relax/TikTokLite/data/bricktok Relax/TikTokLite/TikTok_Cau2abc/userdata \
                  Relax/Music/data/last.json Relax/Music/data/player.pid Relax/Music/data/handover Relax/Music/data/control.txt
+          # dữ liệu do máy dev / bộ kiểm thử sinh ra: không được đè lên máy người dùng
+          rm -rf Relax/GiaiTri/data/cache/* Relax/GiaiTri/data/widget.txt
           find . \( -name __pycache__ -o -name '*.pyc' -o -name '*.key' -o -name '*.log' \) -prune -exec rm -rf {} +
-          chmod +x oneall launch.sh scripts/*.sh tools/*.sh Relax/TikTokLite/launch.sh Relax/GiaiTri/launch.sh Relax/TikTokLite/bin/mpv \
-                   Relax/TikTokLite/TikTok_Cau2abc/launch.sh Relax/TikTokLite/TikTok_Cau2abc/bricktok.elf Relax/TikTokLite/TikTok_Cau2abc/bricktok-resolver Relax/TikTokLite/TikTok_Cau2abc/bricktok-gpu-probe
+          chmod +x oneall launch.sh scripts/*.sh tools/*.sh Relax/TikTokLite/launch.sh Relax/GiaiTri/launch.sh Relax/DocTruyen/launch.sh Relax/TikTokLite/bin/mpv \
+                   Relax/TikTokLite/TikTok_Cau2abc/launch.sh Relax/TikTokLite/TikTok_Cau2abc/bricktok.elf Relax/TikTokLite/TikTok_Cau2abc/bricktok-resolver Relax/TikTokLite/TikTok_Cau2abc/bricktok-gpu-probe \
+                   Relax/Music/launch.sh chimbay/chimbay chimbay/start.sh chimbay/boot_hook.sh
           cd /tmp/pkg && zip -qr -9 -y "$GITHUB_WORKSPACE/oneall_update.zip" OneAll
           cd "$GITHUB_WORKSPACE"
           SHA=$(sha256sum oneall_update.zip | cut -d' ' -f1)
@@ -163,7 +175,16 @@ jobs:
 
       - name: Kiểm tra gói đã đóng (ELF AArch64, đúng phiên bản, dung lượng, cấu trúc)
         working-directory: ${{ env.APP }}
-        run: sh tools/check_release.sh --zip "$GITHUB_WORKSPACE/oneall_update.zip"
+        run: |
+          sh tools/check_release.sh --zip "$GITHUB_WORKSPACE/oneall_update.zip"
+          LIST=$(unzip -Z1 "$GITHUB_WORKSPACE/oneall_update.zip")
+          for f in main.py launch.sh truyen.py comics.py skin.py nghe.py contact.txt icon.png fonts/DejaVuSans.ttf fonts/DejaVuSerif.ttf; do
+            grep -qxF "OneAll/Relax/DocTruyen/$f" <<<"$LIST" || { echo "LỖI: gói thiếu Relax/DocTruyen/$f"; exit 1; }
+          done
+          if grep -qE '^OneAll/Relax/GiaiTri/data/(widget\.txt|cache/.+)$' <<<"$LIST"; then
+            echo "LỖI: gói còn dữ liệu chạy thử của Giải trí"; exit 1
+          fi
+          echo "Đọc truyện đủ file, không lẫn dữ liệu chạy thử"
 
       - name: Ghi chú phát hành từ CHANGELOG
         working-directory: ${{ env.APP }}
@@ -173,7 +194,7 @@ jobs:
           if [ ! -s "$GITHUB_WORKSPACE/release_notes.md" ]; then echo "One All v$VER" > "$GITHUB_WORKSPACE/release_notes.md"; fi
           cat "$GITHUB_WORKSPACE/release_notes.md"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: oneall-update
           path: |
@@ -183,7 +204,7 @@ jobs:
 
       - name: Tạo GitHub Release (chỉ khi đẩy tag)
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           name: One All ${{ github.ref_name }}
           body_path: release_notes.md

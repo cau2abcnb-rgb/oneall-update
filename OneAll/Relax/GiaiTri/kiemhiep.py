@@ -48,6 +48,7 @@ GENRES_LE = (("Kiếm hiệp", "phim lẻ kiếm hiệp"), ("Hành động", "ph
 # Cac tab cua muc Phim trong Giai tri: (ma, ten tab, toi thieu giay, toi da giay (0=khong), xep theo tap, kenh,
 #                                       [(ten the loai, tu khoa, tu khoa du phong)])
 TABS = (
+    ("all", "Tất cả", 180, 0, False, ALL, [("Tất cả", "", ())]),
     ("bo", "Phim bộ", MIN_EPISODE, 0, True, CHANNELS,
      [("Kiếm hiệp, cổ trang", "kiếm hiệp cổ trang tập 1", ()), ("Tiên hiệp", "tiên hiệp tập 1", ())]),
     ("le", "Phim lẻ", MIN_MOVIE, 0, False, ALL, [(n, q, ()) for n, q in GENRES_LE]),
@@ -205,11 +206,12 @@ def start_jobs(query, channels, videos=True, playlists=False, extra=()):
     return [(pl, name, cid, q, None) for q in qs for pl in kinds for name, cid in channels]
 
 
-def more(jobs, seen, min_secs, max_secs=0, batch=7, video_page=None, playlist_page=None):
+def more(jobs, seen, min_secs, max_secs=0, batch=7, video_page=None, playlist_page=None, uploads_page=None, on_part=None):
     """Tai mot dot trang tiep theo -> (muc moi, hang doi con lai). Trang loi duoc giu lai de thu sau;
     nem loi neu ca dot deu loi. `seen` (ma phim da co) duoc cap nhat."""
     video_page = video_page or ytplay.search_page
     playlist_page = playlist_page or ytplay.search_playlist_page
+    uploads_page = uploads_page or ytplay.playlist_page
     vn = {cid for _, cid in VN_CHANNELS}
     floor, top = min(min_secs, 40 * 60), max_secs or 10 ** 9
     now, rest = jobs[:batch], jobs[batch:]
@@ -218,18 +220,26 @@ def more(jobs, seen, min_secs, max_secs=0, batch=7, video_page=None, playlist_pa
         pl, name, cid, q, token = job
         text = "%s %s%s" % (name, q, "" if cid in vn else " thuyết minh")
         try:
-            got, nxt = (playlist_page if pl else video_page)(text, token)
+            if pl == "up":                     # toan bo video kenh da tai len
+                got, nxt = uploads_page("UU" + cid[2:], token)
+                got = [dict(it, channel_id=cid, channel=name, sub=name) for it in got]
+            else:
+                got, nxt = (playlist_page if pl else video_page)(text, token)
         except ytplay.PlayError as e:
             return job, [], None, (None if e.detail == "empty" else e)
         return job, got, nxt, None
 
     out, again, failed = [], [], []
     with ThreadPoolExecutor(max_workers=batch) as pool:
-        for job, got, nxt, err in pool.map(one, now):
+        for f in as_completed([pool.submit(one, j) for j in now]):     # kenh nao xong truoc xu ly truoc
+            job, got, nxt, err = f.result()
             pl, name, cid, q, token = job
             if err is not None:
                 failed.append(err)
                 again.append(job)
+                continue
+            if pl == "up" and token is None and not got and not nxt:     # khong doc duoc danh sach kenh: lui ve tim kiem
+                again += search_jobs(name, cid)
                 continue
             if nxt and nxt != token:
                 again.append((pl, name, cid, q, nxt))
@@ -237,7 +247,7 @@ def more(jobs, seen, min_secs, max_secs=0, batch=7, video_page=None, playlist_pa
                 key = it.get("plid") or it.get("vid")
                 if key in seen or it.get("channel_id") != cid or not dubbed(it["title"], cid):
                     continue
-                if pl:
+                if pl is True:
                     if it["count"] < MIN_SERIES:
                         continue
                     it = dict(it, series=True, length="%d tập" % it["count"], sub=it["channel"])
@@ -245,6 +255,35 @@ def more(jobs, seen, min_secs, max_secs=0, batch=7, video_page=None, playlist_pa
                     continue
                 seen.add(key)
                 out.append(dict(it, kh=True))
+            if on_part and out:
+                on_part(list(out))
     if now and len(failed) == len(now):
         raise failed[0]
     return out, rest + again
+
+
+def all_jobs(channels=ALL):
+    """Muc 'Tat ca': duyet toan bo video cua tung kenh, moi nhat truoc."""
+    return [("up", name, cid, "", None) for name, cid in channels]
+
+
+def search_jobs(name, cid):
+    qs = []
+    for tab in TABS:
+        for _, q, _x in tab[6]:
+            if q and any(c == cid for _, c in tab[5]) and q not in qs:
+                qs.append(q)
+    return [(False, name, cid, q, None) for q in qs]
+
+
+def find_all(on_part=None, rounds=4):
+    """Dot dau cua muc 'Tat ca'."""
+    jobs, out, seen = all_jobs(), [], set()
+    for _ in range(rounds):
+        got, jobs = more(jobs, seen, SEARCH_MIN, on_part=(lambda g: on_part(out + g)) if on_part else None)
+        out += got
+        if out or not jobs:
+            break
+    if not out:
+        raise ytplay.PlayError("Không có trên các kênh chính thức.", "empty")
+    return out

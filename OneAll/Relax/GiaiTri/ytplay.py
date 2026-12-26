@@ -454,6 +454,31 @@ def search_playlist_page(q, token=None, timeout=TIMEOUT, post=None):
     return parse_playlists(data), next_token(data)
 
 
+def playlist_page(plid, token=None, timeout=TIMEOUT, post=None):
+    """Mot trang cua mot danh sach phat (vd danh sach 'da tai len' cua kenh) -> (muc, token trang sau hoac None)."""
+    post = post or _post
+    body = {"context": {"client": dict(WEB_CLIENT)}}
+    body.update({"continuation": token} if token else {"browseId": "VL" + str(plid)})
+    try:
+        data = post(BROWSE, body, _HDR, timeout)
+    except urllib.error.HTTPError as e:
+        raise PlayError("YouTube lỗi. Thử lại sau.", "HTTP %s" % e.code)
+    except Exception as e:
+        raise PlayError("Không kết nối được YouTube. Kiểm tra WiFi.", type(e).__name__)
+    nodes, out = [], []
+    _walk(data, "playlistVideoRenderer", nodes)
+    for v in nodes:
+        vid = v.get("videoId")
+        secs = _digits(v.get("lengthSeconds")) or _dur_secs(_txt(v.get("lengthText")))
+        if not vid or not secs or v.get("isPlayable") is False:
+            continue
+        name, cid = _channel_of(v)
+        out.append({"vid": vid, "title": _txt(v.get("title")), "secs": secs, "yt": True,
+                    "length": _txt(v.get("lengthText")) or "%d:%02d" % (secs // 60, secs % 60),
+                    "thumb": "https://i.ytimg.com/vi/%s/mqdefault.jpg" % vid, "channel": name, "channel_id": cid, "sub": name})
+    return out, next_token(data)
+
+
 def playlist_videos(plid, timeout=TIMEOUT, post=None, max_pages=10):
     """Mot danh sach phat -> [{vid, title, secs, length, thumb, channel, channel_id}] DUNG THU TU cua danh sach."""
     post = post or _post

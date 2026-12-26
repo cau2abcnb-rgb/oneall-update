@@ -1,7 +1,23 @@
 # Changelog
 
+## v2.8.5
+- Đọc truyện: thêm Nghe truyện (giọng Google Dịch, cần WiFi), menu đọc, mục lục có bìa, thụt lề và nền "Dịu mắt".
+- Đọc truyện: kết quả tìm và màn mục lục ghi FULL khi truyện đủ chương, ghi "THIẾU n chương" khi phát hiện thiếu; không xác định được thì không ghi gì.
+- Truyện dài hơn 500 chương trên Wikisource được lấy đủ danh sách chương.
+- Sửa lỗi tải truyện dài bị Wikisource từ chối: tự giữ nhịp yêu cầu, chờ rồi gửi lại, hiện tiến độ tải.
+
+## v2.8.4
+- Đọc truyện: đủ thể loại, lưới ảnh bìa, cài đặt giao diện, font chữ, lề, số cột.
+
+## v2.8.3
+- "Đọc truyện" tách thành app riêng trong Thư giãn: chọn theo thể loại (Wikisource), tìm, tải về đọc offline.
+
+## v2.8.2
+- Giải trí có mục "Đọc truyện": offline (.txt, .epub trong thư mục Truyen), online (Wikisource tiếng Việt, tải về đọc offline); chỉnh cỡ chữ, màu nền, giãn dòng; đọc tiếp chỗ đang dở.
+
 ## v2.8.1
 - Phim thuyết minh: lần tải đầu mỗi kênh 1 trang cho nhanh; cuộn gần cuối danh sách thì tải thêm tới khi hết kết quả (mất mạng: bấm Y tải tiếp).
+- Thêm tab "Tất cả" (mở mặc định): duyệt toàn bộ video thuyết minh / lồng tiếng / Việt Nam của các kênh chính thức, cuộn tới đâu tải tới đó.
 - Cuộn hết thể loại đang chọn thì tải tiếp các thể loại còn lại trong cùng tab.
 - Lần tải đầu: kênh trả lời trước hiện trước, kênh chậm không chặn màn hình.
 - Vào một bộ phim rồi quay lại vẫn tải tiếp từ trang đang dở.

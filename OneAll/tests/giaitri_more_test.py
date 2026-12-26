@@ -88,3 +88,26 @@ app.kh_more(br)
 kiemhiep.more = real
 assert {q for _, q in kiemhiep.GENRES_LE} <= {j[3] for j in asked}
 print("PASS cuon tiep sang cac the loai con lai")
+
+# tab Tat ca: doc het video cua kenh, loc ban vietsub, kenh khong doc duoc thi lui ve tim kiem
+def uploads(plid, token=None):
+    cid = "UC" + plid[2:]
+    if cid == first[1]:
+        return [], None
+    n = int(token or 0)
+    mk = lambda tag: {"vid": "%s-%s-%d" % (cid, tag, n), "title": "Tập thuyết minh" if tag == "tm" else "Tập vietsub", "secs": 1500}
+    return [mk("tm"), mk("vs")], (str(n + 1) if n < 3 else None)
+
+
+ytplay.playlist_page, ytplay.search_page = uploads, page
+br.tab, br.sidx = "all", 0
+app.br_reset(br)
+br.items = app.kh_fetch("all")
+for _ in range(100):
+    br.cur = len(br.items) - 1
+    app.kh_more(br)
+ids = [x["vid"] for x in br.items]
+assert len(ids) == len(set(ids)) and br.jobs == [] and not any("-vs-" in i for i in ids)
+assert sum("-tm-" in i for i in ids) == (len(kiemhiep.ALL) - 1) * 4, ids
+assert any(i.startswith(first[1]) for i in ids)
+print("PASS tab Tat ca: du video, khong lan vietsub, co duong lui")

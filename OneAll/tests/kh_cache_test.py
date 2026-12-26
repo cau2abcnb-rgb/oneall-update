@@ -51,7 +51,7 @@ assert len(br.items) == 2 and br.cur == 1 and not br.err
 app2.kh_fetch = lambda *a, **k: [film(3), film(1), film(2)]
 app2.kh_load(br)                                  # cap nhat ngam: con tro o dung phim cu
 assert br.items[br.cur]["vid"] == film(2)["vid"] and len(br.items) == 3
-assert not app2.kh_store().put("bo:0", [film(9)]) and not app2.kh_store().put("bo:0", [])
+assert not app2.kh_store().put(app2.kh_key(br.tab, br.sidx), [film(9)]) and not app2.kh_store().put(app2.kh_key(br.tab, br.sidx), [])
 print("ban_luu: DAT")
 
 # hien dan: moi kenh tra loi la goi on_part

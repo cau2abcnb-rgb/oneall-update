@@ -669,10 +669,10 @@ class App:
     KH_TABS = [("fav", "Yêu thích")] + [(t[0], t[1]) for t in kiemhiep.TABS] + [("search", "Tìm kiếm")]
 
     def kh_open(self):
-        br = Browser("bo", tabs=self.KH_TABS)
+        br = Browser("all", tabs=self.KH_TABS)
         br.kh = True
         self.push(br)
-        self.kh_switch(br, "bo")
+        self.kh_switch(br, "all")
 
     def kh_spec(self, tab):
         return next((t for t in kiemhiep.TABS if t[0] == tab), None)
@@ -719,6 +719,8 @@ class App:
     def kh_fetch(self, tab, sidx=0, query="", on_part=None):
         """Lay mot danh sach tu YouTube (chay o luong nen). on_part(muc) duoc goi moi khi them kenh tra loi."""
         searching = tab == "search"
+        if tab == "all":
+            return kiemhiep.find_all(on_part=on_part)
         if searching:
             q, mn, mx, by_ep, ch, extra = query, kiemhiep.SEARCH_MIN, 0, True, kiemhiep.ALL, ()
         else:
@@ -815,6 +817,8 @@ class App:
             if br.tab == "search":
                 jobs = kiemhiep.start_jobs(br.query, kiemhiep.ALL, playlists=True)
                 mn, mx = kiemhiep.SEARCH_MIN, 0
+            elif br.tab == "all":
+                jobs = kiemhiep.all_jobs()
             else:
                 spec = self.kh_spec(br.tab)
                 _, q, extra = spec[6][br.sidx % len(spec[6])]
@@ -833,7 +837,7 @@ class App:
 
         def work():
             found, left = [], jobs
-            for _ in range(3):              # trang toan phim trung thi lay tiep
+            for _ in range(6):              # trang toan phim trung / bi loc thi lay tiep
                 found, left = kiemhiep.more(left, seen, mn, mx)
                 if found or not left:
                     break
@@ -2137,6 +2141,8 @@ class App:
             return self.kb_key(m, name, rep)
         if isinstance(m, Browser):
             return self.br_key(m, name, rep)
+        if getattr(m, "reader", None):
+            return self.rd_key(m, name, rep)
         n = len(m.rows)
         if self.grid_on(m) and name in ("up", "down", "left", "right"):
             cols = self.grid_cols()
@@ -2291,6 +2297,8 @@ class App:
             cv.text(W - pad, H - self.px(38), "%d/%d" % (m.cur + 1, len(m.rows)), self.fs(18), COL["sub"], anchor="r")
 
     def draw_menu(self, cv, m):
+        if getattr(m, "reader", None):
+            return self.draw_reader(cv, m)
         if getattr(m, "rows", None) and any(getattr(r, "url", None) for r in m.rows):
             m.note = self.probe_note(m)
         if self.grid_on(m):
