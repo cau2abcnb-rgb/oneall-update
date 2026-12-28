@@ -103,6 +103,7 @@ do_on() {
   if [ "$(state)" = 3 ] && [ -z "$WIFI_ON_CMD" ] && command -v udhcpc >/dev/null 2>&1 && ! proc_running udhcpc; then
     run udhcpc -i "$(iface)" -n -q -t 3 -T 2
   fi
+  [ -f "$APP/scripts/wifi_perf.sh" ] && sh "$APP/scripts/wifi_perf.sh" >/dev/null 2>&1
   case "$(state)" in
     4) fin "Đã BẬT Wi-Fi và kết nối: $(text)";;
     3) fin "Đã BẬT Wi-Fi, có sóng nhưng chưa có IP";;

@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """Doc truyen: chia chuong, lat trang, nho vi tri, tai ve doc offline. Khong can mang."""
 import os, sys, tempfile
-os.environ["TRUYEN_DIR"], os.environ["TRANH_DIR"] = tempfile.mkdtemp(), tempfile.mkdtemp()
+os.environ["TRUYEN_DIR"] = tempfile.mkdtemp()
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Relax", "DocTruyen"))
 import main, truyen, ui
 

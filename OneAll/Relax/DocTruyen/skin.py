@@ -107,7 +107,7 @@ class Glass:
             cv.text(x + self.px(28), y + self.px(18), cv.wrap(label, self.fs(21), w // 2, 2)[0], self.fs(21), ink, bold=sel)
             cv.text(x + w - self.px(46), y + self.px(20), value, size, ink if sel else COL["sub"], anchor="r")
             cv.text(x + w - self.px(28), y + self.px(14), "›", self.fs(26), ink if sel else COL["sub"], anchor="c")
-        self.ios_bar(cv, "A  Chọn      B  %s      %d/%d" % ("Thoát" if len(self.stack) < 2 else "Quay lại",
+        self.ios_bar(cv, ("Trái/Phải  Đổi      " if getattr(m, "adjust", None) else "") + "A  Chọn      B  %s      %d/%d" % ("Thoát" if len(self.stack) < 2 else "Quay lại",
                                                            min(m.cur + 1, n), n))
 
     def draw_tiles(self, cv, m):

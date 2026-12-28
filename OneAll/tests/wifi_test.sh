@@ -75,6 +75,19 @@ export WIFI_TIMEOUT_ON=3 WIFI_TIMEOUT_OFF=2
 new_app(){ A="$TMP/app$1"; rm -rf "$A"; mkdir -p "$A/scripts"; cp "$ROOT/scripts/wifi.sh" "$A/scripts/wifi.sh"; echo "$A"; }
 res(){ cat "$1/wifi.result" 2>/dev/null; }
 
+# v2.8.6: driver báo tín hiệu theo phần trăm hoặc dBm không dấu
+reset_net; mk_wlan 0x1003 up 192.168.1.5; echo "wlan0: 0000  100.  100.  0" > "$TMP/wireless"
+check "V1 sóng 100% = -50 dBm (đủ 4 vạch)" "$([ "$(fld dbm)" = -50 ] && echo 1 || echo 0)"
+echo "wlan0: 0000  70.  201.  0" > "$TMP/wireless"
+check "V2 dBm không dấu 201 = -55"          "$([ "$(fld dbm)" = -55 ] && echo 1 || echo 0)"
+# v2.8.6: tắt tiết kiệm pin Wi-Fi
+P="$TMP/perf"; mkdir -p "$P/scripts" "$TMP/iwbin"; cp "$ROOT/scripts/wifi_perf.sh" "$P/scripts/"
+printf '#!/bin/sh\necho "$@" >> "%s/iw.args"\n' "$TMP" > "$TMP/iwbin/iw"; chmod +x "$TMP/iwbin/iw"
+PATH="$TMP/iwbin:$PATH" sh "$P/scripts/wifi_perf.sh"
+check "V3 gọi iw tắt power_save"            "$(grep -qx 'dev wlan0 set power_save off' "$TMP/iw.args" && echo 1 || echo 0)"
+rm -f "$TMP/iw.args"; echo "WIFI_POWERSAVE=keep" > "$P/wifi.conf"; PATH="$TMP/iwbin:$PATH" sh "$P/scripts/wifi_perf.sh"
+check "V4 WIFI_POWERSAVE=keep thì không đụng" "$([ ! -e "$TMP/iw.args" ] && echo 1 || echo 0)"
+
 # W1: tắt khi đang kết nối
 reset_net; mk_wlan 0x1003 up 192.168.1.5; touch "$NETR/wlan0/.autoconnect"; A=$(new_app 1)
 sh "$A/scripts/wifi.sh" off

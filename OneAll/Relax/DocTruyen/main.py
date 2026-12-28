@@ -3,12 +3,12 @@
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.normpath(os.path.join(HERE, "..", "GiaiTri"))]
-import ui, truyen, comics, skin, nghe
+import ui, truyen, comics, skin
 truyen.Row, truyen.Menu, truyen.Keyboard = ui.Row, ui.Menu, ui.Keyboard
 truyen.COL = ui.COL
 
 
-class App(nghe.Listen, skin.Glass, comics.Comics, truyen.Screens, ui.App):
+class App(skin.Glass, comics.Comics, truyen.Screens, ui.App):
     def kh_warmup(self, pause=1.0):      # khong tai ngam phim
         pass
 

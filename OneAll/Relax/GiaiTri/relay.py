@@ -6,7 +6,7 @@ mpv tren may cam tay thuong khong co TLS (https) va nhieu may chu tu choi yeu ca
 Relay nay cho mpv mo  http://127.0.0.1:PORT/r/<ten>.<duoi>?u=<url da ma hoa>; Python tai URL that va tra ve
 (ho tro Range de tua phim). Danh sach HLS (.m3u8) duoc viet lai de moi doan video / khoa cung di qua relay.
 """
-import os, re, socket, ssl, sys, time, threading, urllib.request, urllib.parse, urllib.error
+import os, re, socket, ssl, sys, time, threading, http.client, urllib.request, urllib.parse, urllib.error
 from http.server import BaseHTTPRequestHandler
 from socketserver import ThreadingMixIn, TCPServer
 
@@ -71,11 +71,112 @@ def clean_ua(ua):
     return ua or UA
 
 
+# --- giu ket noi: moi doan HLS khong phai bat tay TCP + TLS (va tra DNS) lai tu dau ---
+IDLE_MAX = 4          # so ket noi ranh giu lai cho moi may chu
+IDLE_SECS = 15        # ranh lau hon the thi bo (bo dinh tuyen co the da cat am tham)
+_idle, _idle_lock = {}, threading.Lock()
+
+
+def take_idle(key):
+    with _idle_lock:
+        while _idle.get(key):
+            conn, since = _idle[key].pop()
+            if time.monotonic() - since < IDLE_SECS:
+                return conn
+            conn.close()
+    return None
+
+
+def give_idle(key, conn):
+    with _idle_lock:
+        q = _idle.setdefault(key, [])
+        q.append((conn, time.monotonic()))
+        while len(q) > IDLE_MAX:
+            q.pop(0)[0].close()
+
+
+class Upstream:
+    """Cau tra loi tu may chu; close() tra ket noi ve kho neu da doc het."""
+    def __init__(self, resp, conn, key, url):
+        self.resp, self.conn, self.key, self.url = resp, conn, key, url
+        self.status, self.headers, self.length = resp.status, resp.headers, resp.length
+        self.read, self.read1 = resp.read, resp.read1
+
+    def geturl(self):
+        return self.url
+
+    def close(self):
+        conn, self.conn = self.conn, None
+        if conn is None:
+            return
+        done = self.resp.isclosed() or self.resp.length == 0
+        self.resp.close()
+        if done and not self.resp.will_close and conn.sock is not None:
+            give_idle(self.key, conn)
+        else:                                    # con du lieu do (tua, dung xem): phai dong han
+            conn.close()
+
+
+def pooled_get(url, headers, hops=6):
+    for _ in range(hops):
+        p = urllib.parse.urlsplit(url)
+        key = (p.scheme.lower(), p.netloc)
+        if key[0] not in ("http", "https"):
+            raise ValueError("chuyen huong sang %s" % key[0])
+        path = (p.path or "/") + ("?" + p.query if p.query else "")
+        conn = take_idle(key)
+        for reused in ((True, False) if conn else (False,)):
+            if not reused:
+                if key[0] == "https":
+                    conn = http.client.HTTPSConnection(p.hostname, p.port, timeout=TIMEOUT, context=CTX)
+                else:
+                    conn = http.client.HTTPConnection(p.hostname, p.port, timeout=TIMEOUT)
+            try:
+                sock = conn.sock if reused else None
+                if sock:
+                    sock.settimeout(6)           # ket noi cu im lang thi bo som, mo cai moi
+                conn.request("GET", path, headers=headers)
+                resp = conn.getresponse()
+                if sock:
+                    sock.settimeout(TIMEOUT)
+                break
+            except (OSError, http.client.HTTPException):
+                conn.close()
+                if not reused:                   # ket noi moi ma cung loi: loi that
+                    raise
+        if resp.status in (301, 302, 303, 307, 308) and resp.headers.get("Location"):
+            nxt = urllib.parse.urljoin(url, resp.headers["Location"])
+            hop = Upstream(resp, conn, key, url)
+            resp.read(65536)                     # doc het phan than de dung lai ket noi
+            hop.close()
+            url = nxt
+            continue
+        if resp.status >= 400:
+            conn.close()
+            raise urllib.error.HTTPError(url, resp.status, resp.reason, resp.headers, None)
+        return Upstream(resp, conn, key, url)
+    raise urllib.error.URLError("qua nhieu lan chuyen huong")
+
+
+def can_pool(url):
+    p = urllib.parse.urlsplit(url)
+    if "@" in p.netloc or not p.hostname:
+        return False
+    return p.scheme.lower() not in urllib.request.getproxies() or bool(urllib.request.proxy_bypass(p.hostname))
+
+
 def open_upstream(url, rng=None, ua=None):
-    req = urllib.request.Request(url, headers={"User-Agent": clean_ua(ua), "Accept": "*/*", "Accept-Encoding": "identity"})
+    headers = {"User-Agent": clean_ua(ua), "Accept": "*/*", "Accept-Encoding": "identity"}
     if rng:
-        req.add_header("Range", rng)
-    return urllib.request.urlopen(req, timeout=TIMEOUT, context=CTX)
+        headers["Range"] = rng
+    try:
+        if can_pool(url):
+            return pooled_get(url, headers)
+    except (urllib.error.HTTPError, socket.timeout):
+        raise
+    except Exception as e:                       # bat thuong: di duong cu cua urllib
+        log("giu ket noi loi %r, thu lai cach cu" % (e,))
+    return urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=TIMEOUT, context=CTX)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -127,8 +228,10 @@ class Handler(BaseHTTPRequestHandler):
             if head_only:
                 return
             self.wfile.write(first)
+            # luong truc tiep khong biet do dai: co bao nhieu day ngay bay nhieu, khong doi du 64K
+            read = up.read1 if getattr(up, "length", 0) is None else up.read
             while True:
-                chunk = up.read(64 * 1024)
+                chunk = read(64 * 1024)
                 if not chunk:
                     break
                 self.wfile.write(chunk)

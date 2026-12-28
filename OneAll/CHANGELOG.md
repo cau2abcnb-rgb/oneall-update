@@ -1,7 +1,14 @@
 # Changelog
 
+## v2.8.6
+- Wi-Fi: sửa vạch sóng hiện yếu dù sóng đầy (driver báo tín hiệu theo phần trăm).
+- Wi-Fi: tắt chế độ tiết kiệm pin của chip khi mở app (giữ mặc định: WIFI_POWERSAVE=keep trong wifi.conf).
+- Giải trí: dò kênh TV dừng khi đang xem, bớt luồng; tải ngầm nhường khi đang xem hoặc đang bấm phím; ưu tiên IPv4; đệm thêm trước khi phát tiếp.
+- Đọc truyện: Trái/Phải đổi giá trị trong Cài đặt; khôi phục mặc định phải bấm hai lần; thanh gợi ý có nút lật trang; sửa chữ lấn lề.
+- Phát video: giữ kết nối tới máy chủ, không bắt tay lại cho từng đoạn (bớt khựng khi mạng trễ cao).
+- Cấu hình và vị trí đọc được lưu kèm bản dự phòng, không mất khi tắt máy đột ngột.
+
 ## v2.8.5
-- Đọc truyện: thêm Nghe truyện (giọng Google Dịch, cần WiFi), menu đọc, mục lục có bìa, thụt lề và nền "Dịu mắt".
 - Đọc truyện: kết quả tìm và màn mục lục ghi FULL khi truyện đủ chương, ghi "THIẾU n chương" khi phát hiện thiếu; không xác định được thì không ghi gì.
 - Truyện dài hơn 500 chương trên Wikisource được lấy đủ danh sách chương.
 - Sửa lỗi tải truyện dài bị Wikisource từ chối: tự giữ nhịp yêu cầu, chờ rồi gửi lại, hiện tiến độ tải.

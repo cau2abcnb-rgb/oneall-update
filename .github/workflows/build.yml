@@ -1,10 +1,7 @@
 name: Build OneAll (ARM64) + Release OTA
 
-# Phát hành bản cập nhật (OTA): tăng số trong VERSION (cùng src/common.hpp, config.json, README.md, CHANGELOG.md) rồi đẩy lên main/master.
-#   => kiểm tra + build + tự tạo tag vX.Y.Z và Release (oneall_update.zip, .sha256, latest.txt).
-# Bấm chạy tay trên main/master cũng vậy. VERSION đã phát hành rồi thì chỉ build, không ghi đè Release.
-# Đẩy tag vX.Y.Z (phải khớp file VERSION) => luôn phát hành đúng bản đó.
-# Pull request / nhánh khác => chỉ kiểm tra + build (artifact), KHÔNG tạo Release.
+# Đẩy tag vX.Y.Z (phải khớp file VERSION) => kiểm tra + build + tạo Release (oneall_update.zip, .sha256, latest.txt).
+# Đẩy nhánh / pull request / bấm chạy tay => kiểm tra + build, chỉ tạo file tải về (artifact), KHÔNG tạo Release.
 on:
   push:
     tags: ['v*']
@@ -13,7 +10,11 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   PYTHONDONTWRITEBYTECODE: "1"     # không để __pycache__ lọt vào cây mã nguồn / gói
@@ -22,11 +23,6 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    concurrency:                  # đẩy tiếp thì hủy bản build cũ (không ảnh hưởng job phát hành đang chạy)
-      group: build-${{ github.ref }}
-      cancel-in-progress: true
-    outputs:
-      version: ${{ steps.pkg.outputs.version }}
     steps:
       - uses: actions/checkout@v7
 
@@ -52,8 +48,8 @@ jobs:
           for f in tools/check_release.sh tests/ota_test.sh tests/notify_test.sh tests/icons_ota_test.sh \
                    tests/guard_test.sh scripts/guard.sh src/ui_guard.cpp assets/bird/bird_happy.png tests/i18n_test.py tests/image_test.py tests/music_bg_test.py tests/music_bg_sh_test.sh VERSION CHANGELOG.md src/main.cpp \
                    Relax/TikTokLite/.relax_stamp \
-                   Relax/DocTruyen/main.py Relax/DocTruyen/launch.sh Relax/DocTruyen/truyen.py Relax/DocTruyen/comics.py Relax/DocTruyen/skin.py Relax/DocTruyen/nghe.py tests/nghe_test.py tests/tranh_test.py \
-                   Relax/DocTruyen/icon.png Relax/DocTruyen/fonts/DejaVuSans.ttf Relax/DocTruyen/fonts/DejaVuSerif.ttf tests/truyen_test.py; do
+                   Relax/DocTruyen/main.py Relax/DocTruyen/launch.sh Relax/DocTruyen/truyen.py Relax/DocTruyen/comics.py Relax/DocTruyen/skin.py \
+                   Relax/DocTruyen/icon.png Relax/DocTruyen/fonts/DejaVuSans.ttf Relax/DocTruyen/fonts/DejaVuSerif.ttf tests/truyen_test.py tests/v286_test.py tests/relay_test.py scripts/wifi_perf.sh; do
             if [ ! -e "$f" ]; then echo "THIẾU trên repo: $APP/$f"; MISS=1; fi
           done
           if [ "$MISS" = 1 ]; then
@@ -93,10 +89,10 @@ jobs:
           python3 tests/giaitri_test.py
           python3 tests/giaitri_more_test.py
           python3 tests/truyen_test.py
-          python3 tests/tranh_test.py
-          python3 tests/nghe_test.py
           python3 tests/kh_cache_test.py
           python3 tests/kiemhiep_test.py
+          python3 tests/v286_test.py
+          python3 tests/relay_test.py
           python3 tests/music_core_test.py
           python3 tests/music_player_test.py
           python3 tests/music_ui_test.py
@@ -121,7 +117,6 @@ jobs:
         run: sh build_zig.sh
 
       - name: Đóng gói oneall_update.zip + latest.txt (có ký Ed25519 nếu có secret)
-        id: pkg
         env:
           # Khóa bí mật ký OTA: lưu ở GitHub > Settings > Secrets > ONEALL_SIGNING_KEY (nội dung file oneall_signing.key). KHÔNG commit.
           ONEALL_SIGNING_KEY: ${{ secrets.ONEALL_SIGNING_KEY }}
@@ -177,14 +172,13 @@ jobs:
             if [ -n "$SIG" ]; then echo "sig=$SIG"; fi
           } > latest.txt
           cat latest.txt | sed 's/^sig=.*/sig=<đã ẩn>/'
-          echo "version=$VER" >> "$GITHUB_OUTPUT"
 
       - name: Kiểm tra gói đã đóng (ELF AArch64, đúng phiên bản, dung lượng, cấu trúc)
         working-directory: ${{ env.APP }}
         run: |
           sh tools/check_release.sh --zip "$GITHUB_WORKSPACE/oneall_update.zip"
           LIST=$(unzip -Z1 "$GITHUB_WORKSPACE/oneall_update.zip")
-          for f in main.py launch.sh truyen.py comics.py skin.py nghe.py contact.txt icon.png fonts/DejaVuSans.ttf fonts/DejaVuSerif.ttf; do
+          for f in main.py launch.sh truyen.py comics.py skin.py contact.txt icon.png fonts/DejaVuSans.ttf fonts/DejaVuSerif.ttf; do
             grep -qxF "OneAll/Relax/DocTruyen/$f" <<<"$LIST" || { echo "LỖI: gói thiếu Relax/DocTruyen/$f"; exit 1; }
           done
           if grep -qE '^OneAll/Relax/GiaiTri/data/(widget\.txt|cache/.+)$' <<<"$LIST"; then
@@ -203,80 +197,19 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: oneall-update
-          if-no-files-found: error
-          overwrite: true
           path: |
             oneall_update.zip
             oneall_update.zip.sha256
             latest.txt
-            release_notes.md
 
-  release:
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: write
-    concurrency:                  # phát hành lần lượt, không bị hủy giữa chừng khi đang tải file lên
-      group: oneall-release
-      cancel-in-progress: false
-    env:
-      VER: ${{ needs.build.outputs.version }}
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: oneall-update
-
-      - name: Xét có cần phát hành không
-        id: check
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          # lỗi mạng/quyền ở lệnh này => dừng job, không đoán
-          LIST=$(gh release list --limit 100 --json tagName,isDraft,isPrerelease)
-          # phiên bản cao nhất đang phát hành (rỗng nếu chưa có Release nào)
-          TOP=$(jq -r '.[] | select((.isDraft or .isPrerelease) | not) | .tagName | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$")) | ltrimstr("v")' <<<"$LIST" | sort -V | tail -n1)
-          OLDER=false
-          if [ -n "$TOP" ] && [ "$TOP" != "$VER" ] && [ "$(printf '%s\n' "$TOP" "$VER" | sort -V | tail -n1)" = "$TOP" ]; then OLDER=true; fi
-          PUBLISH=true
-          if [ "$GITHUB_REF_TYPE" != tag ]; then
-            # đẩy nhánh / chạy tay: chỉ phát hành phiên bản mới (Release thiếu latest.txt thì làm lại)
-            if [ "$OLDER" = true ]; then
-              PUBLISH=false
-              echo "::warning::VERSION $VER thấp hơn bản đã phát hành $TOP nên không phát hành."
-            elif jq -e --arg t "v$VER" 'any(.[]; .tagName == $t and (.isDraft | not))' <<<"$LIST" >/dev/null \
-                 && grep -qx latest.txt <<<"$(gh release view "v$VER" --json assets -q '.assets[].name')"; then
-              PUBLISH=false
-              echo "::notice::v$VER đã phát hành rồi. Muốn máy nhận bản cập nhật mới thì tăng số trong VERSION."
-            fi
-          fi
-          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
-          # bản cũ hơn không được chiếm chỗ "latest" (OTA_URL trỏ vào latest)
-          if [ "$OLDER" = true ]; then echo "latest=false"; else echo "latest=true"; fi >> "$GITHUB_OUTPUT"
-
-      - name: Tạo GitHub Release
-        if: steps.check.outputs.publish == 'true'
+      - name: Tạo GitHub Release (chỉ khi đẩy tag)
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: v${{ env.VER }}
-          target_commitish: ${{ github.ref_type != 'tag' && github.sha || '' }}
-          name: One All v${{ env.VER }}
+          name: One All ${{ github.ref_name }}
           body_path: release_notes.md
-          make_latest: ${{ steps.check.outputs.latest }}
           fail_on_unmatched_files: true
           files: |
             oneall_update.zip
             oneall_update.zip.sha256
             latest.txt
-
-      - name: Ghi địa chỉ OTA_URL
-        if: steps.check.outputs.publish == 'true'
-        run: |
-          {
-            echo "Đã phát hành **One All v$VER**. Dòng cần có trong \`ota.conf\` trên máy:"
-            echo
-            echo "    OTA_URL=https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/latest.txt"
-          } >> "$GITHUB_STEP_SUMMARY"

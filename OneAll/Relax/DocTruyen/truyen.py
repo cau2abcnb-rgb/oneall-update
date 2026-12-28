@@ -269,7 +269,7 @@ def page(title):
     return strip(api(action="parse", page=title, prop="text", redirects=1)["parse"]["text"])
 
 
-def wrap(text, width, measure, indent=0):
+def wrap(text, width, measure):
     """Xuong dong theo be rong that cua font -> [(vi tri ky tu, dong)], dong khong rong qua `width`."""
     seen, out, pos = {}, [], 0
     space = measure("a a") - measure("aa")
@@ -280,7 +280,7 @@ def wrap(text, width, measure, indent=0):
         return seen[w]
 
     for para in text.split("\n"):
-        line, w, used = [], indent, 0
+        line, w, used = [], 0, 0
 
         def flush():
             nonlocal line, w, used
@@ -299,8 +299,12 @@ def wrap(text, width, measure, indent=0):
                 line = [word[:k]]
                 flush()
                 word = word[k:]
-            if line and w + space + wide(word) > width:
-                flush()
+            if line:
+                over = w + space + wide(word)
+                if width * 0.85 < over <= width:          # sat le: cong tung tu co the hut vai chuc px, do ca dong
+                    over = measure(" ".join(line + [word]))
+                if over > width:
+                    flush()
             w += (space if line else 0) + wide(word)
             line.append(word)
         flush()
@@ -321,6 +325,9 @@ class Screens:
 
     def on_pad(self, name, st):
         m = self.stack[-1] if self.stack else None
+        if st != "up" and getattr(m, "adjust", None) and m.adjust(name):
+            self.screen_dirty = True
+            return
         if st != "up" and getattr(m, "tiles", None) and name in ("up", "down", "left", "right"):
             step = {"left": -1, "right": 1, "up": -m.tiles(), "down": m.tiles()}[name]
             m.cur = max(0, min(len(m.rows) - 1, m.cur + step))
@@ -460,15 +467,39 @@ class Screens:
 
     def tr_settings(self):
         m = self.tr_menu("CÀI ĐẶT", [])
+        armed = [False]                                   # "Khoi phuc mac dinh" dang cho bam lan hai
+        opts = []
+
+        def step(k, v, d):
+            self.tr_set(k, (self.tr_cfg()[k] + d) % len(v))
+            fill()
+
+        def reset():
+            if armed[0]:
+                self.state.pop("tr_cfg", None)
+                self.tr_set("theme", 0)
+            armed[0] = not armed[0]
+            fill()
 
         def fill():
             c = self.tr_cfg()
-            opts = (("Giao diện (sáng / tối)", "theme", [x[0] for x in THEMES]), ("Font chữ", "font", [x[0] for x in fonts()]),
-                    ("Cỡ chữ đọc", "size", [str(x) for x in SIZES]), ("Giãn dòng", "gap", [str(x) for x in GAPS]),
-                    ("Lề trang", "margin", [x[0] for x in MARGINS]), ("Số cột ảnh bìa", "cols", COLS))
-            m.rows = [Row(n, v[c[k] % len(v)], lambda k=k, v=v: (self.tr_set(k, (self.tr_cfg()[k] + 1) % len(v)), fill()))
-                      for n, k, v in opts]
-            m.rows.append(Row("Khôi phục mặc định", "", lambda: (self.state.pop("tr_cfg", None), self.tr_set("theme", 0), fill())))
+            opts[:] = (("Giao diện (sáng / tối)", "theme", [x[0] for x in THEMES]), ("Font chữ", "font", [x[0] for x in fonts()]),
+                       ("Cỡ chữ đọc", "size", [str(x) for x in SIZES]), ("Giãn dòng", "gap", [str(x) for x in GAPS]),
+                       ("Lề trang", "margin", [x[0] for x in MARGINS]), ("Số cột ảnh bìa", "cols", COLS))
+            m.rows = [Row(n, v[c[k] % len(v)], lambda k=k, v=v: step(k, v, 1)) for n, k, v in opts]
+            m.rows.append(Row("Khôi phục mặc định", "Bấm A lần nữa để xác nhận" if armed[0] else "", reset))
+
+        def adjust(name):
+            if armed[0] and name != "a":                 # bam phim khac = thoi khong khoi phuc
+                armed[0] = False
+                fill()
+            if name not in ("left", "right"):
+                return False
+            if m.cur < len(opts):
+                step(*opts[m.cur][1:], -1 if name == "left" else 1)
+            return True
+
+        m.adjust = adjust
         fill()
 
     def tr_load(self, title, work, show, grid=False):
@@ -663,12 +694,9 @@ class Screens:
         key = (size, pad, c["font"], r["i"], r["failed"])
         if r["key"] != key:
             r["key"], r["lines"] = key, wrap(r["text"], cv.w - 2 * pad, lambda s: cv.measure(s, size)[0])
-        r["per"] = max(1, (cv.h - pad // 2 - self.px(52)) // lh)
         r["per"] = max(1, (cv.h - pad - self.px(52)) // lh)
         top = max(0, bisect.bisect_right([o for o, _ in r["lines"]], r["off"]) - 1)
         for k, (_, s) in enumerate(r["lines"][top:top + r["per"]]):
             cv.text(pad, pad // 2 + k * lh, s, size, ink)
-        foot = "%d/%d · %d%%  |  Trái/Phải: trang · L1/R1: chương · Lên/Xuống: cỡ chữ · X: nền · Y: giãn dòng · B: thoát" % (
-            r["i"] + 1, len(r["book"]["chs"]), 100 * min(len(r["lines"]), top + r["per"]) // max(1, len(r["lines"])))
-        self.ios_bar(cv, "%d/%d · %d%%   L1/R1 chương   Lên/Xuống cỡ chữ   X nền   Y dòng   B thoát" % (
+        self.ios_bar(cv, "%d/%d · %d%%   Trái/Phải trang   L1/R1 chương   Lên/Xuống cỡ chữ   X nền   Y dòng   B thoát" % (
             r["i"] + 1, len(r["book"]["chs"]), 100 * min(len(r["lines"]), top + r["per"]) // max(1, len(r["lines"]))))

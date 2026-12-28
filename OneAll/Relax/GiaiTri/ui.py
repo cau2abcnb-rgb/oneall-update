@@ -4,7 +4,7 @@
 mpv phat video, giao dien duoc ve bang Python (gfx.py cua chinh Giai tri) roi day vao mpv qua overlay-add.
 Nguon: danh sach kenh cong khai (iptv-org), phim mien phi hop phap (Internet Archive) va danh sach M3U cua ban.
 """
-import os, sys, re, io, json, time, queue, select, hashlib, threading, unicodedata, urllib.request, urllib.parse, ssl, collections
+import os, sys, re, io, json, time, queue, select, socket, hashlib, threading, unicodedata, urllib.request, urllib.parse, ssl, collections
 import math                     # noqa: E402  (intro)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import widget_status          # noqa: E402  (trang thai widget Dashboard)
@@ -71,7 +71,7 @@ def http_get(url, timeout=25, limit=8 * 1024 * 1024):
 
 
 PROBE_TTL = 6 * 3600                 # ket qua kiem tra kenh con dung trong 6 gio
-PROBE_WORKERS = 6                    # so luong kiem tra song song
+PROBE_WORKERS = 3                    # so luong kiem tra song song
 PROBE_COL = {"ok": (60, 200, 90, 255), "bad": (235, 70, 70, 255), "wait": (120, 124, 136, 255)}
 
 
@@ -512,12 +512,14 @@ class App:
                 self.probe_cache = json.load(f)
         except Exception:
             pass
-        try:
-            with open(os.path.join(DATA, "state.json"), encoding="utf-8") as f:
-                self.state.update(json.load(f))
+        for name in ("state.json", "state.json.tmp", "state.json.bak"):   # file chinh hong thi lay ban du phong
+            try:
+                with open(os.path.join(DATA, name), encoding="utf-8") as f:
+                    self.state.update(json.load(f))
                 lang.set_lang(self.state.get("lang", "vi"))
-        except Exception:
-            pass
+                break
+            except Exception:
+                continue
         # phat
         self.playing = False
         self.mode = "tv"            # tv | vod
@@ -594,6 +596,8 @@ class App:
     def _probe_worker(self):
         while True:
             u = self._pq.get()
+            while self.playing:               # dang xem: nhuong het bang thong cho video
+                time.sleep(0.5)
             try:
                 ok, why = probe_url(u)
             except Exception as e:
@@ -639,8 +643,15 @@ class App:
     def save_state(self):
         try:
             os.makedirs(DATA, exist_ok=True)
-            with open(os.path.join(DATA, "state.json"), "w", encoding="utf-8") as f:
-                json.dump(self.state, f)
+            path = os.path.join(DATA, "state.json")
+            data = json.dumps(self.state)
+            with open(path + ".tmp", "w", encoding="utf-8") as f:     # ghi xong han ra the roi moi doi ten
+                f.write(data)
+                f.flush()
+                os.fsync(f.fileno())
+            if os.path.exists(path):
+                os.replace(path, path + ".bak")
+            os.replace(path + ".tmp", path)
         except Exception:
             pass
 
@@ -860,14 +871,19 @@ class App:
         self.screen_dirty = True
         self.bg(work, done)
 
+    def kh_yield(self):
+        """Viec tai ngam dung cho khi may ranh: khong xem phim, khong vua bam phim, khong dang tai muc dang mo."""
+        while (self.playing or time.time() - getattr(self, "last_input", 0) < 3
+               or any(getattr(m, "refreshing", False) or getattr(m, "more_busy", False) for m in list(self.stack))):
+            time.sleep(0.5)
+
     def kh_warmup(self, pause=1.0):
         """Luong nen: tai san moi danh sach (kem anh va danh sach tap dau tien) de mo tab la co ngay."""
         st, fails = self.kh_store(), 0
         for tab, _, _, _, _, _, genres in kiemhiep.TABS:
             for i in range(len(genres)):
                 # dang xem phim hoac dang tai muc nguoi dung mo: khong tranh mang/CPU
-                while self.playing or any(getattr(m, "refreshing", False) or getattr(m, "more_busy", False) for m in list(self.stack)):
-                    time.sleep(1)
+                self.kh_yield()
                 key = self.kh_key(tab, i)
                 try:
                     if not st.fresh(key):
@@ -876,6 +892,7 @@ class App:
                     items = st.get(key)
                     for it in items[:8]:
                         if it.get("thumb"):
+                            self.kh_yield()
                             try:
                                 self.thumb_bytes(it["thumb"])
                             except Exception:
@@ -883,6 +900,7 @@ class App:
                     if i == 0:
                         for it in items[:4]:
                             if it.get("plid"):
+                                self.kh_yield()
                                 self.kh_fetch_eps(it["plid"])
                     fails = 0
                 except Exception as e:
@@ -2130,6 +2148,7 @@ class App:
         if st == "up":
             return
         rep = st == "rep"
+        self.last_input = time.time()
         if self.playing:
             if rep and name not in ("left", "right", "up", "down"):
                 return
@@ -2631,6 +2650,8 @@ def main():
     if len(sys.argv) > 2 and sys.argv[1] == "--dry":
         sys.exit(dry_run(sys.argv[2]))
     sock = sys.argv[1] if len(sys.argv) > 1 else "/tmp/giaitri_mpv.sock"
+    lookup = socket.getaddrinfo      # thu IPv4 truoc: mang nha co IPv6 hong lam moi yeu cau cho rat lau
+    socket.getaddrinfo = lambda *a, **k: sorted(lookup(*a, **k), key=lambda r: r[0] != socket.AF_INET)
     be = gfx.init_backend()
     log("gfx backend: %s probe_errors=%s" % (gfx.BACKEND_NAME, gfx.PROBE_ERR))
     if be is None:

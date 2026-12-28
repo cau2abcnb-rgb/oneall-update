@@ -18,6 +18,7 @@ DBG="$ONEALL_SD/oneall_debug.log"
 unset SDL_NO_OPENGL SDL_RENDER_DRIVER SDL_OPENGL_DRIVER SDL_DYNAMIC_API
 unset SDL_VIDEO_EGL_DRIVER SDL_VIDEO_GL_DRIVER SDL_VIDEODRIVER
 export ONEALL_HOME="$APP_DIR"
+sh "$APP_DIR/scripts/wifi_perf.sh" >/dev/null 2>&1 &
 if [ -z "${ONEALL_APPS_ROOT:-}" ]; then
   case "$APP_DIR" in
     */Apps/*|*/App/*) ONEALL_APPS_ROOT="$(dirname "$APP_DIR")";;

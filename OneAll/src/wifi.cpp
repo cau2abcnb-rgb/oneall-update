@@ -73,7 +73,10 @@ int readSignalDbm(const std::string& iface) {
     double link = 0, lvl = 0;
     is >> st >> link >> lvl;
     int d = static_cast<int>(lvl);
-    if (d > 0) d -= 256;  // một số driver báo dạng không dấu
+    // Có 3 kiểu: dBm âm (-55); dBm không dấu (201 = -55); phần trăm 1..100 (nhiều chip Wi-Fi máy cầm tay).
+    // Trước đây số phần trăm bị trừ 256 nên sóng đầy vẫn hiện 1 vạch.
+    if (d > 100) d -= 256;
+    else if (d > 0) d = d / 2 - 100;
     return d;
   }
   return 0;

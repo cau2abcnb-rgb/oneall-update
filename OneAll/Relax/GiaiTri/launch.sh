@@ -126,6 +126,8 @@ if ! net_up; then
     done
 fi
 
+[ -f "$APPDIR/../../scripts/wifi_perf.sh" ] && sh "$APPDIR/../../scripts/wifi_perf.sh" >/dev/null 2>&1
+
 ###### 5. relay http -> https cho mpv ######
 (
     child=""
