@@ -28,7 +28,7 @@ if [ -z "$ZIP" ]; then
 
   echo "== File cần có"
   for f in launch.sh config.json icon.png build_zig.sh build/sdl_symbols.txt src/main.cpp src/ui_guard.cpp src/birdflight.hpp tests/bird_alert_test.cpp assets/bird/bird_talk.png scripts/ota.sh scripts/guard.sh guard.conf.example assets/bird/bird_happy.png assets/bird/bird_sad.png assets/bird/bird_bored.png assets/bird/bird_think.png assets/bird/bird_blink.png scripts/relax.sh scripts/fw.sh \
-           Relax/TikTokLite/launch.sh Relax/TikTokLite/api.py Relax/TikTokLite/ui.py Relax/TikTokLite/.relax_stamp Relax/TikTokLite/VERSION \
+           Relax/RetroBooks/launch.sh Relax/RetroBooks/main.py Relax/RetroBooks/python/bin/python3 Relax/RetroBooks/font.ttf Relax/TikTokLite/launch.sh Relax/TikTokLite/api.py Relax/TikTokLite/ui.py Relax/TikTokLite/.relax_stamp Relax/TikTokLite/VERSION \
            Relax/TikTokLite/bin/mpv Relax/TikTokLite/pylib/pygame/__init__.py Relax/TikTokLite/pylib/PIL/__init__.py \
            Relax/TikTokLite/fonts/Roboto-Regular.ttf Relax/TikTokLite/TikTok_Cau2abc/launch.sh Relax/TikTokLite/TikTok_Cau2abc/bricktok.elf Relax/TikTokLite/TikTok_Cau2abc/bricktok-resolver Relax/TikTokLite/TikTok_Cau2abc/bricktok-resolver.sha256 Relax/GiaiTri/launch.sh Relax/GiaiTri/ui.py Relax/GiaiTri/lang.py Relax/GiaiTri/archsearch.py Relax/GiaiTri/ytapi.py Relax/GiaiTri/ytplay.py Relax/GiaiTri/relay.py Relax/GiaiTri/sources.json Relax/GiaiTri/mpv.conf; do
     [ -e "$ROOT/$f" ] && ok "$f" || bad "thiếu $f"; done

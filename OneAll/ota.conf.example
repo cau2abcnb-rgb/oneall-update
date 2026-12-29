@@ -1,4 +1,5 @@
-OTA_URL=https://example.com/oneall/latest.txt
+# Ban build bang GitHub Actions da co san link, khong can dong nay. Muon dung link khac thi bo dau #:
+#OTA_URL=https://github.com/<user>/<repo>/releases/latest/download/latest.txt
 OTA_AUTO=1
 # OTA_AUTO=1 : tự kiểm tra bản mới khi mở One All (và mỗi 30 phút khi đang mở, nếu có Wi-Fi) rồi THÔNG BÁO bằng chấm đỏ.
 # OTA_AUTO=0 : không tự kiểm tra, chỉ kiểm tra khi bấm Cài đặt > Hệ thống > Kiểm tra cập nhật.

@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.8.7
+- Thư giãn: thêm "Đọc sách" (RetroBooks, MIT) đọc EPUB/MOBI/AZW3/FB2/TXT trong /mnt/SDCARD/Books; tiến độ đọc lưu ở Relax/RetroBooks/data/.
+- OTA: không có ota.conf thì dùng link mặc định (scripts/ota_default.url, GitHub Actions tạo).
+- Gỡ "Đọc truyện". "Đọc sách" dùng icon và giao diện kiểu iOS 26 của Đọc truyện (nền chuyển màu, thẻ kính, 4 bộ màu).
+- OTA: chỉ bỏ kiểm tra chứng chỉ HTTPS khi có khóa ký hoặc đặt OTA_INSECURE=1.
+
 ## v2.8.6
 - Wi-Fi: sửa vạch sóng hiện yếu dù sóng đầy (driver báo tín hiệu theo phần trăm).
 - Wi-Fi: tắt chế độ tiết kiệm pin của chip khi mở app (giữ mặc định: WIFI_POWERSAVE=keep trong wifi.conf).

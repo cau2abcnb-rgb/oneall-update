@@ -132,10 +132,12 @@ apply_pkg(){ # $1 = file zip, $2 = file chữ ký (tùy chọn) ; trả 0 nếu 
   echo "$OLD" > "$BK/from_version"
   echo "$NEW" > "$OTA/pending"
   OLDPUB=""; [ -f "$PUB" ] && OLDPUB=$(cat "$PUB")
+  DEFU="$APP_DIR/scripts/ota_default.url"; OLDURL=""; [ -f "$DEFU" ] && OLDURL=$(cat "$DEFU")
   prog install -1 "Đang cài bản $NEW..."
   if ! copy_items "$SRC" "$APP_DIR"; then
     say "Cài bản $NEW thất bại, đang hoàn tác"; do_rollback; rm -rf "$ST"; return 1; fi
   [ -n "$OLDPUB" ] && [ ! -f "$PUB" ] && echo "$OLDPUB" > "$PUB"
+  [ -n "$OLDURL" ] && [ ! -f "$DEFU" ] && echo "$OLDURL" > "$DEFU"
   chmod +x "$APP_DIR/oneall" "$APP_DIR/launch.sh" "$APP_DIR"/scripts/*.sh 2>/dev/null
   rm -rf "$ST"; sync; rm -f "$OTA/available"; badge off
   say "Đã cập nhật $OLD → $NEW. Thoát và mở lại One All để dùng bản mới."
@@ -157,6 +159,12 @@ do_local(){ # $1 = verbose(1/0)
   return $rc; }
 
 conf_get(){ [ -f "$APP_DIR/ota.conf" ] && sed -n "s/^$1=//p" "$APP_DIR/ota.conf" | head -n1 | tr -d '\r"'"'"; }
+
+# Link cap nhat: OTA_URL trong ota.conf; khong co thi dung link mac dinh do GitHub Actions ghi vao scripts/ota_default.url
+ota_url(){
+  u=$(conf_get OTA_URL)
+  [ -n "$u" ] || u=$(head -n1 "$APP_DIR/scripts/ota_default.url" 2>/dev/null | tr -d ' \r\n')
+  echo "$u"; }
 
 # ---- Tải file qua HTTPS (v1.2.2: ghi rõ nguyên nhân lỗi, tự thử lại các cách khắc phục) ----
 PUBF="$APP_DIR/scripts/update_pubkey.hex"
@@ -216,14 +224,14 @@ fetch(){ # $1 url $2 out ; thất bại thì đặt FETCH_WHY
     if fetch_once "$1" "$2" secure keep; then log "OK với assets/cacert.pem đi kèm"; return 0; fi
   fi
   # Cách 2: thiếu CA / đồng hồ sai -> bỏ kiểm tra chứng chỉ, CHỈ khi đã có khóa ký (gói vẫn bắt buộc chữ ký Ed25519 + sha256)
-  if tls_err; then
+  if tls_err && { [ -f "$PUBF" ] || [ "$(conf_get OTA_INSECURE)" = 1 ]; }; then
     if fetch_once "$1" "$2" insecure keep; then log "Tải không kiểm tra chứng chỉ TLS (máy thiếu CA)"; return 0; fi
   fi
   cat "$FERR" >> "$LOG" 2>/dev/null   # chi tiết cuối cùng (chỉ khi thất bại hẳn)
   fetch_why; return 1; }
 
 do_online(){ # $1 = verbose
-  URL=$(conf_get OTA_URL); [ -n "$URL" ] || return 3
+  URL=$(ota_url); [ -n "$URL" ] || return 3
   case "$URL" in *"<"*|*">"*) say "OTA_URL trong ota.conf còn là mẫu <user>/<repo>, hãy điền link thật"; return 1;; esac
   case "$URL" in https://*) ;; *) say "OTA_URL phải bắt đầu bằng https://"; return 1;; esac
   M="$OTA/latest.txt"; rm -f "$M"
@@ -318,7 +326,7 @@ app_revalidate(){
 do_notify(){ # 0 = đã kiểm tra, 3 = chưa cấu hình nguồn nào, 1 = lỗi mạng/dữ liệu
   rc_self=3; rc_apps=3
   app_revalidate
-  URL=$(conf_get OTA_URL)
+  URL=$(ota_url)
   if [ -n "$URL" ]; then
     case "$URL" in *"<"*|*">"*) log "notify: OTA_URL còn là mẫu"; URL="";; https://*) ;; *) log "notify: OTA_URL phải bắt đầu bằng https://"; URL="";; esac
   fi
