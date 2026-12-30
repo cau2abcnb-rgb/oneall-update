@@ -113,7 +113,9 @@ jobs:
 
       - name: Build ARM64 bằng Zig
         working-directory: ${{ env.APP }}
-        run: sh build_zig.sh
+        run: |
+          sh build_zig.sh
+          sh dongho/build.sh
 
       - name: Đóng gói oneall_update.zip + latest.txt (có ký Ed25519 nếu có secret)
         env:
@@ -128,7 +130,7 @@ jobs:
           cd /tmp/pkg/OneAll
           cp "$APP/.zigbuild/oneall" ./oneall
           echo "https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/latest.txt" > scripts/ota_default.url
-          rm -rf .zigbuild .git .github .ota .guard guard.conf ota.conf ./*.log ./*.result swap.cfg joymap.conf wifi.conf settings.conf meta.tsv oneall_update.zip* \
+          rm -rf .zigbuild .git .github .ota .guard guard.conf ota.conf ./*.log ./*.result swap.cfg joymap.conf wifi.conf settings.conf meta.tsv oneall_update.zip* weather.conf clock.cfg dongho/off dongho/weather.json dongho/weather.tmp dongho/weather.place \
                  Relax/TikTokLite/cache Relax/TikTokLite/data/*.tmp Relax/TikTokLite/data/bricktok Relax/TikTokLite/TikTok_Cau2abc/userdata \
                  Relax/Music/data/last.json Relax/Music/data/player.pid Relax/Music/data/handover Relax/Music/data/control.txt
           # dữ liệu do máy dev / bộ kiểm thử sinh ra: không được đè lên máy người dùng
@@ -136,7 +138,7 @@ jobs:
           find . \( -name __pycache__ -o -name '*.pyc' -o -name '*.key' -o -name '*.log' \) -prune -exec rm -rf {} +
           chmod +x oneall launch.sh scripts/*.sh tools/*.sh Relax/TikTokLite/launch.sh Relax/GiaiTri/launch.sh Relax/RetroBooks/launch.sh Relax/TikTokLite/bin/mpv \
                    Relax/TikTokLite/TikTok_Cau2abc/launch.sh Relax/TikTokLite/TikTok_Cau2abc/bricktok.elf Relax/TikTokLite/TikTok_Cau2abc/bricktok-resolver Relax/TikTokLite/TikTok_Cau2abc/bricktok-gpu-probe \
-                   Relax/Music/launch.sh chimbay/chimbay chimbay/start.sh chimbay/boot_hook.sh
+                   Relax/Music/launch.sh chimbay/chimbay chimbay/start.sh chimbay/boot_hook.sh dongho/dongho dongho/*.sh
           cd /tmp/pkg && zip -qr -9 -y "$GITHUB_WORKSPACE/oneall_update.zip" OneAll
           cd "$GITHUB_WORKSPACE"
           SHA=$(sha256sum oneall_update.zip | cut -d' ' -f1)

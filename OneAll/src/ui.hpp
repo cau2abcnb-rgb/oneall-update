@@ -174,6 +174,8 @@ class UI {
   int bubbleColor_{0};
   void bubbleColors(SDL_Color& border,SDL_Color& fill,SDL_Color themeBorder,SDL_Color themeFill) const;
   void bubbleFrame(int x,int y,int w,int h,SDL_Color themeBorder,SDL_Color themeFill);
+  bool saver_{false}; int saverBg_{0}, saverStyle_{0}, saverBright_{-1}; Uint32 saverWokeAt_{0};
+  void saverStart(); void saverStop(); void saverAction(int action); bool saverIdle(); void drawSaver(const SystemSnapshot& s);
   pid_t launchPid_{-1}; int powerAction_{0}; std::string toast_; Uint32 toastUntil_{0};
 };
 }

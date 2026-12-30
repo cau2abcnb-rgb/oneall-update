@@ -57,6 +57,15 @@ void UI::saveSettings(){
    if(!o)return;}
   std::rename(tmp.c_str(),settingsPath().c_str());
 }
+struct Area{const char* name; const char* lat; const char* lon;};
+static const Area kAreas[]={{"Hà Nội","21.03","105.85"},{"TP.HCM","10.78","106.70"},{"Hải Phòng","20.86","106.68"},{"Đà Nẵng","16.05","108.22"},{"Huế","16.46","107.59"},{"Cần Thơ","10.03","105.78"},{"Tuyên Quang","21.82","105.21"},{"Cao Bằng","22.67","106.26"},{"Lai Châu","22.40","103.46"},{"Lào Cai","21.72","104.90"},{"Thái Nguyên","21.59","105.85"},{"Điện Biên","21.39","103.02"},{"Lạng Sơn","21.85","106.76"},{"Sơn La","21.33","103.91"},{"Phú Thọ","21.32","105.40"},{"Bắc Ninh","21.27","106.19"},{"Quảng Ninh","20.95","107.08"},{"Hưng Yên","20.65","106.05"},{"Ninh Bình","20.25","105.97"},{"Thanh Hóa","19.81","105.78"},{"Nghệ An","18.67","105.69"},{"Hà Tĩnh","18.34","105.91"},{"Quảng Trị","17.47","106.60"},{"Quảng Ngãi","15.12","108.80"},{"Gia Lai","13.77","109.22"},{"Khánh Hòa","12.24","109.19"},{"Lâm Đồng","11.94","108.44"},{"Đắk Lắk","12.67","108.04"},{"Đồng Nai","10.95","106.82"},{"Tây Ninh","10.54","106.41"},{"Vĩnh Long","10.25","105.97"},{"Đồng Tháp","10.36","106.36"},{"Cà Mau","9.18","105.15"},{"An Giang","10.01","105.08"}};
+static const int kAreaCount=34;
+// -1 = tự động theo mạng; mặc định Hà Nội
+static int areaIdx(){
+  std::ifstream f(appHome()+"/weather.conf");std::string l;int r=0;
+  while(std::getline(f,l)){if(l.rfind("AUTO=1",0)==0)return -1;if(l.rfind("NAME=",0)==0){std::string n=l.substr(5);for(int i=0;i<kAreaCount;i++)if(n==kAreas[i].name)r=i;}}
+  return r;
+}
 std::vector<UI::SRow> UI::settingsRows() const {
   std::vector<SRow> v;const SystemSnapshot&s=cachedSnapshot_;
   if(setCat_==0){
@@ -95,6 +104,7 @@ std::vector<UI::SRow> UI::settingsRows() const {
     std::uint64_t curMb=s.swapActive?s.swapTotalKb/1024:0;
     {const char* wv=wifiPid_>0?"ĐANG XỬ LÝ":s.wifiState==kWifiOff?"TẮT":(s.wifiState>=kWifiOnNoLink&&s.wifiState<=kWifiConnected)?"BẬT":s.wifiState==kWifiNone?"KHÔNG CÓ":"?";
      v.push_back({"Wi-Fi",s.wifiText+" · A bật/tắt",wv,40,0});}
+    {const int a=areaIdx();v.push_back({"Khu vực thời tiết","Màn hình chờ. ◄ ► để chọn tỉnh/thành, hoặc Tự động (đoán theo mạng, có thể sai)",a<0?"Tự động":kAreas[a].name,91,0});}
     v.push_back({"Tắt RAM ảo","Gỡ swap do One All tạo và xóa file swap","",10,1});
     for(int k=0;k<5;k++){bool on=curMb>0&&(std::uint64_t)(kSwapMb[k]*0.95)<=curMb&&curMb<=(std::uint64_t)kSwapMb[k]+8;
       v.push_back({std::string(on?"● ":"")+"Bật RAM ảo "+std::to_string(kSwapMb[k])+" MB",on?"Đang dùng ("+s.swapBackend+"). Chọn lại để áp dụng lại":"Chậm hơn RAM thật; có xác nhận trước khi bật","",11+k,1});}
@@ -120,6 +130,11 @@ void UI::settingsApply(int id,int delta,AppManager&manager){
   (void)manager;int d=delta?delta:1;
   auto changed=[&](const std::string&msg){applyThemeNow();saveSettings();setToast(msg);};
   switch(id){
+    case 91:{const int n=kAreaCount+1;const int k=(areaIdx()+1+d+n)%n-1;
+      std::ofstream o(appHome()+"/weather.conf");
+      if(k<0)o<<"AUTO=1\n";else o<<"LAT="<<kAreas[k].lat<<"\nLON="<<kAreas[k].lon<<"\nNAME="<<kAreas[k].name<<"\n";
+      std::remove((appHome()+"/dongho/weather.json").c_str());
+      setToast(std::string("Thời tiết: ")+(k<0?"Tự động theo mạng":kAreas[k].name));}break;
     case 0:modeIdx_=(modeIdx_+d+3)%3;changed(std::string("Chế độ nền: ")+kModeNames[modeIdx_]);break;
     case 1:accentIdx_=(accentIdx_+d+7)%7;changed(std::string("Màu nhấn: ")+kAccentNames[accentIdx_]);break;
     case 2:radiusIdx_=(radiusIdx_+d+3)%3;changed(std::string("Bo góc: ")+kRadiusNames[radiusIdx_]);break;

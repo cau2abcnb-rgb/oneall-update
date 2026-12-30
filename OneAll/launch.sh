@@ -13,6 +13,13 @@ if [ -z "${ONEALL_SD:-}" ]; then
   esac
 fi
 export ONEALL_SD
+# Màn hình chờ/khóa ở menu máy: chạy nền ngay và tự chạy khi bật máy
+if [ -f "$APP_DIR/dongho/start.sh" ]; then
+  mkdir -p "$ONEALL_SD/System/starts" 2>/dev/null
+  printf '#!/bin/sh\nsh "%s/dongho/start.sh"\n' "$APP_DIR" > "$ONEALL_SD/System/starts/04_oneall_dongho.sh" 2>/dev/null
+  chmod +x "$ONEALL_SD/System/starts/04_oneall_dongho.sh" 2>/dev/null
+  sh "$APP_DIR/dongho/start.sh"
+fi
 DBG="$ONEALL_SD/oneall_debug.log"
 # Không kế thừa biến SDL của launcher; để SDL tự chọn backend của thiết bị.
 unset SDL_NO_OPENGL SDL_RENDER_DRIVER SDL_OPENGL_DRIVER SDL_DYNAMIC_API

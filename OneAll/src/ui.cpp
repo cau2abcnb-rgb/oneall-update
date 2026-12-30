@@ -49,7 +49,7 @@ bool UI::open(){
   ensureBackground(); // ảnh nền (nếu đã đặt trong Cài đặt)
   page_=0;cursor_=0;nextNotify_=SDL_GetTicks()+6000;return true; // kiểm tra bản mới ~6 giây sau khi mở (cần Wi-Fi)
 }
-void UI::close(){alertOn_=false;alertAsk_=false;alertQ_.clear();dropBird();if(coverTex_){SDL_DestroyTexture(coverTex_);coverTex_=nullptr;coverLoaded_.clear();}if(glowTex_){SDL_DestroyTexture(glowTex_);glowTex_=nullptr;}clearIconCache();clearTextCache();dropBackgroundTexture();closePads();if(renderer_){SDL_DestroyRenderer(renderer_);renderer_=nullptr;}if(window_){SDL_DestroyWindow(window_);window_=nullptr;}SDL_QuitSubSystem(SDL_INIT_VIDEO|SDL_INIT_JOYSTICK|SDL_INIT_GAMECONTROLLER|SDL_INIT_EVENTS);}
+void UI::close(){saverStop();alertOn_=false;alertAsk_=false;alertQ_.clear();dropBird();if(coverTex_){SDL_DestroyTexture(coverTex_);coverTex_=nullptr;coverLoaded_.clear();}if(glowTex_){SDL_DestroyTexture(glowTex_);glowTex_=nullptr;}clearIconCache();clearTextCache();dropBackgroundTexture();closePads();if(renderer_){SDL_DestroyRenderer(renderer_);renderer_=nullptr;}if(window_){SDL_DestroyWindow(window_);window_=nullptr;}SDL_QuitSubSystem(SDL_INIT_VIDEO|SDL_INIT_JOYSTICK|SDL_INIT_GAMECONTROLLER|SDL_INIT_EVENTS);}
 void UI::setToast(const std::string&s,Uint32 ms){toast_=s;toastUntil_=SDL_GetTicks()+ms;}
 void UI::startOtaJob(){
   if(otaPid_>0){setToast("Đang kiểm tra cập nhật, đợi xong đã");return;}
@@ -281,7 +281,7 @@ std::string UI::fitPx(const std::string&s0,int maxW,int px){
   return lo==0?std::string("..."):s0.substr(0,cuts[lo])+"...";
 }
 void UI::panel(SDL_Rect r,int rad,SDL_Color color){if(!renderer_||r.w<=0||r.h<=0)return;r.y+=dyOff_;rad=rad*TH.radiusPct/100;rad=std::clamp(rad,0,std::min(r.w/2,r.h/2));SDL_SetRenderDrawColor(renderer_,color.r,color.g,color.b,color.a);if(rad==0){SDL_RenderFillRect(renderer_,&r);return;}SDL_Rect middle{r.x,r.y+rad,r.w,r.h-2*rad};SDL_RenderFillRect(renderer_,&middle);for(int y=0;y<rad;y++){int d=rad-y;int inset=rad-(int)std::sqrt((double)rad*rad-(double)d*d);SDL_RenderDrawLine(renderer_,r.x+inset,r.y+y,r.x+r.w-1-inset,r.y+y);SDL_RenderDrawLine(renderer_,r.x+inset,r.y+r.h-1-y,r.x+r.w-1-inset,r.y+r.h-1-y);}}
-bool UI::draw(AppManager&manager,SystemMonitor&monitor){if(!window_&&!open())return false;pollSwapJob();pollWifiJob();pollOtaProgress();pollNotify();pollGuard();Uint32 now=SDL_GetTicks();if(!lastScan_||now-lastScan_>=5000){cachedApps_=manager.scan();lastScan_=now;pollOta();refreshAutostart();pollUpdates();rebuildView();}pollTool();if(!hasSnapshot_||now-lastSnapshot_>=1000){cachedSnapshot_=monitor.snapshot();lastSnapshot_=now;hasSnapshot_=true;}input(manager,viewApps_);if(!window_)return false;renderPage(manager,viewApps_,cachedSnapshot_);return window_!=nullptr;}
+bool UI::draw(AppManager&manager,SystemMonitor&monitor){if(!window_&&!open())return false;pollSwapJob();pollWifiJob();pollOtaProgress();pollNotify();pollGuard();Uint32 now=SDL_GetTicks();if(!lastScan_||now-lastScan_>=5000){cachedApps_=manager.scan();lastScan_=now;pollOta();refreshAutostart();pollUpdates();rebuildView();}pollTool();if(!hasSnapshot_||now-lastSnapshot_>=1000){cachedSnapshot_=monitor.snapshot();lastSnapshot_=now;hasSnapshot_=true;}input(manager,viewApps_);if(!window_)return false;if(saverIdle()){drawSaver(cachedSnapshot_);return true;}renderPage(manager,viewApps_,cachedSnapshot_);return window_!=nullptr;}
 void UI::startSwapJob(const std::string&what,const std::string&arg){
   if(swapPid_>0){setToast("RAM ảo đang được áp dụng, đợi xong đã");return;}
   std::string script=appHome()+"/scripts/swap.sh";
@@ -389,6 +389,8 @@ void UI::input(AppManager&manager,const std::vector<AppEntry>&apps){
   if(window_&&(page_==1||page_==2)){int rowH=listRowH();int visible=page_==2?7:(page_==1&&grid_?(gridCols()*3):std::max(1,466/rowH));if(cursor_<scroll_)scroll_=cursor_;if(cursor_>=scroll_+visible)scroll_=cursor_-visible+1;}
 }
 void UI::handleAction(int action,AppManager&manager,const std::vector<AppEntry>&apps){
+  if(saver_){saverAction(action);return;}
+  if(saverWokeAt_&&SDL_GetTicks()-saverWokeAt_<300)return;
   lastInputAt_=SDL_GetTicks();
   if(otaModal_){if(otaDone_&&(action==5||action==6)){otaModal_=false;lastScan_=0;}return;} // đang chạy: giữ hộp, chưa cho thao tác
   if(bgPick_){bgPickerAction(action);return;} // hộp chọn ảnh nền (v1.3.0)

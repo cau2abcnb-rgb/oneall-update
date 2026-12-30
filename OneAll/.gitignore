@@ -40,3 +40,12 @@ Relax/Music/data/control.txt
 chimbay/skin
 chimbay/off
 chimbay/nosweep
+
+# Màn hình chờ
+weather.conf
+clock.cfg
+dongho/dongho
+dongho/off
+dongho/weather.json
+dongho/weather.tmp
+dongho/weather.place

@@ -27,7 +27,7 @@ if [ -z "$ZIP" ]; then
   if [ -n "$TAG" ]; then [ "${TAG#v}" = "$VER" ] && ok "tag $TAG khớp VERSION" || bad "tag $TAG khác VERSION ($VER)"; fi
 
   echo "== File cần có"
-  for f in launch.sh config.json icon.png build_zig.sh build/sdl_symbols.txt src/main.cpp src/ui_guard.cpp src/birdflight.hpp tests/bird_alert_test.cpp assets/bird/bird_talk.png scripts/ota.sh scripts/guard.sh guard.conf.example assets/bird/bird_happy.png assets/bird/bird_sad.png assets/bird/bird_bored.png assets/bird/bird_think.png assets/bird/bird_blink.png scripts/relax.sh scripts/fw.sh \
+  for f in launch.sh config.json icon.png build_zig.sh build/sdl_symbols.txt src/main.cpp src/ui_guard.cpp src/birdflight.hpp tests/bird_alert_test.cpp assets/bird/bird_talk.png scripts/ota.sh scripts/guard.sh guard.conf.example assets/bird/bird_happy.png assets/bird/bird_sad.png assets/bird/bird_bored.png assets/bird/bird_think.png assets/bird/bird_blink.png scripts/relax.sh scripts/fw.sh dongho/dongho.cpp dongho/clockface.hpp dongho/weathericon.hpp dongho/start.sh dongho/weather.sh dongho/build.sh assets/DejaVuSans-Bold.ttf \
            Relax/RetroBooks/launch.sh Relax/RetroBooks/main.py Relax/RetroBooks/python/bin/python3 Relax/RetroBooks/font.ttf Relax/TikTokLite/launch.sh Relax/TikTokLite/api.py Relax/TikTokLite/ui.py Relax/TikTokLite/.relax_stamp Relax/TikTokLite/VERSION \
            Relax/TikTokLite/bin/mpv Relax/TikTokLite/pylib/pygame/__init__.py Relax/TikTokLite/pylib/PIL/__init__.py \
            Relax/TikTokLite/fonts/Roboto-Regular.ttf Relax/TikTokLite/TikTok_Cau2abc/launch.sh Relax/TikTokLite/TikTok_Cau2abc/bricktok.elf Relax/TikTokLite/TikTok_Cau2abc/bricktok-resolver Relax/TikTokLite/TikTok_Cau2abc/bricktok-resolver.sha256 Relax/GiaiTri/launch.sh Relax/GiaiTri/ui.py Relax/GiaiTri/lang.py Relax/GiaiTri/archsearch.py Relax/GiaiTri/ytapi.py Relax/GiaiTri/ytplay.py Relax/GiaiTri/relay.py Relax/GiaiTri/sources.json Relax/GiaiTri/mpv.conf; do
@@ -43,7 +43,7 @@ if [ -z "$ZIP" ]; then
   [ "$(sha256sum "$NX/bricktok-resolver" | cut -d' ' -f1)" = "$(cut -d' ' -f1 "$NX/bricktok-resolver.sha256")" ] && ok "bricktok-resolver khớp sha256" || bad "bricktok-resolver KHÔNG khớp sha256"
   [ -d "$NX/userdata" ] && bad "Cau2abc có thư mục userdata (dữ liệu người dùng)" || ok "Cau2abc không chứa userdata"
   echo "== Cú pháp"
-  for s in launch.sh install.sh uninstall.sh scripts/*.sh Relax/TikTokLite/launch.sh Relax/GiaiTri/launch.sh; do
+  for s in launch.sh install.sh uninstall.sh scripts/*.sh dongho/*.sh Relax/TikTokLite/launch.sh Relax/GiaiTri/launch.sh; do
     [ -f "$ROOT/$s" ] || continue; sh -n "$ROOT/$s" 2>/dev/null && ok "sh -n $s" || bad "cú pháp lỗi: $s"; done
   if command -v python3 >/dev/null 2>&1; then
     for p in "$ROOT"/Relax/TikTokLite/*.py "$ROOT"/Relax/GiaiTri/*.py; do

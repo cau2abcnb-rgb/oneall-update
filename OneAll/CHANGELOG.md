@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.9.3
+- Màn hình chờ/khóa: thời tiết hiện bằng icon động (nắng, trăng sao, mây, sương mù, mưa phùn, mưa, mưa rào, tuyết, dông) và số nhiệt độ; bỏ tên nơi, chữ mô tả và % mưa.
+- Icon lớn là thời tiết lúc này (đêm thì trăng thay mặt trời, theo giờ mọc/lặn); 3 icon nhỏ là hôm nay, mai, mốt.
+- Icon chuyển động khoảng 10-12 khung/giây, chỉ vẽ lại phần icon (chưa thử trên máy thật).
+
+## v2.9.2
+- Màn hình chờ đồng hồ sau 10 giây, 4 kiểu, hình nền từ Pictures, thứ/ngày tiếng Việt.
+- Menu máy: nút nguồn khóa, giữ START 3 giây mở khóa (chưa thử trên máy thật).
+- Dự báo thời tiết, chọn khu vực trong Cài đặt > Hệ thống.
+
 ## v2.8.7
 - Thư giãn: thêm "Đọc sách" (RetroBooks, MIT) đọc EPUB/MOBI/AZW3/FB2/TXT trong /mnt/SDCARD/Books; tiến độ đọc lưu ở Relax/RetroBooks/data/.
 - OTA: không có ota.conf thì dùng link mặc định (scripts/ota_default.url, GitHub Actions tạo).

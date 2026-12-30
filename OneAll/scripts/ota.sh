@@ -49,7 +49,7 @@ UNZIP=""; for c in unzip "busybox unzip"; do $c >/dev/null 2>&1; [ $? -ne 127 ] 
 hex_at(){ dd if="$1" bs=1 skip="$2" count="$3" 2>/dev/null | od -An -tx1 | tr -d ' \n'; }
 
 # Các mục người dùng tự tạo: KHÔNG bao giờ bị cập nhật ghi đè
-is_userdata(){ case "$1" in swap.cfg|joymap.conf|ota.conf|apps_update.conf|wifi.conf|settings.conf|meta.tsv|*.log|ota.result|swap.result|wifi.result|.ota|guard.conf|.guard) return 0;; esac; return 1; }
+is_userdata(){ case "$1" in swap.cfg|joymap.conf|ota.conf|apps_update.conf|wifi.conf|settings.conf|meta.tsv|*.log|ota.result|swap.result|wifi.result|.ota|guard.conf|.guard|weather.conf|clock.cfg) return 0;; esac; return 1; }
 
 copy_items(){ # $1 nguồn, $2 đích ; chép từng mục theo kiểu "chép tạm rồi đổi tên" (an toàn khi binary đang chạy)
   SRCD="$1"; DST="$2"
@@ -72,6 +72,7 @@ copy_items(){ # $1 nguồn, $2 đích ; chép từng mục theo kiểu "chép t�
         rm -rf "$OTA/chim_user"; mkdir -p "$OTA/chim_user"
         for u in skin off nosweep; do [ -f "$DST/chimbay/$u" ] && cp -a "$DST/chimbay/$u" "$OTA/chim_user/"; done
       fi
+      [ "$n" = dongho ] && [ -f "$DST/dongho/off" ] && cp -a "$DST/dongho/off" "$DST/$n.oneall_new/off"
       rm -rf "${DST:?}/$n"
     fi
     mv -f "$DST/$n.oneall_new" "$DST/$n" || return 1
@@ -127,7 +128,7 @@ apply_pkg(){ # $1 = file zip, $2 = file chữ ký (tùy chọn) ; trả 0 nếu 
   LD_LIBRARY_PATH="/usr/trimui/lib:/usr/lib:/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$SRC/oneall" --version 2>>"$LOG" | grep -q "One All" || { say "Bản $NEW chạy thử lỗi, giữ nguyên bản $OLD"; rm -rf "$ST"; return 1; }
   prog backup -1 "Đang sao lưu bản hiện tại..."
   BK="$OTA/backup"; rm -rf "$BK"; mkdir -p "$BK/files"
-  for n in oneall launch.sh VERSION config.json icon.png icon_update.png README.md RAM_ZRAM.md Makefile install.sh uninstall.sh joymap.conf.example ota.conf.example wifi.conf.example scripts assets src; do
+  for n in oneall launch.sh VERSION config.json icon.png icon_update.png README.md RAM_ZRAM.md Makefile install.sh uninstall.sh joymap.conf.example ota.conf.example wifi.conf.example scripts assets src dongho; do
     [ -e "$APP_DIR/$n" ] && cp -a "$APP_DIR/$n" "$BK/files/$n"; done
   echo "$OLD" > "$BK/from_version"
   echo "$NEW" > "$OTA/pending"
