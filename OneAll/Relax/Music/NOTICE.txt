@@ -1,0 +1,10 @@
+Nghe nhac - thanh phan di kem (One All v2.0.7)
+
+1. Chu de man hinh Dang phat (skins/) va danh sach dai radio quoc te (stations/):
+   di kem theo giay phep MIT, xem LICENSE_MIT.txt (giu nguyen dong ban quyen trong file do).
+2. bin/yt-dlp: yt-dlp ban Python thuan, giay phep Unlicense (https://github.com/yt-dlp/yt-dlp).
+   Dung de tim/phat SoundCloud va YouTube Music. Cap nhat bang Cai dat > Cap nhat yt-dlp (tai ve data/bin/yt-dlp).
+3. Danh sach dai Viet Nam khong ghi cung trong ma nguon: tai tu radio-browser.info luc chay.
+   Them dai cua ban: data/radio_user.txt, moi dong  Ten dai | https://link-luong
+4. Spotify khong nhung duoc (can chuong trinh rieng va tai khoan Premium). Muc "Spotify" tren man hinh chinh
+   chi mo Cau2abc Music neu da cai (Apps/Music_Cau2abc hoac Relax/Music_Cau2abc).
