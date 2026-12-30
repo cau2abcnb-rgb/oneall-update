@@ -1,0 +1,11 @@
+# One All - cấu hình Wi-Fi (tùy chọn). Đổi tên thành wifi.conf để dùng.
+# Chỉ cần khi firmware của bạn KHÔNG bật/tắt Wi-Fi được bằng cách mặc định (ip link + wpa_supplicant).
+# Tên giao diện (mặc định tự tìm, thường là wlan0):
+#WIFI_IFACE=wlan0
+# Lệnh riêng để BẬT/TẮT. Sau lệnh, One All vẫn đọc lại trạng thái thật để xác nhận:
+#WIFI_ON_CMD="/etc/init.d/wpa_supplicant start"
+#WIFI_OFF_CMD="/etc/init.d/wpa_supplicant stop; ip link set wlan0 down"
+# Nếu Wi-Fi tắt hẳn làm mất giao diện wlan0, tên module driver cần nạp lại:
+#WIFI_MODULE=8723ds
+# File cấu hình mạng đã lưu cho wpa_supplicant (mặc định tự dò vài vị trí quen thuộc):
+#WIFI_WPA_CONF=/etc/wifi/wpa_supplicant.conf
