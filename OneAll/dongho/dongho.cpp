@@ -1,7 +1,8 @@
 // dongho - màn hình chờ + khóa cho menu máy (vẽ thẳng /dev/fb0).
-// Menu máy: 10s không bấm -> đồng hồ mờ. Nút nguồn -> khóa. Giữ START 3s -> mở khóa.
+// Menu máy: 10s không bấm -> đồng hồ mờ. Nút nguồn (mọi nơi) -> khóa. Giữ START 3s -> mở khóa.
 #define STB_TRUETYPE_IMPLEMENTATION
 #include "clockface.hpp"
+#include "sleep.hpp"
 #include <dirent.h>
 #include <fcntl.h>
 #include <linux/fb.h>
@@ -49,8 +50,53 @@ static pid_t find_proc(const char *name) {
     FILE *f = fopen(p, "r"); if (!f) continue;
     if (fgets(b, sizeof b, f)) { b[strcspn(b, "\n")] = 0; if (!strcmp(b, name)) r = pid; }
     fclose(f);
+    if (!r) {   // có firmware chạy chương trình qua tên khác: so thêm tên file trong cmdline
+      snprintf(p, sizeof p, "/proc/%d/cmdline", pid); char c[256] = "";
+      if ((f = fopen(p, "r"))) {
+        size_t n = fread(c, 1, sizeof c - 1, f); c[n] = 0; fclose(f);
+        const char *s = strrchr(c, '/'); if (!strcmp(s ? s + 1 : c, name)) r = pid;
+      }
+    }
   }
   closedir(d); return r;
+}
+// ---- tạm dừng mọi chương trình đang giữ màn hình (game, app) khi khóa
+#define STOPFILE "/tmp/oneall_dongho.stopped"
+#define NSTOP 64
+static pid_t held[NSTOP]; static int nheld;
+static int is_screen(const char *p) {
+  return !strcmp(p, "/dev/fb0") || !strncmp(p, "/dev/mali", 9) || !strncmp(p, "/dev/pvr", 8) || !strncmp(p, "/dev/dri/", 9);
+}
+static void stop_screen_apps(void) {
+  // dịch vụ hệ thống: không được dừng (dừng trình đọc nút thì không mở khóa được)
+  static const char *keep[] = {"trimui_inputd", "keymon", "hardwareservice", "trimui_scened", "trimui_btmanager", "dongho"};
+  DIR *d = opendir("/proc"); if (!d) return;
+  struct dirent *e; nheld = 0;
+  while (nheld < NSTOP && (e = readdir(d))) {
+    pid_t pid = atoi(e->d_name); if (pid <= 1 || pid == getpid()) continue;
+    char p[320], name[32] = ""; snprintf(p, sizeof p, "/proc/%d/comm", (int)pid);
+    FILE *f = fopen(p, "r"); if (!f) continue;
+    if (fgets(name, sizeof name, f)) name[strcspn(name, "\n")] = 0;
+    fclose(f);
+    int skip = 0; for (const char *k : keep) if (!strncmp(name, k, 15)) skip = 1;
+    if (skip) continue;
+    snprintf(p, sizeof p, "/proc/%d/fd", (int)pid);
+    DIR *fdir = opendir(p); if (!fdir) continue;
+    struct dirent *x;
+    while ((x = readdir(fdir))) {
+      char l[320], to[128]; snprintf(l, sizeof l, "/proc/%d/fd/%s", (int)pid, x->d_name);
+      ssize_t n = readlink(l, to, sizeof to - 1); if (n <= 0) continue;
+      to[n] = 0;
+      if (is_screen(to)) { if (!kill(pid, SIGSTOP)) { held[nheld++] = pid; fprintf(stderr, "dung %s (%d)\n", name, (int)pid); } break; }
+    }
+    closedir(fdir);
+  }
+  closedir(d);
+  FILE *f = fopen(STOPFILE, "w"); if (f) { for (int i = 0; i < nheld; i++) fprintf(f, "%d\n", (int)held[i]); fclose(f); }
+}
+static void resume_screen_apps(void) {
+  for (int i = 0; i < nheld; i++) kill(held[i], SIGCONT);
+  nheld = 0; unlink(STOPFILE);
 }
 // ---- nút bấm
 static int fds[NDEV], ispower[NDEV], grabbed[NDEV];
@@ -93,7 +139,7 @@ int main(void) {
   if (fb == MAP_FAILED || !saved || !canvas) return 3;
   signal(SIGTERM, on_sig); signal(SIGINT, on_sig); signal(SIGHUP, on_sig);
   for (int i = 0; i < NDEV; i++) fds[i] = -1;
-  int show = 0, locked = 0, leaving = 0, bright = -1, bg = 0, style = 0, pwr_armed = 0;
+  int show = 0, locked = 0, leaving = 0, asleep = 0, bright = -1, bg = 0, style = 0, pwr_armed = 0;
   pid_t menu = 0, app = 0, chim = 0;
   double last = now_s(), scan = 0, drawn = 0, frame = 0, startAt = 0, pwrAt = 0;
   while (!stop) {
@@ -101,18 +147,21 @@ int main(void) {
     if (!show && t >= scan) {
       scan = t + 1; if (!access("off", F_OK)) break;
       open_inputs();
-      pid_t m = find_proc("MainUI"); if (m && !menu) last = t; menu = m;
-      app = find_proc("oneall");
-      set_grab(0, menu || app);
+      pid_t m = find_proc("MainUI"), a = find_proc("oneall");
+      if (!!m != !!menu || !!a != !!app) fprintf(stderr, "menu=%d oneall=%d\n", (int)m, (int)a);
+      if (m && !menu) last = t;
+      menu = m; app = a;
+      set_grab(0, 1);   // giữ nút nguồn ở mọi nơi
     }
-    int wake = 0, lock = 0, dstyle = 0, dbg = 0;
+    int wake = 0, lock = 0, dstyle = 0, dbg = 0, pressed = 0;
     for (int i = 0; i < NDEV; i++) {
       struct input_event e; if (fds[i] < 0) continue;
       while (read(fds[i], &e, sizeof e) == (ssize_t)sizeof e) {
         if (e.type != EV_KEY && !(e.type == EV_ABS && (e.code == ABS_HAT0X || e.code == ABS_HAT0Y))) continue;
         last = t;
+        if (e.value) pressed = 1;
         if (e.type == EV_KEY && e.code == KEY_POWER) {
-          if (e.value == 1) { pwr_armed = grabbed[i]; pwrAt = t; }
+          if (e.value == 1) { pwr_armed = grabbed[i]; pwrAt = t; fprintf(stderr, "nguon: menu=%d oneall=%d giu=%d\n", (int)menu, (int)app, grabbed[i]); }
           else if (e.value == 0 && pwr_armed && t - pwrAt < 2) lock = 1;
           continue;
         }
@@ -126,6 +175,7 @@ int main(void) {
     }
     int enter = !show && (lock || (menu && t - last >= 10));
     if (enter) {
+      menu = find_proc("MainUI"); app = find_proc("oneall");
       face.scan("/mnt/SDCARD"); face.loadFont("../assets/DejaVuSans-Bold.ttf"); face.px = canvas;
       FILE *f = fopen("../clock.cfg", "r"); bg = 0; style = 0; if (f) { if (fscanf(f, "%d %d", &bg, &style) < 1) bg = 0; fclose(f); }
       if (bg < 0 || bg >= face.backgrounds()) bg = 0;
@@ -134,12 +184,14 @@ int main(void) {
       if (chim) kill(chim, SIGSTOP);
       if (menu) kill(menu, SIGSTOP);
       if (app) kill(app, SIGSTOP);
+      stop_screen_apps();
       usleep(50000); memcpy(saved, fb, len);
-      bright = disp(0x103, 0); if (bright > 8) disp(0x102, 8);
-      show = 1; locked = lock; leaving = 0; drawn = 0; startAt = 0;
+      bright = disp(0x103, 0); if (bright >= 0) disp(0x102, 8);   // kể cả khi màn hình đang tắt
+      show = 1; asleep = 0; last = t; locked = lock; leaving = 0; drawn = 0; startAt = 0;
       set_grab(1, 1);
       fprintf(stderr, "%s\n", lock ? "khoa" : "cho");
     } else if (show) {
+      if (asleep && pressed) { asleep = 0; if (bright >= 0) disp(0x102, 8); drawn = 0; dstyle = dbg = 0; }
       if (lock && !locked) { locked = 1; drawn = 0; }
       if (dstyle || dbg) {
         int n = face.backgrounds();
@@ -151,18 +203,27 @@ int main(void) {
       double hold = locked && startAt ? (t - startAt) / 3.0 : 0;
       if (hold >= 1) { locked = 0; leaving = 1; startAt = startAt ? startAt : t; }
       if ((!locked && !leaving && wake) || (leaving && !startAt)) {
-        memcpy(fb, saved, len); if (bright > 8) disp(0x102, bright);
+        memcpy(fb, saved, len); if (bright >= 0) disp(0x102, bright);
         set_grab(0, 1);
         if (menu) kill(menu, SIGCONT);
         if (app) kill(app, SIGCONT);
         if (chim) kill(chim, SIGCONT);
+        resume_screen_apps();
         show = 0; leaving = 0; last = t;
+      } else if (!startAt && t - last >= SLEEP_AFTER) {
+        disp(0x102, 0); asleep = 1;
+        fprintf(stderr, "ngu\n");
+        bool ok = !music_running("..") && suspend_device();   // đứng ở đây tới khi bấm nút nguồn
+        fprintf(stderr, ok ? "thuc\n" : "khong ngu duoc, chi tat man hinh\n");
+        last = now_s();
+        if (ok) { asleep = 0; if (bright >= 0) disp(0x102, 8); drawn = 0; }
+      } else if (asleep) {   // màn hình tắt: không vẽ gì cho đỡ tốn pin
       } else if (t - drawn >= (hold > 0 ? 0.1 : 1.0)) { drawn = frame = t; face.draw(bg, style, locked, hold); face.animate(t); present(); }
       else if (t - frame >= 0.08) { frame = t; face.animate(t); present_icons(); }   // ~10 khung/giây
     }
     usleep(show ? 50000 : 100000);
   }
-  if (show) { memcpy(fb, saved, len); if (bright > 8) disp(0x102, bright); if (menu) kill(menu, SIGCONT); if (app) kill(app, SIGCONT); if (chim) kill(chim, SIGCONT); }
+  if (show) { memcpy(fb, saved, len); if (bright >= 0) disp(0x102, bright); if (menu) kill(menu, SIGCONT); if (app) kill(app, SIGCONT); if (chim) kill(chim, SIGCONT); resume_screen_apps(); }
   set_grab(0, 0);
   return 0;
 }

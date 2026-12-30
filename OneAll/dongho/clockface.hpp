@@ -128,43 +128,86 @@ struct Face {
     const char* p = std::strstr(j, "\"daily\":{"); if (p) p = std::strstr(p, key); if (p) p = std::strchr(p, 'T');
     int h, m; return p && std::sscanf(p + 1, "%d:%d", &h, &m) == 2 ? h * 60 + m : fallback;
   }
-  // Chỉ icon động + số nhiệt độ. side = cột bên trái (đồng hồ kim, xếp dọc), ngược lại là hàng ngang phía dưới.
+  static const char* describe(int c) {   // mã thời tiết WMO
+    return c == 0 ? "Trời quang" : c == 1 ? "Ít mây" : c == 2 ? "Mây rải rác" : c == 3 ? "Nhiều mây" : (c == 45 || c == 48) ? "Sương mù"
+         : (c >= 51 && c <= 57) ? "Mưa phùn" : (c == 61 || c == 80) ? "Mưa nhỏ" : (c == 63 || c == 81) ? "Mưa vừa" : (c == 65 || c == 82) ? "Mưa to"
+         : (c == 66 || c == 67) ? "Mưa lạnh" : ((c >= 71 && c <= 77) || c == 85 || c == 86) ? "Có tuyết" : c >= 95 ? "Dông" : "Không rõ";
+  }
+  // như write() nhưng tự thu nhỏ chữ cho vừa bề ngang maxW
+  void fit(const std::string& str, int cx, int base, float size, int maxW, int shade) {
+    if (!hasFont) return;
+    float sc = stbtt_ScaleForPixelHeight(&font, size); double width = 0;
+    for (const char* s = str.c_str(); *s;) { int a, l; stbtt_GetCodepointHMetrics(&font, next(s), &a, &l); width += a * sc; }
+    if (width > maxW) size = static_cast<float>(size * maxW / width);
+    write(str.c_str(), cx, base, size, 0, shade, shade - 15);
+  }
+  static std::string clockText(int min) {
+    char b[8]; std::snprintf(b, sizeof b, "%02u:%02u", static_cast<unsigned>(min / 60) % 24, static_cast<unsigned>(min % 60)); return b;
+  }
+  // Đầy đủ: địa điểm, mô tả, hiện tại, độ ẩm, gió, 3 ngày (nhãn, nhiệt độ, % mưa), mặt trời mọc/lặn.
+  // side = cột bên trái (đồng hồ kim, xếp dọc), ngược lại là khối phía dưới.
   void weather(bool side) {
-    std::string path = app + "/dongho/weather.json"; struct stat st{};
+    const std::string dir = app + "/dongho/"; struct stat st{};
     time_t now = time(nullptr);
-    if (stat(path.c_str(), &st) || now - st.st_mtime > 6 * 3600) return;     // quá cũ thì không hiện
-    tm a{}, b{}; localtime_r(&now, &a); localtime_r(&st.st_mtime, &b); if (a.tm_yday != b.tm_yday) return;
-    char j[4096] = ""; FILE* f = std::fopen(path.c_str(), "r"); if (!f) return;
-    j[std::fread(j, 1, sizeof j - 1, f)] = 0; std::fclose(f);
-    double t, code, day[3], hi[3], lo[3];
-    if (!num(j, "\"current\":{", "\"temperature_2m\":", 0, t) || !num(j, "\"current\":{", "\"weather_code\":", 0, code)) return;
-    for (int i = 0; i < 3; i++)
-      if (!num(j, "\"daily\":{", "\"weather_code\":", i, day[i]) || !num(j, "\"daily\":{", "\"temperature_2m_max\":", i, hi[i]) ||
-          !num(j, "\"daily\":{", "\"temperature_2m_min\":", i, lo[i])) return;
-    const int nowMin = a.tm_hour * 60 + a.tm_min;   // đêm thì trăng thay mặt trời (không có giờ mọc/lặn: coi 6h-18h là ngày)
-    const bool night = nowMin < minutes(j, "\"sunrise\":", 6 * 60) || nowMin >= minutes(j, "\"sunset\":", 18 * 60);
-    char temp[16], range[3][32];
-    std::snprintf(temp, sizeof temp, "%ld°", std::lround(t));
-    for (int i = 0; i < 3; i++) std::snprintf(range[i], sizeof range[i], "%ld–%ld°", std::lround(lo[i]), std::lround(hi[i]));
-    if (side) {   // hiện tại ở trên; hôm nay, mai, mốt xếp từ trên xuống
-      icon(125, 250, 150, static_cast<int>(code), night);
-      write(temp, 125, 400, 90.f, 0, 215, 190);
-      rect(75, 430, 100, 2, 0x30363E);
+    tm a{}, b{}; localtime_r(&now, &a);
+    const bool have = !stat((dir + "weather.json").c_str(), &st);
+    if (have) localtime_r(&st.st_mtime, &b);
+    char j[4096] = "";
+    if (have && a.tm_yday == b.tm_yday) if (FILE* f = std::fopen((dir + "weather.json").c_str(), "r")) { j[std::fread(j, 1, sizeof j - 1, f)] = 0; std::fclose(f); }
+    double t = 0, code = 0, day[3], hi[3], lo[3];
+    bool ok = num(j, "\"current\":{", "\"temperature_2m\":", 0, t) && num(j, "\"current\":{", "\"weather_code\":", 0, code);
+    for (int i = 0; ok && i < 3; i++)
+      ok = num(j, "\"daily\":{", "\"weather_code\":", i, day[i]) && num(j, "\"daily\":{", "\"temperature_2m_max\":", i, hi[i]) &&
+           num(j, "\"daily\":{", "\"temperature_2m_min\":", i, lo[i]);
+    if (!ok) { fit("Đang chờ cập nhật thời tiết...", side ? 122 : W / 2, side ? 400 : 650, 26.f, side ? 225 : 600, 150); return; }
+    std::string place;
+    if (FILE* f = std::fopen((dir + "weather.place").c_str(), "r")) { char l[96] = ""; if (std::fgets(l, sizeof l, f)) { l[std::strcspn(l, "\r\n")] = 0; place = l; } std::fclose(f); }
+    const int nowMin = a.tm_hour * 60 + a.tm_min;
+    const int rise = minutes(j, "\"sunrise\":", 6 * 60), set = minutes(j, "\"sunset\":", 18 * 60);
+    const bool night = nowMin < rise || nowMin >= set;
+    std::string desc = describe(static_cast<int>(code));
+    if (now - st.st_mtime > 3600) desc += " · lúc " + clockText(b.tm_hour * 60 + b.tm_min);   // số liệu cũ thì ghi giờ lấy
+    double v;
+    const std::string hum = num(j, "\"current\":{", "\"relative_humidity_2m\":", 0, v) ? "Độ ẩm " + std::to_string(std::lround(v)) + "%" : "Độ ẩm --";
+    const std::string wind = num(j, "\"current\":{", "\"wind_speed_10m\":", 0, v) ? "Gió " + std::to_string(std::lround(v)) + " km/h" : "Gió --";
+    static const char* names[3] = {"Hôm nay", "Ngày mai", "Ngày kia"};
+    std::string range[3], rain[3];
+    for (int i = 0; i < 3; i++) {
+      range[i] = std::to_string(std::lround(lo[i])) + "–" + std::to_string(std::lround(hi[i])) + "°";
+      rain[i] = num(j, "\"daily\":{", "\"precipitation_probability_max\":", i, v) ? "Mưa " + std::to_string(std::lround(v)) + "%" : "Mưa --";
+    }
+    char temp[16]; std::snprintf(temp, sizeof temp, "%ld°", std::lround(t));
+    if (side) {
+      fit(place, 122, 80, 30.f, 225, 215);
+      fit(desc, 122, 112, 24.f, 225, 180);
+      icon(122, 175, 120, static_cast<int>(code), night);
+      write(temp, 122, 300, 84.f, 0, 215, 190);
+      fit(hum, 122, 334, 22.f, 225, 170);
+      fit(wind, 122, 360, 22.f, 225, 170);
+      rect(72, 376, 100, 2, 0x30363E);
       for (int i = 0; i < 3; i++) {
-        const int y = 475 + i * 66;
-        icon(70, y, 62, static_cast<int>(day[i]), false);
-        write(range[i], 162, y + 11, 30.f, 0, i ? 160 : 215, i ? 140 : 190);
+        const int y = 388 + i * 98;
+        fit(names[i], 122, y + 22, 22.f, 225, 170);
+        icon(55, y + 56, 56, static_cast<int>(day[i]), false);
+        fit(range[i], 158, y + 58, 30.f, 130, i ? 160 : 215);
+        fit(rain[i], 158, y + 82, 21.f, 130, 140);
       }
+      fit("Mặt trời mọc " + clockText(rise), 122, 712, 22.f, 225, 170);
+      fit("Mặt trời lặn " + clockText(set), 122, 740, 22.f, 225, 170);
       return;
     }
-    icon(243, 645, 140, static_cast<int>(code), night);   // hiện tại bên trái; hôm nay, mai, mốt từ trái sang phải
-    write(temp, 388, 677, 90.f, 0, 215, 190);
-    rect(478, 595, 2, 100, 0x30363E);
+    fit(place + "  ·  " + desc, W / 2, 576, 30.f, 900, 205);
+    icon(243, 652, 130, static_cast<int>(code), night);
+    write(temp, 388, 682, 90.f, 0, 215, 190);
+    rect(478, 596, 2, 118, 0x30363E);
     for (int i = 0; i < 3; i++) {
-      const int x = 553 + i * 125;
-      icon(x, 625, 74, static_cast<int>(day[i]), false);
-      write(range[i], x, 693, 30.f, 0, i ? 160 : 215, i ? 140 : 190);
+      const int x = 558 + i * 135;
+      fit(names[i], x, 606, 22.f, 125, 170);
+      icon(x, 644, 62, static_cast<int>(day[i]), false);
+      fit(range[i], x, 698, 29.f, 125, i ? 160 : 215);
+      fit(rain[i], x, 722, 21.f, 125, 140);
     }
+    fit(hum + "  ·  " + wind + "  ·  Mặt trời mọc " + clockText(rise) + ", lặn " + clockText(set), W / 2, 748, 22.f, 960, 165);
   }
   void draw(int bg, int style, bool locked, double hold) {     // vẽ phần tĩnh; gọi animate() sau đó để có icon thời tiết
     icons.clear();
@@ -180,7 +223,7 @@ struct Face {
     time_t t = time(nullptr); tm m{}; localtime_r(&t, &m);
     const uint32_t c = 0xAAB4BE, f = 0x78828C, red = 0xB0605A;
     int hm[4] = {m.tm_hour / 10, m.tm_hour % 10, m.tm_min / 10, m.tm_min % 10};
-    int dx = (m.tm_min % 9 - 4) * 6, dy = (m.tm_min % 7 - 3) * 6, cx = W / 2 + dx, cy = H / 2 + dy - (style == 0 || style == 3 ? 50 : 0);
+    int dx = (m.tm_min % 9 - 4) * 6, dy = (m.tm_min % 7 - 3) * 6, cx = W / 2 + dx, cy = H / 2 + dy - (style == 0 || style == 3 ? 72 : 0);
     int dateY = cy + 160;
     if (style == 1) {                                    // đồng hồ kim
       const double pi = 3.14159265358979;
@@ -216,7 +259,7 @@ struct Face {
     if (locked) {
       int lx = W - 90, ly = 30;
       rect(lx + 10, ly, 40, 8, c); rect(lx + 10, ly, 8, 36, c); rect(lx + 42, ly, 8, 36, c); rect(lx, ly + 32, 60, 44, c);
-      if (hold > 0) { rect(W / 2 - 150, H - 30, 300, 10, 0x30343A); rect(W / 2 - 150, H - 30, static_cast<int>(300 * std::min(hold, 1.0)), 10, c); }
+      if (hold > 0) { rect(W / 2 - 150, H - 12, 300, 8, 0x30343A); rect(W / 2 - 150, H - 12, static_cast<int>(300 * std::min(hold, 1.0)), 8, c); }
     }
     for (Icon& k : icons) {   // giữ lại nền dưới icon để mỗi khung hình chỉ phải vẽ lại ô nhỏ này
       k.under.resize(static_cast<size_t>(k.w) * k.h);

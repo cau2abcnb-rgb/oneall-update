@@ -2,6 +2,7 @@
 // Trái/Phải đổi hình nền (nhớ trong clock.cfg); nút khác để thoát.
 #include "ui.hpp"
 #include "../dongho/clockface.hpp"
+#include "../dongho/sleep.hpp"
 #include <fcntl.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
@@ -27,10 +28,15 @@ clk::Face face;
 std::vector<uint32_t> canvas(1024 * 768);
 SDL_Texture* tex = nullptr;                    // giữ giữa các khung hình
 Uint32 staticAt = 0;                           // lúc vẽ phần tĩnh gần nhất; 0 = phải vẽ lại
+Uint32 touchAt = 0, tickAt = 0;                // lần bấm cuối ở màn hình chờ, khung hình cuối
+bool screenOff = false;
+void screenOn() { screenOff = false; dispCall(kSetBr, kDimLevel); staticAt = 0; }
 }  // namespace
 
 void UI::saverStart() {
   saver_ = true;
+  screenOff = false;
+  touchAt = tickAt = SDL_GetTicks();
   staticAt = 0;
   heldDir_ = 0;
   const char* sd = std::getenv("ONEALL_SD");
@@ -48,11 +54,13 @@ void UI::saverStop() {
   if (!saver_) return;
   saver_ = false;
   if (tex) { SDL_DestroyTexture(tex); tex = nullptr; }
-  if (saverBright_ > kDimLevel) dispCall(kSetBr, saverBright_);
+  if (saverBright_ >= 0) dispCall(kSetBr, saverBright_);
   lastInputAt_ = SDL_GetTicks();
 }
 
 void UI::saverAction(int action) {
+  touchAt = SDL_GetTicks();
+  if (screenOff) { screenOn(); return; }     // nút đầu tiên chỉ bật lại màn hình
   if (action >= 1 && action <= 4) {
     if (action <= 2) saverStyle_ = (saverStyle_ + (action == 2 ? 1 : clk::kStyles - 1)) % clk::kStyles;
     else saverBg_ = (saverBg_ + (action == 4 ? 1 : face.backgrounds() - 1)) % face.backgrounds();
@@ -74,6 +82,16 @@ bool UI::saverIdle() {
 }
 
 void UI::drawSaver(const SystemSnapshot& s) {
+  // khung hình cách nhau quá lâu = vừa bị khóa (dongho tạm dừng) hoặc vừa ngủ dậy: đếm lại
+  if (SDL_GetTicks() - tickAt > 2000) { touchAt = SDL_GetTicks(); if (screenOff) screenOn(); }
+  if (SDL_GetTicks() - touchAt >= static_cast<Uint32>(SLEEP_AFTER * 1000)) {
+    dispCall(kSetBr, 0);
+    screenOff = true;
+    if (!music_running(appHome()) && suspend_device()) screenOn();
+    touchAt = SDL_GetTicks();
+  }
+  tickAt = SDL_GetTicks();
+  if (screenOff) { SDL_Delay(100); return; }
   face.px = canvas.data();
   if (!tex) { tex = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, 1024, 768); staticAt = 0; }
   const Uint32 now = SDL_GetTicks();
@@ -94,7 +112,7 @@ void UI::drawSaver(const SystemSnapshot& s) {
   if (s.batteryPct >= 0) text("Pin " + std::to_string(s.batteryPct) + "%", 30, 24, faint, 21);
   if (SDL_GetTicks() - lastInputAt_ < kIdleMs + 5000) {
     std::string h = "Lên/Xuống: kiểu đồng hồ     Trái/Phải: hình nền     Nút khác: quay lại";
-    text(h, 512 - textWidth(h, 16) / 2, 728, faint, 16);
+    text(h, 512 - textWidth(h, 16) / 2, 6, faint, 16);
   }
   SDL_RenderPresent(renderer_);
   SDL_Delay(80);   // ~12 khung/giây cho icon động

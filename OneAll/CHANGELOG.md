@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.9.4
+- Khóa màn hình ở mọi nơi (menu máy, Apps, trong game): bấm nhanh nút nguồn, giữ START 3 giây để mở. Game/app đang giữ màn hình được tạm dừng.
+- Màn hình chờ/khóa không bấm 15 giây thì tắt màn hình và cho máy ngủ (đang chạy nhạc nền: chỉ tắt màn hình). Đồng hồ chờ trong One All cũng vậy.
+- Thời tiết đầy đủ: địa điểm, mô tả, độ ẩm, gió, 3 ngày có nhãn và % mưa, giờ mặt trời mọc/lặn; tải lại sau khi máy thức dậy.
+- Cập nhật xong, chương trình khóa bản cũ tự được thay (chưa thử trên máy thật).
+
 ## v2.9.3
 - Màn hình chờ/khóa: thời tiết hiện bằng icon động (nắng, trăng sao, mây, sương mù, mưa phùn, mưa, mưa rào, tuyết, dông) và số nhiệt độ; bỏ tên nơi, chữ mô tả và % mưa.
 - Icon lớn là thời tiết lúc này (đêm thì trăng thay mặt trời, theo giờ mọc/lặn); 3 icon nhỏ là hôm nay, mai, mốt.

@@ -18,10 +18,11 @@ while [ ! -f off ]; do
     a=$(sed -n 's/^LAT=//p' $c | tr -cd '0-9.-'); b=$(sed -n 's/^LON=//p' $c | tr -cd '0-9.-'); n=$(sed -n 's/^NAME=//p' $c | tr -d '\r')
     [ -n "$a" ] && [ -n "$b" ] && LAT=$a && LON=$b && NAME=${n:-$NAME}
   fi
-  u="https://api.open-meteo.com/v1/forecast?latitude=$LAT&longitude=$LON&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&timezone=auto&forecast_days=3"
+  u="https://api.open-meteo.com/v1/forecast?latitude=$LAT&longitude=$LON&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&timezone=auto&forecast_days=3"
   if curl -fsS --max-time 30 -o weather.tmp "$u" 2>weather.log || curl -fsS --max-time 30 --cacert ../assets/cacert.pem -o weather.tmp "$u" 2>>weather.log || wget -q -T 30 -O weather.tmp "$u" 2>>weather.log; then
-    echo "$NAME" > weather.place; mv -f weather.tmp weather.json; wait=180
-  else wait=12; fi
+    echo "$NAME" > weather.place; mv -f weather.tmp weather.json; wait=1800
+  else wait=120; fi
   # chờ 30 phút (lỗi: 2 phút), đổi khu vực trong Cài đặt thì tải lại ngay
-  i=0; while [ $i -lt $wait ] && [ "$(cksum $c 2>/dev/null)" = "$sum" ]; do sleep 10; i=$((i+1)); done
+  # tính theo đồng hồ thật: máy ngủ dậy quá hạn thì tải lại trong khoảng 10 giây
+  t0=$(date +%s); while [ $(($(date +%s) - t0)) -lt $wait ] && [ "$(cksum $c 2>/dev/null)" = "$sum" ]; do sleep 10; done
 done
