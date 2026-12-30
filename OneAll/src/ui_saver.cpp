@@ -44,7 +44,8 @@ void UI::saverStart() {
   face.app = appHome();
   face.scan(sd && *sd ? sd : "/mnt/SDCARD");
   std::ifstream f(cfgPath());
-  if (!(f >> saverBg_) || saverBg_ < 0 || saverBg_ >= face.backgrounds()) saverBg_ = 0;
+  if (!(f >> saverBg_)) saverBg_ = face.defaultBg();
+  if (saverBg_ < 0 || saverBg_ >= face.backgrounds()) saverBg_ = 0;
   if (!(f >> saverStyle_) || saverStyle_ < 0 || saverStyle_ >= clk::kStyles) saverStyle_ = 0;
   saverBright_ = dispCall(kGetBr, 0);
   if (saverBright_ > kDimLevel) dispCall(kSetBr, kDimLevel);

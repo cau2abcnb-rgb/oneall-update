@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.9.6
+- Thêm 5 hình nền có sẵn cho màn hình khóa/chờ (assets/wallpapers), đổi bằng ◄ ►; ảnh riêng để trong <thẻ SD>/Pictures.
+- Ảnh nền sáng hơn (60%).
+- Sửa lỗi 2.9.5: khi khóa, màn hình khóa có thể hiện trễ 1 giây và trạng thái giữ START không được đặt lại.
+
+## v2.9.5
+- Menu máy (không cần mở One All): 10 giây không bấm là khóa, hiện đồng hồ và đầy đủ thời tiết; giữ START 3 giây để mở.
+- Màn hình khóa có dòng hướng dẫn mở khóa; D-pad vẫn đổi được kiểu đồng hồ và hình nền (chưa thử trên máy thật).
+
 ## v2.9.4
 - Khóa màn hình ở mọi nơi (menu máy, Apps, trong game): bấm nhanh nút nguồn, giữ START 3 giây để mở. Game/app đang giữ màn hình được tạm dừng.
 - Màn hình chờ/khóa không bấm 15 giây thì tắt màn hình và cho máy ngủ (đang chạy nhạc nền: chỉ tắt màn hình). Đồng hồ chờ trong One All cũng vậy.

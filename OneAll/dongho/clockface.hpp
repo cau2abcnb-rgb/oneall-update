@@ -22,9 +22,8 @@ struct Face {
   std::vector<std::string> pics;
   std::string loaded; oneall::Image img;
   uint32_t* px = nullptr; int W = 1024, H = 768;
-  void scan(const std::string& sd) {
-    pics.clear(); loaded.clear();
-    std::string dir = sd + "/Pictures";
+  void addPictures(const std::string& dir) {
+    const size_t first = pics.size();
     if (DIR* d = opendir(dir.c_str())) {
       while (dirent* e = readdir(d)) {
         std::string n = e->d_name; size_t k = n.rfind('.');
@@ -34,9 +33,15 @@ struct Face {
       }
       closedir(d);
     }
-    std::sort(pics.begin(), pics.end());
+    std::sort(pics.begin() + first, pics.end());
+  }
+  void scan(const std::string& sd) {   // ảnh của người dùng trước, rồi ảnh đi kèm One All
+    pics.clear(); loaded.clear();
+    addPictures(sd + "/Pictures");
+    addPictures(app + "/assets/wallpapers");
   }
   int backgrounds() const { return 3 + static_cast<int>(pics.size()); }
+  int defaultBg() const { return pics.empty() ? 0 : 3; }
   std::vector<unsigned char> ttf; stbtt_fontinfo font{}; bool hasFont = false;
   void loadFont(const std::string& path) {
     if (hasFont) return;
@@ -217,9 +222,10 @@ struct Face {
     if (bg >= 3 && bg < backgrounds()) {
       const std::string& p = pics[bg - 3];
       if (p != loaded) { std::string err; img = oneall::Image(); oneall::loadBackgroundFile(p, W, H, img, err); loaded = p; }
-      if (img.w == W && img.h == H)   // làm mờ còn 40%
-        for (size_t i = 0; i < static_cast<size_t>(W) * H; i++) { const uint8_t* s = &img.rgba[i * 4]; px[i] = 0xFF000000u | (s[0] * 2 / 5) << 16 | (s[1] * 2 / 5) << 8 | (s[2] * 2 / 5); }
+      if (img.w == W && img.h == H)   // làm mờ còn 60%
+        for (size_t i = 0; i < static_cast<size_t>(W) * H; i++) { const uint8_t* s = &img.rgba[i * 4]; px[i] = 0xFF000000u | (s[0] * 3 / 5) << 16 | (s[1] * 3 / 5) << 8 | (s[2] * 3 / 5); }
     }
+    if (locked) write("Giữ START 3 giây để mở khóa  ·  ◄ ► đổi hình nền", W / 2, 34, 22.f, 0, 150, 135);
     time_t t = time(nullptr); tm m{}; localtime_r(&t, &m);
     const uint32_t c = 0xAAB4BE, f = 0x78828C, red = 0xB0605A;
     int hm[4] = {m.tm_hour / 10, m.tm_hour % 10, m.tm_min / 10, m.tm_min % 10};

@@ -1,5 +1,5 @@
 // dongho - màn hình chờ + khóa cho menu máy (vẽ thẳng /dev/fb0).
-// Menu máy: 10s không bấm -> đồng hồ mờ. Nút nguồn (mọi nơi) -> khóa. Giữ START 3s -> mở khóa.
+// Menu máy: 10s không bấm -> khóa, hiện đồng hồ và thời tiết. Nút nguồn (mọi nơi) -> khóa. Giữ START 3s -> mở khóa.
 #define STB_TRUETYPE_IMPLEMENTATION
 #include "clockface.hpp"
 #include "sleep.hpp"
@@ -169,7 +169,7 @@ int main(void) {
         int dv = 0, dh = 0;   // D-pad
         if (e.type == EV_ABS) { if (e.code == ABS_HAT0X) dh = e.value; else dv = e.value; }
         else if (e.code >= BTN_DPAD_UP && e.code <= BTN_DPAD_RIGHT) { if (e.value == 1) { if (e.code <= BTN_DPAD_DOWN) dv = e.code == BTN_DPAD_UP ? -1 : 1; else dh = e.code == BTN_DPAD_LEFT ? -1 : 1; } }
-        if (e.type == EV_ABS || (e.code >= BTN_DPAD_UP && e.code <= BTN_DPAD_RIGHT)) { if (show && !locked) { dstyle += dv; dbg += dh; } continue; }
+        if (e.type == EV_ABS || (e.code >= BTN_DPAD_UP && e.code <= BTN_DPAD_RIGHT)) { if (show) { dstyle += dv; dbg += dh; } continue; }
         if (show && e.value == 0) wake = 1;   // thoát khi nhả nút, để menu không nhận nhầm
       }
     }
@@ -177,7 +177,8 @@ int main(void) {
     if (enter) {
       menu = find_proc("MainUI"); app = find_proc("oneall");
       face.scan("/mnt/SDCARD"); face.loadFont("../assets/DejaVuSans-Bold.ttf"); face.px = canvas;
-      FILE *f = fopen("../clock.cfg", "r"); bg = 0; style = 0; if (f) { if (fscanf(f, "%d %d", &bg, &style) < 1) bg = 0; fclose(f); }
+      FILE *f = fopen("../clock.cfg", "r"); bg = -1; style = 0; if (f) { if (fscanf(f, "%d %d", &bg, &style) < 1) bg = -1; fclose(f); }
+      if (bg == -1) bg = face.defaultBg();   // chưa chọn lần nào: dùng ảnh đầu tiên
       if (bg < 0 || bg >= face.backgrounds()) bg = 0;
       if (style < 0 || style >= clk::kStyles) style = 0;
       chim = find_proc("chimbay");
@@ -187,9 +188,9 @@ int main(void) {
       stop_screen_apps();
       usleep(50000); memcpy(saved, fb, len);
       bright = disp(0x103, 0); if (bright >= 0) disp(0x102, 8);   // kể cả khi màn hình đang tắt
-      show = 1; asleep = 0; last = t; locked = lock; leaving = 0; drawn = 0; startAt = 0;
+      show = 1; asleep = 0; last = t; locked = 1; leaving = 0; drawn = 0; startAt = 0;   // đứng yên 10s ở menu máy cũng là khóa luôn
       set_grab(1, 1);
-      fprintf(stderr, "%s\n", lock ? "khoa" : "cho");
+      fprintf(stderr, "%s\n", lock ? "khoa (nut nguon)" : "khoa (10s)");
     } else if (show) {
       if (asleep && pressed) { asleep = 0; if (bright >= 0) disp(0x102, 8); drawn = 0; dstyle = dbg = 0; }
       if (lock && !locked) { locked = 1; drawn = 0; }
