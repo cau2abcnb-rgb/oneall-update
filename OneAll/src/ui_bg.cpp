@@ -1,11 +1,11 @@
 // Icon nguồn (icons/), ảnh nền và hộp chọn ảnh nền (v1.3.0).
 // Các hàm thành viên của UI, tách riêng khỏi ui.cpp cho dễ đọc.
+#include <sys/stat.h>
 #include <fstream>
 #include "ui.hpp"
 #include "theme.hpp"
 #include "imagefile.hpp"
 #include <dirent.h>
-#include <sys/stat.h>
 #include <unistd.h>
 #include <algorithm>
 #include <cctype>
@@ -147,33 +147,53 @@ void UI::clearBackground() {
   setToast("Đã gỡ ảnh nền, dùng nền mặc định");
 }
 
-// Duyệt thẻ SD: thư mục (đường dẫn kết thúc bằng '/') xếp trước, rồi ảnh JPG/PNG.
-void UI::loadBgDir() {
-  bgList_.clear();
-  bgCursor_ = 0;
-  bgScroll_ = 0;
-  DIR* dp = opendir(bgDir_.c_str());
-  if (!dp) { setToast("Không mở được thư mục (kiểm tra thẻ SD)", 5000); return; }
-  std::vector<std::string> dirs, files;
-  while (dirent* e = readdir(dp)) {
-    if (e->d_name[0] == '.') continue;
-    const std::string full = bgDir_ + "/" + e->d_name;
-    struct stat st;
-    if (stat(full.c_str(), &st) != 0) continue;
-    if (S_ISDIR(st.st_mode)) dirs.push_back(full + "/");
-    else if (isImageFile(e->d_name)) files.push_back(full);
+// Quét Pictures, Imgs, Screenshots (một cấp, JPG/PNG) trên thẻ SD.
+void UI::listLockDir(const std::string& at) {
+  const std::string dir = at.empty() ? sdRootDir() : at;
+  lockDir_ = dir; bgList_.clear(); bgCursor_ = bgScroll_ = 0; bgPick_ = true;
+  const std::string root = sdRootDir();
+  std::vector<std::string> dirs, pics;
+  if (DIR* dp = opendir(dir.c_str())) {
+    while (dirent* e = readdir(dp)) {
+      if (e->d_name[0] == '.') continue;
+      const std::string p = dir + "/" + e->d_name; struct stat st{};
+      if (stat(p.c_str(), &st)) continue;
+      if (S_ISDIR(st.st_mode)) dirs.push_back(p + "/");
+      else if (isImageFile(e->d_name)) pics.push_back(p);
+    }
+    closedir(dp);
   }
-  closedir(dp);
-  std::sort(dirs.begin(), dirs.end());
-  std::sort(files.begin(), files.end());
-  bgList_ = dirs;
-  bgList_.insert(bgList_.end(), files.begin(), files.end());
+  std::sort(dirs.begin(), dirs.end()); std::sort(pics.begin(), pics.end());
+  if (dir != root) bgList_.push_back(dir.substr(0, dir.find_last_of('/')) + "/../");   // lên một cấp
+  bgList_.insert(bgList_.end(), dirs.begin(), dirs.end());
+  bgList_.insert(bgList_.end(), pics.begin(), pics.end());
 }
 
 void UI::openBgPicker() {
-  bgDir_ = sdRootDir();
-  loadBgDir();
+  bgList_.clear();
+  const char* dirs[] = {"Pictures", "Imgs", "Screenshots", "Wallpapers", "."};
+  const std::string root = sdRootDir();
+  for (const char* d : dirs) {
+    const std::string dir = std::string(d) == "." ? root : root + "/" + d;
+    DIR* dp = opendir(dir.c_str());
+    if (!dp) continue;
+    std::vector<std::string> names;
+    while (dirent* e = readdir(dp)) {
+      if (e->d_name[0] == '.') continue;
+      if (isImageFile(e->d_name)) names.push_back(e->d_name);
+    }
+    closedir(dp);
+    std::sort(names.begin(), names.end());
+    for (const auto& n : names) {
+      if (bgList_.size() >= 400) break;
+      bgList_.push_back(dir + "/" + n);
+    }
+  }
   bgPick_ = true;
+  bgCursor_ = 0;
+  bgScroll_ = 0;
+  for (size_t i = 0; i < bgList_.size(); ++i)
+    if (bgList_[i] == bgPath_) { bgCursor_ = static_cast<int>(i) + 1; break; }
 }
 
 void UI::drawBgPicker() {
@@ -184,7 +204,7 @@ void UI::drawBgPicker() {
   panel(box, 22, TH.modal);
   if (ringDialogs_ && ringStyle_ > 0) drawRing(box, 22, ringStyle_, 13, 0.8, true);
   text(lockPick_ ? "HÌNH NỀN MÀN HÌNH KHÓA" : "CHỌN ẢNH NỀN", box.x + 28, box.y + 22, TH.accent, 23);
-  text("Mở thư mục trên thẻ SD rồi chọn ảnh JPG/PNG", box.x + 28, box.y + 56, TH.text2, 15);
+  text("Mở thư mục trên thẻ SD rồi chọn ảnh JPG / PNG", box.x + 28, box.y + 56, TH.text2, 15);
 
   const int n = static_cast<int>(bgList_.size()) + 1;  // mục 0 = gỡ ảnh nền
   const int rows = 8, rh = 44;
@@ -203,8 +223,12 @@ void UI::drawBgPicker() {
       current = bgPath_.empty();
     } else {
       const std::string& p = bgList_[idx - 1];
-      label = p.substr(p.find_last_of('/', p.size() - 2) + 1);
-      if (p.back() == '/') label = "> " + label;
+      label = p.size() > root.size() + 1 ? p.substr(root.size() + 1) : p;
+      if (lockPick_) {
+        if (p.size() > 3 && p.compare(p.size() - 4, 4, "/../") == 0) label = "↑  Lên thư mục trên";
+        else if (p.back() == '/') { const std::string d = p.substr(0, p.size() - 1); label = "[Thư mục]  " + d.substr(d.find_last_of('/') + 1); }
+        else label = p.substr(p.find_last_of('/') + 1);
+      }
       current = p == bgPath_;
     }
     if (lockPick_) {   // đánh dấu ảnh khóa đang dùng
@@ -215,27 +239,21 @@ void UI::drawBgPicker() {
     if (current) text("● đang dùng", r.x + r.w - 150, r.y + 11, TH.good, 15);
   }
   if (bgList_.empty())
-    text("Thư mục này chưa có ảnh JPG/PNG.", box.x + 28, box.y + 130, TH.warn, 16);
-  text("A  Mở / Đặt ảnh     B  Quay lại     Lên/Xuống  Chọn", box.x + 28, box.y + box.h - 38, TH.muted, 15);
+    text("Chưa có ảnh nào. Chép ảnh JPG/PNG vào Pictures trên thẻ SD rồi mở lại.", box.x + 28, box.y + 130, TH.warn, 16);
+  text("A  Đặt ảnh     B  Hủy     Lên/Xuống  Chọn", box.x + 28, box.y + box.h - 38, TH.muted, 15);
 }
 
 void UI::bgPickerAction(int action) {
-  if (action == 5 && bgCursor_ > 0 && bgList_[bgCursor_ - 1].back() == '/') {   // A trên thư mục: mở
-    bgDir_ = bgList_[bgCursor_ - 1];
-    bgDir_.pop_back();
-    loadBgDir();
-    return;
-  }
-  if (action == 6 && bgDir_ != sdRootDir()) {   // B: lên một cấp
-    bgDir_.erase(bgDir_.find_last_of('/'));
-    loadBgDir();
-    return;
-  }
   if (lockPick_ && action == 5) {   // A: đặt ảnh cho màn hình chờ/khóa
     const std::string conf = appHome() + "/lockbg.conf";
     if (bgCursor_ == 0) { std::remove(conf.c_str()); std::remove((appHome() + "/clock.cfg").c_str()); }
     else {
       Image im; std::string err; const std::string p = bgList_[bgCursor_ - 1];
+      if (p.back() == '/') {   // thư mục
+        std::string d = p.substr(0, p.size() - 1);
+        if (d.size() > 3 && d.compare(d.size() - 3, 3, "/..") == 0) d.erase(d.size() - 3);
+        listLockDir(d); return;
+      }
       if (!loadBackgroundFile(p, kBgW, kBgH, im, err)) { setToast("Không đọc được ảnh: " + err, 5000); return; }
       int bg = 3, style = 0; { std::ifstream f(appHome() + "/clock.cfg"); f >> bg >> style; }
       std::ofstream(conf) << p << '\n';

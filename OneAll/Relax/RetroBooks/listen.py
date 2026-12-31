@@ -1,5 +1,5 @@
 """Nghe truyện offline: đọc từng câu bằng giọng VITS (sherpa-onnx), tô chữ đang đọc."""
-import array, ctypes, json, os, re, subprocess, sys, threading, time
+import array, ctypes, json, os, re, subprocess, sys, threading, time, wave
 import sdl2, ios
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -167,6 +167,14 @@ def serve():
                 vol = (conf["volume"] + 1) / 4 * 32767
                 pcm = array.array("h", [int(max(-1.0, min(1.0, x)) * vol) for x in samples]).tobytes()
                 sdl2.SDL_QueueAudio(dev, pcm, len(pcm))
+                try:                 # bản WAV của câu đang đọc, để phần chiếu tivi phát tiếng
+                    with wave.open(os.path.join(DATA, "listen.wav.tmp"), "wb") as w:
+                        w.setnchannels(1); w.setsampwidth(2); w.setframerate(r)
+                        w.writeframes(array.array("h", [int(max(-1.0, min(1.0, x)) * 32767) for x in samples]).tobytes())
+                    os.replace(os.path.join(DATA, "listen.wav.tmp"), os.path.join(DATA, "listen.wav"))
+                    st["audio"] = "%d-%d" % (int(began), i)
+                except OSError:
+                    pass
                 playing, total = i, len(pcm)
         if dev:
             sdl2.SDL_PauseAudioDevice(dev, int(st["paused"]))

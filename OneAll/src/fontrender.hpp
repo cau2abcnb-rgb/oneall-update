@@ -39,6 +39,7 @@ class FontFace {
     return true;
   }
   bool ok() const { return !data_.empty(); }
+  bool has(int cp) const { return ok() && stbtt_FindGlyphIndex(&info_, cp) != 0; }
   // px > 0: do/ve o dung co chu px (khong phu thuoc co chu luc nap); px = 0: co chu luc nap
   int width(const std::string& utf8, float px = 0) const { if (!ok()) return 0; float sc = scaleFor(px); float w = 0; for (int cp : decode(utf8)) w += advance(cp, sc); return (int)std::ceil(w); }
   void copyFrom(const FontFace& o, float px) { data_ = o.data_; if (!data_.empty()) { stbtt_InitFont(&info_, data_.data(), stbtt_GetFontOffsetForIndex(data_.data(), 0)); scale_ = stbtt_ScaleForMappingEmToPixels(&info_, px); int a,d,g; stbtt_GetFontVMetrics(&info_, &a,&d,&g); ascent_=(int)std::lround(a*scale_); descent_=(int)std::lround(d*scale_);} }

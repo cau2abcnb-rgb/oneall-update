@@ -13,7 +13,7 @@ static inline bool pid_alive(const std::string &path) {
   return n == 1 && pid > 1 && !kill(pid, 0);
 }
 static inline bool music_running(const std::string &appDir) {
-  return pid_alive(appDir + "/Relax/Music/data/player.pid") || pid_alive(appDir + "/Relax/RetroBooks/data/listen.pid");
+  return pid_alive(appDir + "/Relax/Music/data/player.pid") || pid_alive(appDir + "/Relax/RetroBooks/data/listen.pid") || pid_alive(appDir + "/cast/cast.pid");
 }
 // ghi "mem" sẽ đứng ở đây tới khi máy thức; false = kernel không cho ngủ
 static inline bool suspend_device(void) {

@@ -29,6 +29,26 @@ bool verGt(const std::string&a,const std::string&b){
 std::string shortName(const std::string&s,size_t n=34){if(s.size()<=n)return s;size_t c=n-3;while(c>0&&(static_cast<unsigned char>(s[c])&0xC0)==0x80)--c;return s.substr(0,c)+"...";}
 }
 UI::UI(){loadSettings();}UI::~UI(){close();}
+// Phông dùng được phải có đủ chữ tiếng Việt.
+static bool viFont(const std::string&p){FontFace f;return f.load(p,21)&&f.has(0x1EC7)&&f.has(0x1B0)&&f.has(0x110);}
+std::vector<std::pair<std::string,std::string>> UI::fontList()const{
+  std::vector<std::pair<std::string,std::string>> v{{"DejaVu Thường",""}};
+  const std::string bold=appHome()+"/assets/DejaVuSans-Bold.ttf",cond=appHome()+"/Relax/RetroBooks/font.ttf";
+  if(viFont(bold))v.push_back({"DejaVu Đậm",bold});
+  if(viFont(cond))v.push_back({"DejaVu Hẹp",cond});
+  const char*sd=std::getenv("ONEALL_SD");const std::string dir=std::string(sd?sd:"/mnt/SDCARD")+"/Fonts";
+  std::vector<std::string> user;
+  if(DIR*d=opendir(dir.c_str())){while(dirent*e=readdir(d)){const std::string n=e->d_name;if(n.size()>4&&n[0]!='.'&&(n.substr(n.size()-4)==".ttf"||n.substr(n.size()-4)==".TTF")&&viFont(dir+"/"+n))user.push_back(n);}closedir(d);}
+  std::sort(user.begin(),user.end());for(const auto&n:user)v.push_back({n.substr(0,n.size()-4),dir+"/"+n});
+  return v;
+}
+void UI::applyFont(){
+  std::vector<std::string> paths;if(!fontPath_.empty()&&viFont(fontPath_))paths.push_back(fontPath_);
+  paths.push_back(appHome()+"/assets/DejaVuSans.ttf");
+  for(const char*p:{"/usr/trimui/res/DejaVuSans.ttf","/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf","/usr/share/fonts/TTF/DejaVuSans.ttf","/usr/share/fonts/dejavu/DejaVuSans.ttf","/mnt/SDCARD/Apps/ONE_ALL/assets/DejaVuSans.ttf"})paths.push_back(p);
+  for(const auto&p:paths)if(font_.load(p,21)){smallFont_.copyFrom(font_,16);largeFont_.copyFrom(font_,30);std::fprintf(stderr,"Font: %s\n",p.c_str());break;}
+  clearTextCache();
+}
 bool UI::open(){
   if(window_)return true;
   if(SDL_InitSubSystem(SDL_INIT_VIDEO|SDL_INIT_EVENTS)!=0){setToast(SDL_GetError());std::fprintf(stderr,"SDL_Init: %s\n",SDL_GetError());return false;}
@@ -38,10 +58,7 @@ bool UI::open(){
   if(!window_){std::fprintf(stderr,"SDL_CreateWindow: %s\n",SDL_GetError());SDL_QuitSubSystem(SDL_INIT_VIDEO|SDL_INIT_EVENTS);return false;}
   renderer_=SDL_CreateRenderer(window_,-1,SDL_RENDERER_ACCELERATED|SDL_RENDERER_PRESENTVSYNC);if(!renderer_){std::fprintf(stderr,"Accelerated renderer failed (%s); dùng software renderer\n",SDL_GetError());renderer_=SDL_CreateRenderer(window_,-1,SDL_RENDERER_SOFTWARE);}
   if(!renderer_){std::fprintf(stderr,"SDL_CreateRenderer: %s\n",SDL_GetError());close();return false;}SDL_SetRenderDrawBlendMode(renderer_,SDL_BLENDMODE_BLEND);SDL_RenderSetLogicalSize(renderer_,1024,768);SDL_ShowCursor(SDL_DISABLE);
-  std::vector<std::string> paths;
-  paths.push_back(appHome()+"/assets/DejaVuSans.ttf");
-  for(const char*p:{"/usr/trimui/res/DejaVuSans.ttf","/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf","/usr/share/fonts/TTF/DejaVuSans.ttf","/usr/share/fonts/dejavu/DejaVuSans.ttf","/mnt/SDCARD/Apps/ONE_ALL/assets/DejaVuSans.ttf"})paths.push_back(p);
-  for(const auto&p:paths)if(!font_.ok()&&font_.load(p,21)){smallFont_.copyFrom(font_,16);largeFont_.copyFrom(font_,30);std::fprintf(stderr,"Font: %s\n",p.c_str());}
+  applyFont();
   if(!font_.ok())std::fprintf(stderr,"CANH BAO: khong tim thay font; chu se khong hien thi. Chep DejaVuSans.ttf vao %s/assets/\n",appHome().c_str());
   loadJoyMap();
   openJs();
@@ -232,18 +249,7 @@ void UI::drawIcon(const AppEntry&a,int x,int y,int S,bool sel){
     std::string ch=nm.substr(0,n);if(n==1)ch[0]=(char)std::toupper(c0);int sz=S>=56?28:(S>=40?20:16);int tw=textWidth(ch,sz);text(ch,x+(S-tw)/2,y+(int)((S-sz*1.25)/2),TH.accent,sz);}
 }
 void UI::clearTextCache(){for(auto&kv:textCache_)if(kv.second.tex)SDL_DestroyTexture(kv.second.tex);textCache_.clear();}
-void UI::text(const std::string&s0,int x,int y,SDL_Color color,int size){const std::string s=tr(s0);
-  if(!renderer_||s.empty())return;
-  int sel=size>=28?2:(size<=17?0:1);const FontFace*f=sel==2?&largeFont_:(sel==0?&smallFont_:&font_);if(!f->ok())f=&font_;if(!f->ok())return;
-  char head[24];std::snprintf(head,sizeof(head),"%d|%02x%02x%02x%02x|",sel,color.r,color.g,color.b,color.a);std::string key=head+s;
-  auto it=textCache_.find(key);
-  if(it==textCache_.end()){
-    if(textCache_.size()>700)clearTextCache(); // giữ RAM thấp trên máy 1 GB
-    SDL_Surface*surf=f->render(s,color);TextTex tt;if(surf){tt.tex=SDL_CreateTextureFromSurface(renderer_,surf);tt.w=surf->w;tt.h=surf->h;SDL_FreeSurface(surf);}
-    it=textCache_.emplace(key,tt).first;
-  }
-  if(it->second.tex){SDL_Rect r{x,y+dyOff_,it->second.w,it->second.h};SDL_RenderCopy(renderer_,it->second.tex,nullptr,&r);}
-}
+void UI::text(const std::string&s,int x,int y,SDL_Color color,int size){textPx(s,x,y,color,size>=28?30:(size<=17?16:21));}
 
 // ---- Muc "Co hien thi ung dung" (zoom_ -2..3): moi muc co cot/hang + co chu rieng, khac nhau ro ret
 namespace {
@@ -261,7 +267,8 @@ int UI::gridCols() const{return zoomLv(zoom_).cols;}
 int UI::listRowH() const{return zoomLv(zoom_).rowH;}
 std::string UI::zoomLabel() const{return std::string(zoomLv(zoom_).name);}
 void UI::textPx(const std::string&s0,int x,int y,SDL_Color color,int px){const std::string s=tr(s0);
-  if(!renderer_||s.empty()||!font_.ok())return;px=std::clamp(px,8,64);
+  if(!renderer_||s.empty()||!font_.ok())return;px=std::clamp(userPx(px),8,64);
+  {const int w=font_.width(s,(float)px);if(x>=0&&x<990&&x+w>996)px=std::max(10,px*(996-x)/w);}   // không để tràn mép khung
   char head[32];std::snprintf(head,sizeof(head),"p%d|%02x%02x%02x%02x|",px,color.r,color.g,color.b,color.a);std::string key=head+s;
   auto it=textCache_.find(key);
   if(it==textCache_.end()){
@@ -271,7 +278,9 @@ void UI::textPx(const std::string&s0,int x,int y,SDL_Color color,int px){const s
   }
   if(it->second.tex){SDL_Rect r{x,y+dyOff_,it->second.w,it->second.h};SDL_RenderCopy(renderer_,it->second.tex,nullptr,&r);}
 }
-int UI::textWidthPx(const std::string&s0,int px){const std::string s=tr(s0);return font_.ok()?font_.width(s,(float)std::clamp(px,8,64)):0;}
+int UI::textWidthPx(const std::string&s0,int px){const std::string s=tr(s0);return font_.ok()?font_.width(s,(float)std::clamp(userPx(px),8,64)):0;}
+// Trang Cài đặt/Ứng dụng tự co theo "Cỡ chữ"; các trang khác phóng vừa phải để không tràn khung.
+int UI::userPx(int px)const{if(page_==3||page_==1)return px;return (int)std::lround(px*std::clamp(setScale(),0.92,1.12));}
 std::string UI::fitPx(const std::string&s0,int maxW,int px){
   if(maxW<=0)return std::string();if(textWidthPx(s0,px)<=maxW)return s0;
   std::vector<size_t> cuts;for(size_t k=0;k<s0.size();++k)if((static_cast<unsigned char>(s0[k])&0xC0)!=0x80)cuts.push_back(k);

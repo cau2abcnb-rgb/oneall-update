@@ -179,6 +179,7 @@ struct Face {
   // side = cột bên trái (đồng hồ kim, xếp dọc), ngược lại là khối phía dưới.
   void weather(bool side, bool compact = false) {   // compact: một dòng, khi có nút điều khiển
     const std::string dir = app + "/dongho/"; struct stat st{};
+    if (!stat((app + "/weather.off").c_str(), &st)) return;   // tắt trong Cài đặt
     time_t now = time(nullptr);
     tm a{}, b{}; localtime_r(&now, &a);
     const bool have = !stat((dir + "weather.json").c_str(), &st);

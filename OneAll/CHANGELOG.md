@@ -1,10 +1,26 @@
-## v2.12.0
-- Cài đặt có nhóm mới "Thời tiết & khóa": khu vực thời tiết, nhiệt độ hiện tại (A tải lại), tự khóa, ảnh khóa, chữ chạy.
-- Nâng giới hạn gói OTA lên 300 MB (gói kèm giọng đọc nặng khoảng 202 MB). Máy đang dùng bản cũ cần cập nhật lần này bằng thẻ SD.
-- Chọn ảnh nền: mở được mọi thư mục trên thẻ SD.
+## v2.12.7
+- Cài đặt → Giao diện → Kiểu chữ: DejaVu Thường/Đậm/Hẹp hoặc phông .ttf trong thư mục Fonts trên thẻ SD.
+- Chữ trong Cài đặt to hơn; Cỡ chữ áp dụng thêm cho các trang khác (phóng tối đa 112%).
 
-## v2.11.1
-- Bản trước 2.12.0.
+## v2.12.6
+- Cài đặt trình bày gọn hơn: mỗi mục một dòng, mô tả nằm ở ô chung bên dưới. Các mục và chức năng giữ nguyên.
+
+## v2.12.5
+- Chiếu tivi có tiếng cho nhạc và đọc truyện: trang trình duyệt (bấm OK để bật tiếng), hoặc Google Cast chế độ Tiếng.
+
+## v2.12.4
+- Giới hạn gói OTA: 300 MB. Máy đang chạy bản cũ (giới hạn 150 MB) phải cài bản này bằng cách chép vào thẻ SD.
+- Đồng bộ số phiên bản; gói phát hành không kèm cấu hình riêng (chiếu tivi, khóa màn hình, giọng đọc).
+
+## v2.12.2
+- Chiếu tivi: địa chỉ có dòng riêng, mã 4 số cố định, chạy tách khỏi One All.
+
+## v2.12.1
+- Cài đặt → Hệ thống: chiếu màn hình lên tivi (trình duyệt tivi, hoặc Google Cast). Ảnh cập nhật chậm vài giây, không truyền tiếng, không hợp cho video/game. Khi đang chiếu máy không ngủ sâu.
+
+## v2.12.0
+- Cài đặt có mục mới "Khóa & Thời tiết": khu vực, hiện/ẩn, cập nhật thời tiết; ảnh nền khóa; tự khóa; chữ chạy.
+- Chọn ảnh nền khóa bằng cách mở từng thư mục trên thẻ SD.
 
 ## v2.11.0
 - Giọng đọc Supertonic 3 (Nữ 1, Nữ 2, Nam 1, Nam 2), thay giọng cũ. Giấy phép mô hình: xem Relax/RetroBooks/tts/model/LICENSE và README.md.

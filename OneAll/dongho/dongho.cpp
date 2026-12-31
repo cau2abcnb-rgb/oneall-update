@@ -80,6 +80,7 @@ static void stop_screen_apps(void) {
     if (fgets(name, sizeof name, f)) name[strcspn(name, "\n")] = 0;
     fclose(f);
     int skip = 0; for (const char *k : keep) if (!strncmp(name, k, 15)) skip = 1;
+    { char cp[64], cl[256] = ""; snprintf(cp, sizeof cp, "/proc/%s/cmdline", e->d_name); if (FILE *cf = fopen(cp, "r")) { size_t n = fread(cl, 1, sizeof cl - 1, cf); fclose(cf); for (size_t i = 0; i < n; i++) if (!cl[i]) cl[i] = ' '; } if (strstr(cl, "cast.py")) skip = 1; }
     if (skip) continue;
     snprintf(p, sizeof p, "/proc/%d/fd", (int)pid);
     DIR *fdir = opendir(p); if (!fdir) continue;
@@ -153,7 +154,7 @@ static void close_apps(void) {
   int n = 0;
   for (int i = 0; i < nheld; i++) {
     std::string c = cmdline(held[i]);
-    if (c.find("MainUI") != std::string::npos || c.find("chimbay") != std::string::npos) held[n++] = held[i];
+    if (c.find("MainUI") != std::string::npos || c.find("chimbay") != std::string::npos || c.find("cast.py") != std::string::npos) held[n++] = held[i];
     else { fprintf(stderr, "dong app %d\n", (int)held[i]); end_proc(held[i]); }
   }
   nheld = n;

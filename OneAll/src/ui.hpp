@@ -30,6 +30,7 @@ class UI {
   int textWidthPx(const std::string& s,int px);
   std::string fitPx(const std::string& s,int maxW,int px);   // cat bot + "..." cho vua be rong maxW
   int gridCols() const; int listRowH() const; std::string zoomLabel() const;
+  int userPx(int px)const; std::string fontPath_; std::vector<std::pair<std::string,std::string>> fontList()const; void applyFont();
   double setScale() const; int settingsVisible() const;   // co chu/khoang cach trang Cai dat theo zoom_
   void panel(SDL_Rect r, int radius, SDL_Color color);
   void renderPage(AppManager& manager, const std::vector<AppEntry>& apps, const SystemSnapshot& s);
@@ -56,8 +57,10 @@ class UI {
   // v1.3.0: kiểu icon (Gốc/iOS/3D/Kính/Tròn), icon nhóm cho app không có icon, ảnh nền từ Pictures trên thẻ SD
   int iconStyle_{0}; bool iconFallback_{true}; int bgDim_{2};
   std::string bgPath_; Image bgImg_; bool bgHave_{false}; SDL_Texture* bgTex_{nullptr};
+  bool castAlive() const;
+  std::string lockDir_; void listLockDir(const std::string& dir);
   bool lockPick_{false}; clk::Marquee mq_; int ttsGet(const char* key,int def) const; void ttsSet(const char* key,int v);
-  bool bgPick_{false}; std::vector<std::string> bgList_; std::string bgDir_; void loadBgDir(); int bgCursor_{0}, bgScroll_{0};
+  bool bgPick_{false}; std::vector<std::string> bgList_; int bgCursor_{0}, bgScroll_{0};
   void ensureBackground(); void dropBackgroundTexture(); bool applyBackground(const std::string& path); void clearBackground();
   void openBgPicker(); void drawBgPicker(); void bgPickerAction(int action);
   SDL_Color winColor() const;
