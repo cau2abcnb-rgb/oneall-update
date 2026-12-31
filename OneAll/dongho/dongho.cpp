@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/file.h>
+#include <string>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <time.h>
@@ -98,6 +99,65 @@ static void resume_screen_apps(void) {
   for (int i = 0; i < nheld; i++) kill(held[i], SIGCONT);
   nheld = 0; unlink(STOPFILE);
 }
+// ---- nhạc / truyện đang phát
+static int media_kind;   // 1 nhạc, 2 truyện
+static std::string slurp(const char *p) {
+  std::string r; if (FILE *f = fopen(p, "r")) { char b[4096]; size_t n; while ((n = fread(b, 1, sizeof b, f)) > 0) r.append(b, n); fclose(f); } return r;
+}
+static void read_media(void) {
+  media_kind = 0; face.media.clear();
+  if (pid_alive("../Relax/RetroBooks/data/listen.pid")) {
+    std::string j = slurp("../Relax/RetroBooks/data/listen.state"), title = "Đang nghe truyện";
+    size_t a = j.find("\"book\": \""), b = a == std::string::npos ? a : j.find('"', a + 9);
+    if (b != std::string::npos) { title = j.substr(a + 9, b - a - 9); title = title.substr(title.rfind('/') + 1); }
+    media_kind = 2; face.media = title; face.mediaPlaying = j.find("\"paused\": true") == std::string::npos;
+  } else if (pid_alive("../Relax/Music/data/player.pid")) {
+    std::string n = slurp("../Relax/Music/data/now.txt"), l[3]; size_t p = 0;
+    for (auto &x : l) { size_t q = n.find('\n', p); if (q == std::string::npos) break; x = n.substr(p, q - p); p = q + 1; }
+    if (!l[0].empty() && l[2] != "none") { media_kind = 1; face.media = l[0]; face.mediaPlaying = l[2] == "playing"; }
+  }
+}
+static void media_cmd(const char *c) {
+  const char *p = media_kind == 2 ? "../Relax/RetroBooks/data/listen.cmd" : "../Relax/Music/data/control.txt";
+  if (media_kind == 1 && !strcmp(c, "stop")) c = "toggle";
+  if (FILE *f = fopen(p, "w")) { fputs(c, f); fclose(f); }
+}
+// ---- đóng app
+static std::string cmdline(pid_t pid) {
+  char p[64]; snprintf(p, sizeof p, "/proc/%d/cmdline", (int)pid); std::string c = slurp(p);
+  for (auto &ch : c) if (!ch) ch = ' ';
+  return c;
+}
+static bool busy(void) {   // đang cập nhật / tạo RAM ảo / sửa firmware: không khóa, không đóng
+  DIR *d = opendir("/proc"); if (!d) return false;
+  struct dirent *e; bool r = false;
+  while (!r && (e = readdir(d))) { int pid = atoi(e->d_name); if (pid <= 0) continue; std::string c = cmdline(pid);
+    r = c.find("ota.sh check") != std::string::npos || c.find("ota.sh online") != std::string::npos || c.find("swap.sh") != std::string::npos; }
+  closedir(d); return r;
+}
+static void end_proc(pid_t pid) { kill(pid, SIGTERM); kill(pid, SIGCONT); }
+// Trình phát nhạc đang mở: đóng giao diện, chuyển sang dịch vụ nền để nhạc chạy tiếp và nhận nút khi khóa
+static void music_to_background(void) {
+  for (int i = 0; i < nheld; i++) {
+    char p[64], cwd[320] = ""; snprintf(p, sizeof p, "/proc/%d/cwd", (int)held[i]);
+    if (readlink(p, cwd, sizeof cwd - 1) <= 0 || !strstr(cwd, "/Relax/Music")) continue;
+    read_media(); const bool playing = media_kind == 1 && face.mediaPlaying;
+    snprintf(p, sizeof p, "/proc/%d/status", (int)held[i]); std::string st = slurp(p); size_t a = st.find("PPid:");
+    pid_t parent = a == std::string::npos ? 0 : atoi(st.c_str() + a + 5);
+    if (parent > 1 && cmdline(parent).find("launch.sh") != std::string::npos) kill(parent, SIGKILL);
+    end_proc(held[i]); held[i--] = held[--nheld];
+    if (playing) system("(sleep 2; cd ../Relax/Music && MUSIC_AUTOPLAY=1 exec sh launch.sh bg) >/dev/null 2>&1 </dev/null &");
+  }
+}
+static void close_apps(void) {
+  int n = 0;
+  for (int i = 0; i < nheld; i++) {
+    std::string c = cmdline(held[i]);
+    if (c.find("MainUI") != std::string::npos || c.find("chimbay") != std::string::npos) held[n++] = held[i];
+    else { fprintf(stderr, "dong app %d\n", (int)held[i]); end_proc(held[i]); }
+  }
+  nheld = n;
+}
 // ---- nút bấm
 static int fds[NDEV], ispower[NDEV], grabbed[NDEV];
 static void open_inputs(void) {
@@ -141,11 +201,12 @@ int main(void) {
   for (int i = 0; i < NDEV; i++) fds[i] = -1;
   int show = 0, locked = 0, leaving = 0, asleep = 0, bright = -1, bg = 0, style = 0, pwr_armed = 0;
   pid_t menu = 0, app = 0, chim = 0;
+  clk::LockConf lc; face.app = ".."; static char down[KEY_MAX + 1]; int hat[2] = {0, 0}; double mcheck = 0;
   double last = now_s(), scan = 0, drawn = 0, frame = 0, startAt = 0, pwrAt = 0;
   while (!stop) {
     double t = now_s();
     if (!show && t >= scan) {
-      scan = t + 1; if (!access("off", F_OK)) break;
+      scan = t + 1; lc.load(".."); if (!access("off", F_OK)) break;
       open_inputs();
       pid_t m = find_proc("MainUI"), a = find_proc("oneall");
       if (!!m != !!menu || !!a != !!app) fprintf(stderr, "menu=%d oneall=%d\n", (int)m, (int)a);
@@ -157,6 +218,14 @@ int main(void) {
     for (int i = 0; i < NDEV; i++) {
       struct input_event e; if (fds[i] < 0) continue;
       while (read(fds[i], &e, sizeof e) == (ssize_t)sizeof e) {
+        if (e.type == EV_ABS && (((e.code <= ABS_Y || e.code == ABS_RX || e.code == ABS_RY) && abs(e.value) > 16000) || ((e.code == ABS_Z || e.code == ABS_RZ) && e.value > 100))) last = t;
+        if (e.type == EV_KEY && e.code <= KEY_MAX) down[e.code] = e.value != 0;
+        if (e.type == EV_ABS && (e.code == ABS_HAT0X || e.code == ABS_HAT0Y)) hat[e.code - ABS_HAT0X] = e.value;
+        if (show && !asleep && media_kind && e.type == EV_KEY && e.value == 1) {
+          if (e.code == BTN_TL) media_cmd("prev"); else if (e.code == BTN_TR) media_cmd("next");
+          else if (e.code == BTN_EAST) media_cmd("toggle"); else if (e.code == BTN_WEST) media_cmd("stop");
+          if (e.code == BTN_TL || e.code == BTN_TR || e.code == BTN_EAST || e.code == BTN_WEST) { last = t; mcheck = t + 0.4; continue; }
+        }
         if (e.type != EV_KEY && !(e.type == EV_ABS && (e.code == ABS_HAT0X || e.code == ABS_HAT0Y))) continue;
         last = t;
         if (e.value) pressed = 1;
@@ -173,7 +242,9 @@ int main(void) {
         if (show && e.value == 0) wake = 1;   // thoát khi nhả nút, để menu không nhận nhầm
       }
     }
-    int enter = !show && (lock || (menu && t - last >= 10));
+    if (!show && (hat[0] || hat[1] || memchr(down, 1, sizeof down))) last = t;
+    int enter = !show && (lock || (lc.idle > 0 && t - last >= lc.idle));
+    if (enter && !lock && busy()) { enter = 0; last = t; }
     if (enter) {
       menu = find_proc("MainUI"); app = find_proc("oneall");
       face.scan("/mnt/SDCARD"); face.loadFont("../assets/DejaVuSans-Bold.ttf"); face.px = canvas;
@@ -186,6 +257,8 @@ int main(void) {
       if (menu) kill(menu, SIGSTOP);
       if (app) kill(app, SIGSTOP);
       stop_screen_apps();
+      music_to_background();
+      read_media();
       usleep(50000); memcpy(saved, fb, len);
       bright = disp(0x103, 0); if (bright >= 0) disp(0x102, 8);   // kể cả khi màn hình đang tắt
       show = 1; asleep = 0; last = t; locked = 1; leaving = 0; drawn = 0; startAt = 0;   // đứng yên 10s ở menu máy cũng là khóa luôn
@@ -193,6 +266,10 @@ int main(void) {
       fprintf(stderr, "%s\n", lock ? "khoa (nut nguon)" : "khoa (10s)");
     } else if (show) {
       if (asleep && pressed) { asleep = 0; if (bright >= 0) disp(0x102, 8); drawn = 0; dstyle = dbg = 0; }
+      if (!asleep && t >= mcheck) {   // trạng thái phát đổi thì vẽ lại
+        mcheck = t + 1; const std::string was = face.media; const bool wp = face.mediaPlaying; read_media();
+        if (was != face.media || wp != face.mediaPlaying) drawn = 0;
+      }
       if (lock && !locked) { locked = 1; drawn = 0; }
       if (dstyle || dbg) {
         int n = face.backgrounds();
@@ -211,18 +288,19 @@ int main(void) {
         if (chim) kill(chim, SIGCONT);
         resume_screen_apps();
         show = 0; leaving = 0; last = t;
-      } else if (!startAt && t - last >= SLEEP_AFTER) {
+      } else if (!startAt && clk::kMqAwake[face.mq.active() ? face.mq.awake : 0] > 0 && t - last >= clk::kMqAwake[face.mq.active() ? face.mq.awake : 0]) {
         disp(0x102, 0); asleep = 1;
         fprintf(stderr, "ngu\n");
+        if (lc.close && !busy()) close_apps();
         bool ok = !music_running("..") && suspend_device();   // đứng ở đây tới khi bấm nút nguồn
         fprintf(stderr, ok ? "thuc\n" : "khong ngu duoc, chi tat man hinh\n");
         last = now_s();
         if (ok) { asleep = 0; if (bright >= 0) disp(0x102, 8); drawn = 0; }
       } else if (asleep) {   // màn hình tắt: không vẽ gì cho đỡ tốn pin
       } else if (t - drawn >= (hold > 0 ? 0.1 : 1.0)) { drawn = frame = t; face.draw(bg, style, locked, hold); face.animate(t); present(); }
-      else if (t - frame >= 0.08) { frame = t; face.animate(t); present_icons(); }   // ~10 khung/giây
+      else if (t - frame >= (face.mq.active() ? 0.04 : 0.08)) { frame = t; face.animate(t); present_icons(); }   // ~10 khung/giây
     }
-    usleep(show ? 50000 : 100000);
+    usleep(show ? (face.mq.active() && !asleep ? 25000 : 50000) : 100000);
   }
   if (show) { memcpy(fb, saved, len); if (bright >= 0) disp(0x102, bright); if (menu) kill(menu, SIGCONT); if (app) kill(app, SIGCONT); if (chim) kill(chim, SIGCONT); resume_screen_apps(); }
   set_grab(0, 0);

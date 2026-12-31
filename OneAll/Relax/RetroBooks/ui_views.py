@@ -343,7 +343,7 @@ def draw_book_reader_view(
             sdl2.SDL_RenderCopy(renderer.sdlrenderer, tex, None, sdl2.SDL_Rect(margin_side, 15, min(tw, reader_w - (margin_side * 2)), th))
             sdl2.SDL_DestroyTexture(tex)
 
-        footer = f"B Mục lục | L1/R1 Cỡ {current_font_size} | R2 Chữ | X Xoay | Y Màu | SELECT Thoát sách"
+        footer = f"A Nghe | B Mục lục | L1/R1 Cỡ {current_font_size} | R2 Chữ | X Xoay | Y Màu | SELECT Thoát sách"
         ios.bar(renderer, render_text, footer, font_small, theme, reader_w, reader_h)
 
     if drawing_rotated:

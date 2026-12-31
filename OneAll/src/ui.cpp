@@ -400,6 +400,7 @@ void UI::handleAction(int action,AppManager&manager,const std::vector<AppEntry>&
       if(oskPurpose_==1){search_=t;cursor_=0;scroll_=0;lastScan_=0;setToast(t.empty()?"Đã xóa tìm kiếm":"Tìm: "+t);}
       else if(oskPurpose_==3){if(!t.empty())sendChat(t);}
       else if(oskPurpose_==2){manager.updateMeta(renameId_,[&](Meta&m){m.alias=t;});lastScan_=0;setToast(t.empty()?"Đã bỏ tên riêng":"Đã đổi tên: "+t);}
+      else if(oskPurpose_==5){mq_.load(appHome());mq_.text=t;mq_.on=t.empty()?0:1;mq_.save(appHome());setToast(t.empty()?"Đã tắt chữ chạy":"Chữ sẽ chạy trên màn hình chờ và khóa");}
       else if(oskPurpose_==4){birdName_=cleanBirdName(t);saveSettings();setToast(birdName_.empty()?"Đã dùng lại tên mặc định":"Đã đặt tên chim: "+birdName_);}}
     else if(r==2){oskOn_=false;setToast("Đã hủy");}
     return;

@@ -76,6 +76,8 @@ void UI::saverAction(int action) {
 // true = đang chờ, không vẽ giao diện thường
 bool UI::saverIdle() {
   Uint32 now = SDL_GetTicks();
+  clk::LockConf lc; lc.load(appHome());
+  if (!saver_ && lc.idle > 0 && access((appHome() + "/dongho/off").c_str(), F_OK) != 0) return false;   // khóa màn hình do dongho lo
   bool busy = confirm_ || detail_ || chatOn_ || oskOn_ || bgPick_ || (otaModal_ && !otaDone_) || toolPid_ > 0 || swapPid_ > 0;
   if (busy || !lastInputAt_) lastInputAt_ = now;
   if (!saver_ && now - lastInputAt_ >= kIdleMs) saverStart();
@@ -85,7 +87,8 @@ bool UI::saverIdle() {
 void UI::drawSaver(const SystemSnapshot& s) {
   // khung hình cách nhau quá lâu = vừa bị khóa (dongho tạm dừng) hoặc vừa ngủ dậy: đếm lại
   if (SDL_GetTicks() - tickAt > 2000) { touchAt = SDL_GetTicks(); if (screenOff) screenOn(); }
-  if (SDL_GetTicks() - touchAt >= static_cast<Uint32>(SLEEP_AFTER * 1000)) {
+  const int awake = clk::kMqAwake[face.mq.active() ? face.mq.awake : 0];
+  if (awake > 0 && SDL_GetTicks() - touchAt >= static_cast<Uint32>(awake * 1000)) {
     dispCall(kSetBr, 0);
     screenOff = true;
     if (!music_running(appHome()) && suspend_device()) screenOn();
@@ -116,6 +119,6 @@ void UI::drawSaver(const SystemSnapshot& s) {
     text(h, 512 - textWidth(h, 16) / 2, 6, faint, 16);
   }
   SDL_RenderPresent(renderer_);
-  SDL_Delay(80);   // ~12 khung/giây cho icon động
+  SDL_Delay(face.mq.active() ? 25 : 80);   // ~12 khung/giây cho icon động
 }
 }  // namespace oneall

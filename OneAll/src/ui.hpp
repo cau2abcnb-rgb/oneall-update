@@ -11,6 +11,7 @@
 #include "pngdec.hpp"
 #include "i18n.hpp"
 #include "birdflight.hpp"
+#include "../dongho/marquee.hpp"
 namespace oneall {
 class UI {
  public:
@@ -55,7 +56,8 @@ class UI {
   // v1.3.0: kiểu icon (Gốc/iOS/3D/Kính/Tròn), icon nhóm cho app không có icon, ảnh nền từ Pictures trên thẻ SD
   int iconStyle_{0}; bool iconFallback_{true}; int bgDim_{2};
   std::string bgPath_; Image bgImg_; bool bgHave_{false}; SDL_Texture* bgTex_{nullptr};
-  bool bgPick_{false}; std::vector<std::string> bgList_; int bgCursor_{0}, bgScroll_{0};
+  bool lockPick_{false}; clk::Marquee mq_; int ttsGet(const char* key,int def) const; void ttsSet(const char* key,int v);
+  bool bgPick_{false}; std::vector<std::string> bgList_; std::string bgDir_; void loadBgDir(); int bgCursor_{0}, bgScroll_{0};
   void ensureBackground(); void dropBackgroundTexture(); bool applyBackground(const std::string& path); void clearBackground();
   void openBgPicker(); void drawBgPicker(); void bgPickerAction(int action);
   SDL_Color winColor() const;

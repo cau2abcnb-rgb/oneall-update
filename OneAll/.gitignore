@@ -49,3 +49,5 @@ dongho/off
 dongho/weather.json
 dongho/weather.tmp
 dongho/weather.place
+
+.zigbuild/

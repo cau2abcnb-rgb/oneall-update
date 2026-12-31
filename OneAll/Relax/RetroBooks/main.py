@@ -111,6 +111,8 @@ def get_book_display_metadata(filename):
 
 
 
+from listen import Listener
+
 def main():
     sdl2.SDL_Init(sdl2.SDL_INIT_VIDEO | sdl2.SDL_INIT_JOYSTICK | sdl2.SDL_INIT_GAMECONTROLLER)
     sdlttf.TTF_Init()
@@ -159,7 +161,8 @@ def main():
             return ttex, w, h
         return None, 0, 0
 
-    base_path = "/mnt/SDCARD/Books"
+    listener = Listener()
+    base_path = os.environ.get("BOOKS_DIR", "/mnt/SDCARD/Books")
     if not os.path.exists(base_path):
         os.makedirs(base_path, exist_ok=True)
     
@@ -541,6 +544,7 @@ def main():
             image_loader = getattr(book, "image_loader", None)
             
             recalculate_layout()
+            listener.attach(filepath)
             if reader_lines:
                 reader_scroll_y = max(0, min(reader_scroll_y, len(reader_lines) - lines_per_page))
             return True
@@ -723,6 +727,13 @@ def main():
                         break
                     
         for event in events:
+            if listener.active and state == STATE_READER:
+                if event.type == sdl2.SDL_CONTROLLERAXISMOTION:
+                    continue
+                if event.type == sdl2.SDL_CONTROLLERBUTTONDOWN and event.cbutton.button != sdl2.SDL_CONTROLLER_BUTTON_START:
+                    listener.button(event.cbutton.button)
+                    needs_redraw = True
+                    continue
             if event.type == sdl2.SDL_QUIT:
                 if state in (STATE_READER, STATE_TOC, STATE_IMAGE_VIEW):
                     save_current_reader_state()
@@ -1037,8 +1048,8 @@ def main():
                                 else:
                                     break
                             needs_redraw = True
-                        elif btn == sdl2.SDL_CONTROLLER_BUTTON_B: # Physical A - Toggle HUD
-                            show_hud = not show_hud
+                        elif btn == sdl2.SDL_CONTROLLER_BUTTON_B: # Physical A - Nghe truyện
+                            listener.start(reader_lines, reader_scroll_y, current_filepath)
                             needs_redraw = True
                         
                 elif state == STATE_TOC:
@@ -1335,6 +1346,15 @@ def main():
             dpad_timer = 0
             dpad_horiz_timer = 0
 
+        if listener.active:
+            if state == STATE_BROWSE:
+                listener.stop()
+            elif state == STATE_READER:
+                line = listener.tick()
+                if line is not None:
+                    reader_scroll_y = line
+            needs_redraw = True
+
         cover_manager.pump_ready(renderer)  # promote background-loaded covers to GPU textures
         if needs_redraw:
             theme = THEMES[theme_idx]
@@ -1383,6 +1403,9 @@ def main():
             # Typography Modal Popup on Top of Reader (matching Exit Popup style)
             if show_typography_popup and state == STATE_READER:
                 draw_typography_popup(renderer, theme, current_font_size, line_spacing_mult, word_spacing_mult, margin_side, theme_idx, typography_sel_idx, font_ui_medium, font_small, render_text)
+
+            if listener.active and state == STATE_READER:
+                listener.draw(renderer, render_text, font_small, theme)
 
             # Toast notification
             toast_msg = draw_toast_notification(renderer, toast_msg, toast_timer, current_ticks, font_small, render_text)

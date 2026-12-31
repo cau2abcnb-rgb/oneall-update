@@ -1,3 +1,20 @@
+## v2.12.0
+- Cài đặt có nhóm mới "Thời tiết & khóa": khu vực thời tiết, nhiệt độ hiện tại (A tải lại), tự khóa, ảnh khóa, chữ chạy.
+- Chọn ảnh nền: mở được mọi thư mục trên thẻ SD.
+
+## v2.11.1
+- Bản trước 2.12.0.
+
+## v2.11.0
+- Giọng đọc Supertonic 3 (Nữ 1, Nữ 2, Nam 1, Nam 2), thay giọng cũ. Giấy phép mô hình: xem Relax/RetroBooks/tts/model/LICENSE và README.md.
+- Tự khóa sau 10 giây không bấm (mọi app), ngủ sau 15 giây và đóng app đang mở; chỉnh/tắt ở Cài đặt → Hệ thống.
+- Nhạc và nghe truyện chạy tiếp khi khóa; màn hình khóa có nút L1 trước, A dừng/phát, R1 sau, X tắt.
+
+## v2.10.0
+- Thư giãn → đọc sách: A (nút phải) để nghe truyện offline (giọng Nữ / Nam, tốc độ, nghỉ câu, âm lượng, hẹn giờ). Ẩn/hiện HUD bằng nút A trước đây được thay bằng Nghe.
+- Cài đặt → Hệ thống: hình nền màn hình khóa từ thẻ nhớ; chữ chạy trên màn hình chờ/khóa; giọng và tốc độ đọc.
+- Giọng đọc: Piper vi_VN vais1000 (int8), dữ liệu VAIS-1000, CC BY 4.0; chạy bằng sherpa-onnx (Apache 2.0), dữ liệu phát âm espeak-ng (GPL-3.0). Giọng Nam là giọng này hạ cao độ.
+
 # Changelog
 
 ## v2.9.6

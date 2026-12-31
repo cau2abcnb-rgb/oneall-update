@@ -8,6 +8,8 @@
 #include <fstream>
 #include <cstdio>
 #include <cstdlib>
+#include <cmath>
+#include <iterator>
 namespace oneall {
 namespace {
 const int kSwapMb[5]={256,512,768,1024,2048};
@@ -21,7 +23,7 @@ const char* const kDirNames[2]={"Thuận kim đồng hồ","Ngược kim đồng
 // Kiểu nào có chuyển động / hướng chạy thật (để không hiện tùy chọn không có tác dụng).
 bool ringHasSpeed(int st){return st>=1&&st!=11;}
 bool ringHasDir(int st){return st==1||st==2||st==3||st==4||st==5||st==8||st==9||st==10;}
-const Cat kCats[5]={{"Giao diện","Màu, bo góc, icon, ảnh nền"},{"Vòng sáng","Lửa, băng, nước, cầu vồng, điện..."},{"Hệ thống","Wi-Fi, RAM ảo, cập nhật"},{"Bảo trì","Khôi phục, ẩn app, nguồn, trình duyệt"},{"Giới thiệu","Phiên bản, tệp cấu hình"}};
+const Cat kCats[6]={{"Giao diện","Màu, bo góc, icon, ảnh nền"},{"Vòng sáng","Lửa, băng, nước, cầu vồng, điện..."},{"Thời tiết & khóa","Khu vực, ảnh khóa, chữ chạy"},{"Hệ thống","Wi-Fi, RAM ảo, cập nhật"},{"Bảo trì","Khôi phục, ẩn app, nguồn, trình duyệt"},{"Giới thiệu","Phiên bản, tệp cấu hình"}};
 std::string shortS(const std::string&s,size_t n){ // n = số KÝ TỰ (không phải byte) để chữ tiếng Việt không bị cắt sớm
   size_t chars=0;for(unsigned char ch:s)if((ch&0xC0)!=0x80)++chars;if(chars<=n)return s;
   size_t keep=n>3?n-3:n,seen=0,i=0;for(;i<s.size();++i){if((static_cast<unsigned char>(s[i])&0xC0)!=0x80){if(seen==keep)break;++seen;}}
@@ -34,6 +36,16 @@ int skinIdx(){std::string s;{std::ifstream f(appHome()+"/chimbay/skin");if(f)f>>
 }
 int UI::textWidth(const std::string&s0,int size){const std::string s=tr(s0);
   int sel=size>=28?2:(size<=17?0:1);const FontFace*f=sel==2?&largeFont_:(sel==0?&smallFont_:&font_);if(!f->ok())f=&font_;return f->ok()?f->width(s):0;
+}
+int UI::ttsGet(const char* key,int def) const{
+  std::ifstream f(appHome()+"/tts.conf");std::string l,k=std::string(key)+"=";
+  while(std::getline(f,l))if(l.rfind(k,0)==0)return std::max(0,std::atoi(l.c_str()+k.size()));
+  return def;
+}
+void UI::ttsSet(const char* key,int v){
+  std::string out,l,k=std::string(key)+"=";
+  {std::ifstream f(appHome()+"/tts.conf");while(std::getline(f,l))if(l.rfind(k,0)!=0)out+=l+"\n";}
+  std::ofstream(appHome()+"/tts.conf")<<out<<k<<v<<"\n";
 }
 void UI::applyThemeNow(){themeRef()=buildTheme(modeIdx_,accentIdx_,radiusIdx_);clearTextCache();}
 void UI::loadSettings(){
@@ -65,6 +77,14 @@ static int areaIdx(){
   std::ifstream f(appHome()+"/weather.conf");std::string l;int r=0;
   while(std::getline(f,l)){if(l.rfind("AUTO=1",0)==0)return -1;if(l.rfind("NAME=",0)==0){std::string n=l.substr(5);for(int i=0;i<kAreaCount;i++)if(n==kAreas[i].name)r=i;}}
   return r;
+}
+// Đọc nhiệt độ lúc này từ dongho/weather.json (do weather.sh tải về).
+static std::string weatherNow(){
+  std::ifstream f(appHome()+"/dongho/weather.json");
+  std::string j((std::istreambuf_iterator<char>(f)),std::istreambuf_iterator<char>());
+  size_t c=j.find("\"current\":{");if(c==std::string::npos)return "Chưa có";
+  size_t t=j.find("\"temperature_2m\":",c);if(t==std::string::npos)return "Chưa có";
+  return std::to_string((int)std::lround(std::atof(j.c_str()+t+17)))+"°C";
 }
 std::vector<UI::SRow> UI::settingsRows() const {
   std::vector<SRow> v;const SystemSnapshot&s=cachedSnapshot_;
@@ -101,10 +121,29 @@ std::vector<UI::SRow> UI::settingsRows() const {
     v.push_back({"Vòng sáng hộp thoại","Hộp xác nhận, menu app, báo cáo, hộp OTA",ringDialogs_?"BẬT":"TẮT",55,0});
     v.push_back({"Đặt lại vòng sáng","Về mặc định: ánh sáng chạy, tốc độ vừa, độ sáng rực, bật hết","",56,1});
   }else if(setCat_==2){
+    {const int a=areaIdx();v.push_back({"Khu vực thời tiết","Màn hình chờ. ◄ ► để chọn tỉnh/thành, hoặc Tự động (đoán theo mạng, có thể sai)",a<0?"Tự động":kAreas[a].name,91,0});}
+    v.push_back({"Thời tiết hiện tại","A để tải lại ngay (cần Wi-Fi)",weatherNow(),104,1});
+    {clk::Marquee m;m.load(appHome());
+     static const char* sp[5]={"Rất chậm","Chậm","Vừa","Nhanh","Rất nhanh"};static const char* co[6]={"Trắng","Vàng","Xanh ngọc","Xanh dương","Hồng","Xanh lá"};
+     static const char* sz[3]={"Nhỏ","Vừa","To"};static const char* po[3]={"Trên","Giữa","Dưới"};static const char* aw[4]={"15 giây","1 phút","5 phút","Luôn sáng"};
+     clk::LockConf lc;lc.load(appHome());
+     v.push_back({"Tự khóa màn hình","Không bấm nút thì khóa, khóa 15 giây thì ngủ",lc.idle?std::to_string(lc.idle)+" giây":std::string("Tắt"),102,0});
+     v.push_back({"Đóng app đang mở khi ngủ","Game chưa lưu sẽ mất phần chưa lưu",lc.close?"BẬT":"TẮT",103,0});
+     v.push_back({"Hình nền màn hình khóa","Chọn ảnh từ thẻ nhớ","",92,1});
+     v.push_back({"Chữ chạy: viết nội dung",m.text.empty()?std::string("Chưa có chữ"):shortS(m.text,44),"",93,1});
+     v.push_back({"Chữ chạy trên màn hình chờ/khóa","Bật hoặc tắt",m.on?"BẬT":"TẮT",94,0});
+     v.push_back({"Chữ chạy: tốc độ","◄ ► để đổi",sp[m.speed],95,0});
+     v.push_back({"Chữ chạy: màu","◄ ► để đổi",co[m.color],96,0});
+     v.push_back({"Chữ chạy: cỡ","◄ ► để đổi",sz[m.size],97,0});
+     v.push_back({"Chữ chạy: vị trí","◄ ► để đổi",po[m.pos],98,0});
+     v.push_back({"Chữ chạy: giữ màn hình sáng","Lâu hơn sẽ tốn pin hơn",aw[m.awake],99,0});}
+  }else if(setCat_==3){
+    {static const char* vo[4]={"Nữ 1","Nữ 2","Nam 1","Nam 2"};static const char* rs[8]={"0.6x","0.75x","0.9x","1x","1.15x","1.3x","1.5x","1.75x"};
+     v.push_back({"Giọng đọc truyện","Thư giãn → đọc sách → A để nghe",vo[ttsGet("voice",0)%4],100,0});
+     v.push_back({"Tốc độ đọc truyện","Nhanh, chậm",rs[ttsGet("speed",3)%8],101,0});}
     std::uint64_t curMb=s.swapActive?s.swapTotalKb/1024:0;
     {const char* wv=wifiPid_>0?"ĐANG XỬ LÝ":s.wifiState==kWifiOff?"TẮT":(s.wifiState>=kWifiOnNoLink&&s.wifiState<=kWifiConnected)?"BẬT":s.wifiState==kWifiNone?"KHÔNG CÓ":"?";
      v.push_back({"Wi-Fi",s.wifiText+" · A bật/tắt",wv,40,0});}
-    {const int a=areaIdx();v.push_back({"Khu vực thời tiết","Màn hình chờ. ◄ ► để chọn tỉnh/thành, hoặc Tự động (đoán theo mạng, có thể sai)",a<0?"Tự động":kAreas[a].name,91,0});}
     v.push_back({"Tắt RAM ảo","Gỡ swap do One All tạo và xóa file swap","",10,1});
     for(int k=0;k<5;k++){bool on=curMb>0&&(std::uint64_t)(kSwapMb[k]*0.95)<=curMb&&curMb<=(std::uint64_t)kSwapMb[k]+8;
       v.push_back({std::string(on?"● ":"")+"Bật RAM ảo "+std::to_string(kSwapMb[k])+" MB",on?"Đang dùng ("+s.swapBackend+"). Chọn lại để áp dụng lại":"Chậm hơn RAM thật; có xác nhận trước khi bật","",11+k,1});}
@@ -112,7 +151,7 @@ std::vector<UI::SRow> UI::settingsRows() const {
       otaAvail_.empty()?std::string("Hiện tại v")+ONEALL_VERSION+" · oneall_update.zip hoặc URL trong ota.conf":std::string("CÓ BẢN MỚI · đang dùng v")+ONEALL_VERSION+" · A để tải và cài (có sao lưu)","",16,1});
     v.push_back({"Kiểm tra bản mới của One All và các app",
       appUpd_.empty()?std::string("App có update.conf (hoặc apps_update.conf) sẽ hiện chấm đỏ khi có bản mới"):std::to_string(appUpd_.size())+" app có bản mới (chấm đỏ ở tab Ứng dụng) · A kiểm tra lại","",17,1});
-  }else if(setCat_==3){
+  }else if(setCat_==4){
     v.push_back({"KHÔI PHỤC MẶC ĐỊNH: đưa mọi app ra launcher gốc","Hiện lại tất cả app đã ẩn (có hộp xác nhận)","",20,1});
     v.push_back({"Ẩn tất cả app khỏi launcher gốc","Đổi tên config.json; app được bảo vệ sẽ được giữ lại","",21,1});
     v.push_back({"Tắt máy","Có xác nhận. One All đóng trước, rồi gọi lệnh tắt của máy","",22,1});
@@ -129,7 +168,25 @@ std::vector<UI::SRow> UI::settingsRows() const {
 void UI::settingsApply(int id,int delta,AppManager&manager){
   (void)manager;int d=delta?delta:1;
   auto changed=[&](const std::string&msg){applyThemeNow();saveSettings();setToast(msg);};
+  if(id==102||id==103){
+    clk::LockConf lc;lc.load(appHome());
+    if(id==103)lc.close=!lc.close;
+    else{const int o[5]={0,10,30,60,300};int k=1;for(int i=0;i<5;i++)if(o[i]==lc.idle)k=i;lc.idle=o[(k+d+5)%5];}
+    lc.save(appHome());return;
+  }
+  if(id>=94&&id<=99){
+    mq_.load(appHome());int* f[6]={&mq_.on,&mq_.speed,&mq_.color,&mq_.size,&mq_.pos,&mq_.awake};const int n[6]={2,5,6,3,3,4};
+    int&x=*f[id-94];x=(x+d+n[id-94])%n[id-94];mq_.save(appHome());
+    if(id==94&&mq_.on&&mq_.text.empty())setToast("Hãy viết nội dung ở mục phía trên");return;
+  }
   switch(id){
+    case 92:lockPick_=true;openBgPicker();break;
+    case 104:{   // dừng vòng lặp cũ rồi chạy lại để tải ngay
+      const std::string cmd="kill $(cat /tmp/oneall_weather.pid 2>/dev/null) 2>/dev/null; rm -f /tmp/oneall_weather.pid; cd '"+appHome()+"/dongho' && (sh ./weather.sh >/dev/null 2>&1 </dev/null &)";
+      setToast(std::system(cmd.c_str())==0?"Đang tải thời tiết...":"Không chạy được trình tải thời tiết");}break;
+    case 93:mq_.load(appHome());osk_.begin(mq_.text);oskPurpose_=5;oskOn_=true;break;
+    case 100:ttsSet("voice",(ttsGet("voice",0)+d+4)%4);break;
+    case 101:ttsSet("speed",(ttsGet("speed",3)+d+8)%8);break;
     case 91:{const int n=kAreaCount+1;const int k=(areaIdx()+1+d+n)%n-1;
       std::ofstream o(appHome()+"/weather.conf");
       if(k<0)o<<"AUTO=1\n";else o<<"LAT="<<kAreas[k].lat<<"\nLON="<<kAreas[k].lon<<"\nNAME="<<kAreas[k].name<<"\n";
@@ -152,7 +209,7 @@ void UI::settingsApply(int id,int delta,AppManager&manager){
     case 78:bubbleColor_=bubbleCycle(bubbleColor_,d);saveSettings();setToast(std::string("Màu khung: ")+kBubblePals[bubbleColor_].name);break;
     case 76:birdAlertOn_=!birdAlertOn_;saveSettings();setToast(birdAlertOn_?"Chim sẽ bay quanh ổ báo lỗi":"Tắt chim báo lỗi: lỗi chỉ hiện thông báo chữ");break;
     case 77:{const bool was=birdAlertOn_;birdAlertOn_=true;birdAlert("Thử nghiệm chim báo lỗi","\"Game mẫu\" bị lỗi truy cập bộ nhớ (SIGSEGV) nên tắt đột ngột sau 3 giây. Đây chỉ là bản thử, không có lỗi thật.");birdAlertOn_=was;if(page_==3){}}break;
-    case 72:openBgPicker();break;
+    case 72:lockPick_=false;openBgPicker();break;
     case 73:bgDim_=(bgDim_+d+4)%4;saveSettings();setToast(std::string("Độ che nền ảnh: ")+kBgDimNames[bgDim_]);break;
     case 74:clearBackground();break;
     case 50:ringStyle_=(ringStyle_+d+12)%12;saveSettings();setToast(std::string("Vòng sáng: ")+kRingNames[ringStyle_]);break;
@@ -185,7 +242,7 @@ void UI::settingsApply(int id,int delta,AppManager&manager){
 }
 bool UI::settingsAction(int action,AppManager&manager){
   if(setFocus_==0){
-    if(action==1||action==2){setCat_=(setCat_+(action==2?1:4))%5;cursor_=0;scroll_=0;return true;}
+    if(action==1||action==2){setCat_=(setCat_+(action==2?1:5))%6;cursor_=0;scroll_=0;return true;}
     if(action==5||action==4){setFocus_=1;cursor_=0;scroll_=0;return true;}
     if(action==3)return true;
     return false; // B -> về Dashboard; các nút khác dùng xử lý chung
@@ -216,14 +273,14 @@ void UI::renderSettings(const SystemSnapshot&){
   auto T=[&](const std::string&s,int x,int y,SDL_Color c,int base,int maxW=0){   // chu co gioi han be rong: cat "..."
     int px=P(base);std::string t=maxW>0?fitPx(s,maxW,px):s;textPx(t,x,y,c,px);};
   auto W=[&](const std::string&s,int base){return textWidthPx(s,P(base));};
-  const int stepL=(int)std::lround(68*f),hL=(int)std::lround(60*f);
+  const int stepL=std::min(80,(int)std::lround(68*f)),hL=std::min(74,(int)std::lround(60*f));
   // Cot trai: danh muc
   panel({48,176,236,490},18,TH.card);
-  for(int i=0;i<5;i++){
-    SDL_Rect r{58,188+i*stepL,216,hL};bool cur=i==setCat_;
+  for(int i=0;i<6;i++){
+    SDL_Rect r{58,184+i*stepL,216,hL};bool cur=i==setCat_;
     if(cur){panel(r,12,setFocus_==0?TH.sel2:TH.sel);panel({r.x,r.y+10,4,r.h-20},2,TH.accent);}
     T(kCats[i].name,r.x+18,r.y+(int)std::lround(6*f),cur?TH.textHi:TH.text,18,r.w-30);
-    if(i==2&&(!otaAvail_.empty()||!appUpd_.empty()))drawBadge(r.x+r.w-16,r.y+16,6);
+    if(i==3&&(!otaAvail_.empty()||!appUpd_.empty()))drawBadge(r.x+r.w-16,r.y+16,6);
     T(kCats[i].sub,r.x+18,r.y+(int)std::lround(34*f),cur?TH.text2:TH.muted,14,r.w-30);
   }
   T("START: mở nhanh Cài đặt",62,676,TH.muted,14);

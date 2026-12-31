@@ -4,6 +4,7 @@
 #include "../src/imagefile.hpp"
 #include "../src/third_party/stb_truetype.h"
 #include "weathericon.hpp"
+#include "marquee.hpp"
 #include <dirent.h>
 #include <algorithm>
 #include <cmath>
@@ -37,6 +38,10 @@ struct Face {
   }
   void scan(const std::string& sd) {   // ảnh của người dùng trước, rồi ảnh đi kèm One All
     pics.clear(); loaded.clear();
+    if (FILE* f = std::fopen((app + "/lockbg.conf").c_str(), "r")) {   // ảnh khóa đã chọn trong Cài đặt: luôn là nền số 3
+      char l[1024] = ""; if (std::fgets(l, sizeof l, f)) { l[std::strcspn(l, "\r\n")] = 0; struct stat st{}; if (*l && !stat(l, &st)) pics.push_back(l); }
+      std::fclose(f);
+    }
     addPictures(sd + "/Pictures");
     addPictures(app + "/assets/wallpapers");
   }
@@ -57,7 +62,7 @@ struct Face {
     return v;
   }
   // Chữ căn giữa tại cx, chân chữ tại base, màu bạc chuyển sắc từ top xuống bot; gap = giãn chữ
-  void write(const char* str, int cx, int base, float size, int gap, int top, int bot) {
+  void write(const char* str, int cx, int base, float size, int gap, int top, int bot, int rgb = -1) {
     if (!hasFont) return;
     float sc = stbtt_ScaleForPixelHeight(&font, size);
     double width = -gap;
@@ -72,9 +77,10 @@ struct Face {
           double k = std::min(1.0, std::max(0.0, (py - (base - size * 0.6)) / (size * 0.6)));
           int v = static_cast<int>(top + (bot - top) * k);
           for (int i = 0; i < w; i++) {
-            int qx = static_cast<int>(x) + ox + i, al = g[j * w + i]; if (!al || qx < 0 || qx >= W) continue;
+            int qx = static_cast<int>(x) + ox + i, al = g[j * w + i]; if (!al || qx < clipL || qx >= W) continue;
             uint32_t& d = px[static_cast<size_t>(py) * W + qx];
             int r = (d >> 16 & 255), gg = (d >> 8 & 255), bb = d & 255;
+            if (rgb >= 0) { d = 0xFF000000u | ((r + ((rgb >> 16 & 255) - r) * al / 255) << 16) | ((gg + ((rgb >> 8 & 255) - gg) * al / 255) << 8) | (bb + ((rgb & 255) - bb) * al / 255); continue; }
             d = 0xFF000000u | ((r + (v - r) * al / 255) << 16) | ((gg + (v - gg) * al / 255) << 8) | (bb + (v + 4 - bb) * al / 255);
           }
         }
@@ -123,10 +129,30 @@ struct Face {
     k.w = std::min(k.left + size, W) - k.x; k.h = std::min(k.top + size, H) - k.y;
     if (k.w > 0 && k.h > 0) icons.push_back(k);
   }
+  Marquee mq;
+  int clipL = 0;   // chữ chạy không đè cột thời tiết bên trái
+  std::string media; bool mediaPlaying = false;   // tên đang phát (rỗng = không có) -> hiện nút điều khiển khi khóa
+  void controls(bool side) {   // side: thời tiết ở cột trái nên nút dồn sang phải
+    const int x0 = side ? 262 : 32, step = side ? 186 : 244, bw = step - 16;
+    fit(media, side ? 634 : W / 2, side ? 610 : 618, 30.f, side ? 720 : 940, 215);
+    const char* label[4] = {"L1   ◄◄ Trước", mediaPlaying ? "A   ▌▌ Dừng" : "A   ► Phát", "R1   Sau ►►", "X   ■ Tắt"};
+    for (int i = 0; i < 4; i++) { const int x = x0 + i * step; rect(x, 630, bw, 76, 0x2A3550); rect(x, 702, bw, 4, 0x5AC8B4); fit(label[i], x + bw / 2, 678, 30.f, bw - 18, 235); }
+  }
+  void marquee(const Icon& k, double t) {
+    for (int i = 0; i < k.w * k.h; i++) { uint32_t& d = px[static_cast<size_t>(k.y + i / k.w) * W + k.x + i % k.w]; d = 0xFF000000u | ((d >> 2) & 0x3F3F3F); }
+    const float size = static_cast<float>(kMqSize[mq.size]);
+    float sc = stbtt_ScaleForPixelHeight(&font, size); double width = 0;
+    for (const char* s = mq.text.c_str(); *s;) { int a, l; stbtt_GetCodepointHMetrics(&font, next(s), &a, &l); width += a * sc; }
+    const double x = W - std::fmod(t * kMqSpeed[mq.speed], k.w + width);
+    clipL = k.x;
+    write(mq.text.c_str(), static_cast<int>(x + width / 2), k.y + static_cast<int>(size * 0.9), size, 0, 0, 0, kMqColor[mq.color]);
+    clipL = 0;
+  }
   void animate(double t) {                 // t tính bằng giây; chỉ đổi các điểm ảnh trong ô (x,y,w,h) của từng icon
     for (const Icon& k : icons) {
       for (int j = 0; j < k.h; j++) std::memcpy(px + static_cast<size_t>(k.y + j) * W + k.x, &k.under[static_cast<size_t>(j) * k.w], static_cast<size_t>(k.w) * 4);
-      wx::draw(px, W, H, k.code, k.night, k.left, k.top, k.size, t);
+      if (k.code == -1) marquee(k, t);
+      else wx::draw(px, W, H, k.code, k.night, k.left, k.top, k.size, t);
     }
   }
   static int minutes(const char* j, const char* key, int fallback) {   // "sunrise":["2026-12-30T06:34",...] -> phút trong ngày
@@ -151,7 +177,7 @@ struct Face {
   }
   // Đầy đủ: địa điểm, mô tả, hiện tại, độ ẩm, gió, 3 ngày (nhãn, nhiệt độ, % mưa), mặt trời mọc/lặn.
   // side = cột bên trái (đồng hồ kim, xếp dọc), ngược lại là khối phía dưới.
-  void weather(bool side) {
+  void weather(bool side, bool compact = false) {   // compact: một dòng, khi có nút điều khiển
     const std::string dir = app + "/dongho/"; struct stat st{};
     time_t now = time(nullptr);
     tm a{}, b{}; localtime_r(&now, &a);
@@ -164,7 +190,7 @@ struct Face {
     for (int i = 0; ok && i < 3; i++)
       ok = num(j, "\"daily\":{", "\"weather_code\":", i, day[i]) && num(j, "\"daily\":{", "\"temperature_2m_max\":", i, hi[i]) &&
            num(j, "\"daily\":{", "\"temperature_2m_min\":", i, lo[i]);
-    if (!ok) { fit("Đang chờ cập nhật thời tiết...", side ? 122 : W / 2, side ? 400 : 650, 26.f, side ? 225 : 600, 150); return; }
+    if (!ok) { fit("Đang chờ cập nhật thời tiết...", side ? 122 : W / 2, side ? 400 : compact ? 576 : 650, 26.f, side ? 225 : 600, 150); return; }
     std::string place;
     if (FILE* f = std::fopen((dir + "weather.place").c_str(), "r")) { char l[96] = ""; if (std::fgets(l, sizeof l, f)) { l[std::strcspn(l, "\r\n")] = 0; place = l; } std::fclose(f); }
     const int nowMin = a.tm_hour * 60 + a.tm_min;
@@ -182,6 +208,10 @@ struct Face {
       rain[i] = num(j, "\"daily\":{", "\"precipitation_probability_max\":", i, v) ? "Mưa " + std::to_string(std::lround(v)) + "%" : "Mưa --";
     }
     char temp[16]; std::snprintf(temp, sizeof temp, "%ld°", std::lround(t));
+    if (compact) {
+      fit(place + "  ·  " + temp + "  ·  " + desc + "  ·  " + hum + "  ·  " + rain[0], W / 2, 576, 28.f, 960, 205);
+      return;
+    }
     if (side) {
       fit(place, 122, 80, 30.f, 225, 215);
       fit(desc, 122, 112, 24.f, 225, 180);
@@ -216,6 +246,7 @@ struct Face {
   }
   void draw(int bg, int style, bool locked, double hold) {     // vẽ phần tĩnh; gọi animate() sau đó để có icon thời tiết
     icons.clear();
+    mq.load(app);
     for (int y = 0; y < H; y++)
       rect(0, y, W, 1, bg == 2 ? static_cast<uint32_t>((10 + y * 80 / H) << 16 | (8 + y * 26 / H) << 8 | (34 - y * 14 / H)) : 0u);
     if (bg == 1) for (unsigned i = 0; i < 90; i++) rect((i * 397 + 53) % W, (i * i * 71 + i * 131) % H, 2, 2, 0x505064);
@@ -258,14 +289,22 @@ struct Face {
     }
     static const char* wd[] = {"CHỦ NHẬT", "THỨ HAI", "THỨ BA", "THỨ TƯ", "THỨ NĂM", "THỨ SÁU", "THỨ BẢY"};
     int wdY = style == 1 ? cy - 312 : style == 2 ? cy - 318 : style == 3 ? cy - 190 : cy - 150;
-    write(wd[m.tm_wday % 7], cx, wdY, 44.f, 10, 200, 200);
+    if (!(mq.active() && mq.pos == 0 && (style == 1 || style == 2))) write(wd[m.tm_wday % 7], cx, wdY, 44.f, 10, 200, 200);
     char d[48]; std::snprintf(d, sizeof d, "%d Tháng %d %d", m.tm_mday, m.tm_mon + 1, m.tm_year + 1900);
+    if (locked && !media.empty() && (style == 1 || style == 2)) dateY = 712;   // nhường chỗ cho hàng nút
     write(d, cx, dateY + 36, 44.f, 1, 190, 190);
-    weather(style == 1 || style == 2);
+    const bool side = style == 1 || style == 2, playing = locked && !media.empty();
+    weather(side, playing && !side);
+    if (playing) controls(side);
     if (locked) {
       int lx = W - 90, ly = 30;
       rect(lx + 10, ly, 40, 8, c); rect(lx + 10, ly, 8, 36, c); rect(lx + 42, ly, 8, 36, c); rect(lx, ly + 32, 60, 44, c);
       if (hold > 0) { rect(W / 2 - 150, H - 12, 300, 8, 0x30343A); rect(W / 2 - 150, H - 12, static_cast<int>(300 * std::min(hold, 1.0)), 8, c); }
+    }
+    if (mq.active() && hasFont) {
+      const int h = kMqSize[mq.size] + 12, y = mq.pos == 0 ? 44 : mq.pos == 1 ? H / 2 - h / 2 : H - 14 - h;
+      const int left = (style == 1 || style == 2) ? 248 : 0;
+      icons.push_back(Icon{left, y, 0, -1, false, left, y, W - left, h, {}});
     }
     for (Icon& k : icons) {   // giữ lại nền dưới icon để mỗi khung hình chỉ phải vẽ lại ô nhỏ này
       k.under.resize(static_cast<size_t>(k.w) * k.h);
