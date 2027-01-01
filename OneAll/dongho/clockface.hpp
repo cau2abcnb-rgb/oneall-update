@@ -18,7 +18,7 @@
 #include <strings.h>
 #include <vector>
 namespace clk {
-const int kStyles = 4;
+const int kStyles = 14;   // 4 mặt số + 10 mặt cảnh động
 struct Face {
   std::vector<std::string> pics;
   std::string loaded; oneall::Image img;
@@ -73,7 +73,7 @@ struct Face {
       stbtt_GetCodepointHMetrics(&font, cp, &a, &l);
       if (unsigned char* g = stbtt_GetCodepointBitmap(&font, sc, sc, cp, &w, &hh, &ox, &oy)) {
         for (int j = 0; j < hh; j++) {
-          int py = base + oy + j; if (py < 0 || py >= H) continue;
+          int py = base + oy + j + static_cast<int>(waveA * std::sin(x * 0.018 - waveT * 4.0)); if (py < 0 || py >= H) continue;
           double k = std::min(1.0, std::max(0.0, (py - (base - size * 0.6)) / (size * 0.6)));
           int v = static_cast<int>(top + (bot - top) * k);
           for (int i = 0; i < w; i++) {
@@ -130,6 +130,16 @@ struct Face {
     if (k.w > 0 && k.h > 0) icons.push_back(k);
   }
   Marquee mq;
+  std::vector<unsigned char> mqTtf; stbtt_fontinfo mqInfo{}; bool mqHas = false; double waveA = 0, waveT = 0;
+  void loadMarqueeFont(const std::string& app) {   // chữ bay bướm; thiếu tệp thì dùng phông thường
+    mqHas = false; if (!mq.font) return;
+    static const char* const n[3] = {"DancingScript", "GreatVibes", "Pacifico"};
+    FILE* f = std::fopen((app + "/assets/fonts/" + n[mq.font - 1] + ".ttf").c_str(), "rb"); if (!f) return;
+    unsigned char b[65536]; size_t got; mqTtf.clear();
+    while ((got = std::fread(b, 1, sizeof b, f)) > 0) mqTtf.insert(mqTtf.end(), b, b + got);
+    std::fclose(f);
+    mqHas = !mqTtf.empty() && stbtt_InitFont(&mqInfo, mqTtf.data(), 0);
+  }
   int clipL = 0;   // chữ chạy không đè cột thời tiết bên trái
   std::string media; bool mediaPlaying = false;   // tên đang phát (rỗng = không có) -> hiện nút điều khiển khi khóa
   void controls(bool side) {   // side: thời tiết ở cột trái nên nút dồn sang phải
@@ -140,13 +150,15 @@ struct Face {
   }
   void marquee(const Icon& k, double t) {
     for (int i = 0; i < k.w * k.h; i++) { uint32_t& d = px[static_cast<size_t>(k.y + i / k.w) * W + k.x + i % k.w]; d = 0xFF000000u | ((d >> 2) & 0x3F3F3F); }
-    const float size = static_cast<float>(kMqSize[mq.size]);
+    const float size = static_cast<float>(kMqSize[mq.size]) * (mqHas ? 1.15f : 1.f);
+    if (mqHas) { std::swap(font, mqInfo); waveA = size * 0.16; waveT = t; }
     float sc = stbtt_ScaleForPixelHeight(&font, size); double width = 0;
     for (const char* s = mq.text.c_str(); *s;) { int a, l; stbtt_GetCodepointHMetrics(&font, next(s), &a, &l); width += a * sc; }
     const double x = W - std::fmod(t * kMqSpeed[mq.speed], k.w + width);
     clipL = k.x;
     write(mq.text.c_str(), static_cast<int>(x + width / 2), k.y + static_cast<int>(size * 0.9), size, 0, 0, 0, kMqColor[mq.color]);
     clipL = 0;
+    if (mqHas) { std::swap(font, mqInfo); waveA = 0; }
   }
   void animate(double t) {                 // t tính bằng giây; chỉ đổi các điểm ảnh trong ô (x,y,w,h) của từng icon
     for (const Icon& k : icons) {
@@ -245,9 +257,40 @@ struct Face {
     }
     fit(hum + "  ·  " + wind + "  ·  Mặt trời mọc " + clockText(rise) + ", lặn " + clockText(set), W / 2, 748, 22.f, 960, 165);
   }
+  void scene(int n) {   // 10 cảnh động vẽ bằng hình khối
+    timespec ts{}; clock_gettime(CLOCK_MONOTONIC, &ts); const double t = ts.tv_sec + ts.tv_nsec / 1e9;
+    static const uint32_t top[10] = {0x02030C,0x0B2A3A,0x020A18,0x10141C,0x1A2436,0x04243C,0x2A1038,0x04100A,0x000400,0x05020F};
+    static const uint32_t low[10] = {0x1A0B2E,0x04121A,0x0A2030,0x232B38,0x44546C,0x021018,0xC2552E,0x0C2414,0x001806,0x1A1030};
+    for (int y = 0; y < H; y += 4) { uint32_t c = 0; for (int s = 0; s <= 16; s += 8) { int a = (top[n] >> s) & 255, b = (low[n] >> s) & 255; c |= static_cast<uint32_t>(a + (b - a) * y / H) << s; } rect(0, y, W, 4, c); }
+    auto h = [](unsigned i, unsigned m) { return static_cast<int>((i * 2654435761u >> 7) % m); };
+    auto fall = [&](unsigned i, double v, int span) { return static_cast<int>(std::fmod(h(i + 7, span) + t * v, span)); };
+    if (n == 0) {           // vũ trụ: sao trôi + hành tinh
+      for (unsigned i = 0; i < 220; i++) { int s = 1 + i % 3; rect((h(i, W) + static_cast<int>(t * s * 6)) % W, h(i + 999, H), s, s, s == 3 ? 0xFFFFFF : 0x8890B0); }
+      for (int y = -70; y <= 70; y += 2) { int w = static_cast<int>(std::sqrt(4900.0 - y * y)); rect(830 - w, 150 + y, 2 * w, 2, y < 0 ? 0xC88A5A : 0x8A5438); }
+      line(720, 180, 940, 120, 4, 0xD8C090);
+    } else if (n == 1) {    // thác nước
+      rect(0, 0, 250, H, 0x14261C); rect(774, 0, 250, H, 0x14261C);
+      for (unsigned i = 0; i < 320; i++) rect(260 + h(i, 500), fall(i, 320 + i % 5 * 60, H), 3, 18 + i % 4 * 8, i % 3 ? 0x6FB7D6 : 0xD8F2FF);
+      for (unsigned i = 0; i < 160; i++) rect(240 + h(i + 50, 540), H - 70 + h(i + static_cast<unsigned>(t * 8), 60), 6, 4, 0xE8F8FF);
+    } else if (n == 2 || n == 5) {   // cực quang / sóng biển
+      for (int k = 0; k < 4; k++) for (int x = 0; x < W; x += 6) { int y = (n == 2 ? 90 + k * 55 : 500 + k * 65) + static_cast<int>(std::sin(x / (90.0 + k * 20) + t * (0.6 + k * 0.3)) * (n == 2 ? 55 : 22)); static const uint32_t a[4] = {0x2BD99A,0x1FA8A0,0x3C6FD0,0x7A4FC0}, o[4] = {0x2A7FA8,0x1C6690,0x124E74,0x0A3656}; rect(x, y, 6, n == 2 ? 34 : H - y, n == 2 ? a[k] / 2 & 0x7F7F7F : o[k]); }
+    } else if (n == 3 || n == 4) {   // mưa / tuyết
+      for (unsigned i = 0; i < 240; i++) if (n == 3) rect(h(i, W), fall(i, 520, H), 2, 16, 0x7F93B0); else { int s = 2 + i % 4; rect((h(i, W) + static_cast<int>(std::sin(t + i) * 14) + W) % W, fall(i, 30 + s * 12, H), s, s, 0xF4F8FF); }
+    } else if (n == 6) {    // hoàng hôn trên núi
+      for (int y = -90; y <= 90; y += 3) { int w = static_cast<int>(std::sqrt(8100.0 - y * y)); rect(512 - w, 520 + y + static_cast<int>(std::sin(t / 4) * 8), 2 * w, 3, 0xFFB34D); }
+      for (int x = 0; x < W; x += 4) { int y = 560 + static_cast<int>(std::sin(x / 120.0) * 60 + std::sin(x / 47.0) * 22); rect(x, y, 4, H - y, 0x1B0C22); }
+    } else if (n == 7) {    // đom đóm
+      for (unsigned i = 0; i < 70; i++) { int s = std::sin(t * 2 + i) > 0 ? 6 : 3; rect(h(i, W - 80) + 40 + static_cast<int>(std::sin(t * 0.7 + i) * 40), h(i + 31, H - 80) + 40 + static_cast<int>(std::cos(t * 0.5 + i * 2) * 30), s, s, 0xE6F56A); }
+    } else if (n == 8) {    // mưa ma trận
+      for (unsigned i = 0; i < 46; i++) { int y = fall(i, 140 + h(i, 200), H + 300); for (int k = 0; k < 12; k++) rect(8 + i * 22, y - k * 22, 10, 16, static_cast<uint32_t>(230 - k * 18) << 8); }
+    } else {                // pháo hoa
+      static const uint32_t col[5] = {0xFF5A6E,0xFFD25A,0x5AE6C8,0x6EB4FF,0xD78CFF};
+      for (int k = 0; k < 5; k++) { double p = std::fmod(t * 0.45 + k * 0.2, 1.0); int cx = 140 + k * 185, cy = 150 + (k * 137) % 230; for (int j = 0; j < 36; j++) { double a = j * 0.1745; rect(cx + static_cast<int>(std::cos(a) * p * 150), cy + static_cast<int>(std::sin(a) * p * 150 + p * p * 60), p < 0.7 ? 6 : 3, p < 0.7 ? 6 : 3, col[k]); } }
+    }
+  }
   void draw(int bg, int style, bool locked, double hold) {     // vẽ phần tĩnh; gọi animate() sau đó để có icon thời tiết
     icons.clear();
-    mq.load(app);
+    mq.load(app); loadMarqueeFont(app);
     for (int y = 0; y < H; y++)
       rect(0, y, W, 1, bg == 2 ? static_cast<uint32_t>((10 + y * 80 / H) << 16 | (8 + y * 26 / H) << 8 | (34 - y * 14 / H)) : 0u);
     if (bg == 1) for (unsigned i = 0; i < 90; i++) rect((i * 397 + 53) % W, (i * i * 71 + i * 131) % H, 2, 2, 0x505064);
@@ -257,6 +300,7 @@ struct Face {
       if (img.w == W && img.h == H)   // làm mờ còn 60%
         for (size_t i = 0; i < static_cast<size_t>(W) * H; i++) { const uint8_t* s = &img.rgba[i * 4]; px[i] = 0xFF000000u | (s[0] * 3 / 5) << 16 | (s[1] * 3 / 5) << 8 | (s[2] * 3 / 5); }
     }
+    if (style >= 4) { scene(style - 4); style = 0; }
     if (locked) write("Giữ START 3 giây để mở khóa  ·  ◄ ► đổi hình nền", W / 2, 34, 22.f, 0, 150, 135);
     time_t t = time(nullptr); tm m{}; localtime_r(&t, &m);
     const uint32_t c = 0xAAB4BE, f = 0x78828C, red = 0xB0605A;
@@ -303,7 +347,7 @@ struct Face {
       if (hold > 0) { rect(W / 2 - 150, H - 12, 300, 8, 0x30343A); rect(W / 2 - 150, H - 12, static_cast<int>(300 * std::min(hold, 1.0)), 8, c); }
     }
     if (mq.active() && hasFont) {
-      const int h = kMqSize[mq.size] + 12, y = mq.pos == 0 ? 44 : mq.pos == 1 ? H / 2 - h / 2 : H - 14 - h;
+      const int h = mqHas ? kMqSize[mq.size] * 17 / 10 + 12 : kMqSize[mq.size] + 12, y = mq.pos == 0 ? 44 : mq.pos == 1 ? H / 2 - h / 2 : H - 14 - h;
       const int left = (style == 1 || style == 2) ? 248 : 0;
       icons.push_back(Icon{left, y, 0, -1, false, left, y, W - left, h, {}});
     }

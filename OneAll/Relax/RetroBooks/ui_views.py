@@ -201,7 +201,8 @@ def draw_browse_view(
     hint = "A  Mở   |   B  Đổi kiểu xem   |   L1/R1  Giao diện   |   SELECT  Thông tin   |   START  Thoát"
     if list_items:
         hint += f"      {sel_index + 1}/{len(list_items)}"
-    ios.bar(renderer, render_text, hint, font_small, {"text": library_theme["text"], "header": library_theme["header"]}, SCREEN_W, SCREEN_H)
+    if not listening:
+            ios.bar(renderer, render_text, hint, font_small, {"text": library_theme["text"], "header": library_theme["header"]}, SCREEN_W, SCREEN_H)
 
     return marquee_active
 
@@ -211,7 +212,7 @@ def draw_book_reader_view(
     lines_per_page, line_height, font_medium, font_small, render_text,
     current_filepath, chapter_offsets, show_hud, current_font_size,
     word_spacing_mult, margin_side, space_width, inline_image_cache,
-    image_loader, reader_rotation_idx
+    image_loader, reader_rotation_idx, highlight=None, listening=False
 ):
     """Draws book reader view with formatted text, images, footnotes, and progress bar."""
     drawing_rotated = (reader_rotation_idx != 0)
@@ -225,7 +226,10 @@ def draw_book_reader_view(
             reader_w, reader_h = SCREEN_W, SCREEN_H
 
     y_pos = 50
-    max_y = reader_h - 62
+    max_y = reader_h - (124 if listening else 62)
+    if listening:      # nền tối, chữ xanh kem như video mẫu
+        theme = dict(theme, bg=(51, 53, 53, 255), text=(218, 236, 220, 255))
+        renderer.clear(theme["bg"])
     max_content_w = max(100, reader_w - (margin_side * 2))
     i = reader_scroll_y
 
@@ -295,7 +299,11 @@ def draw_book_reader_view(
             step = line_height
             if y_pos + step > max_y:
                 break
-            if word_spacing_mult == 1.0:
+            if highlight and highlight[0] <= i <= highlight[1]:
+                renderer.fill((margin_side - 4, y_pos, max_content_w + 8, step), (128, 150, 135, 120) if sum(tuple(theme["bg"])[:3]) > 380 else (100, 118, 106, 255))
+            nxt_line = reader_lines[i + 1] if i + 1 < len(reader_lines) else ""
+            justify = isinstance(nxt_line, str) and nxt_line.strip() and not nxt_line.startswith("   ")
+            if word_spacing_mult == 1.0 and not justify:
                 tex, tw, th = render_text(line, font_medium, theme["text"])
                 if tex:
                     sdl2.SDL_RenderCopy(renderer.sdlrenderer, tex, None, sdl2.SDL_Rect(margin_side, y_pos, min(tw, max_content_w), th))
@@ -303,16 +311,27 @@ def draw_book_reader_view(
             else:
                 cur_x = margin_side
                 words = line.split(' ')
+                gap = space_width
+                if justify and len(line.split()) > 1:
+                    widths = []
+                    for w_item in line.split():
+                        t, tw, th = render_text(w_item, font_medium, theme["text"])
+                        widths.append(tw)
+                        if t:
+                            sdl2.SDL_DestroyTexture(t)
+                    lead = 3 * space_width if line.startswith("   ") else 0
+                    words = [""] * (3 if lead else 0) + line.split()
+                    gap = max(space_width, (max_content_w - lead - sum(widths)) / (len(widths) - 1))
                 for w_item in words:
                     if not w_item:
                         cur_x += space_width
                         continue
                     tex_w, tw, th = render_text(w_item, font_medium, theme["text"])
                     if tex_w:
-                        if cur_x + tw <= margin_side + max_content_w:
-                            sdl2.SDL_RenderCopy(renderer.sdlrenderer, tex_w, None, sdl2.SDL_Rect(cur_x, y_pos, tw, th))
+                        if cur_x + tw <= margin_side + max_content_w + 2:   # +2: sai số làm tròn khi canh đều
+                            sdl2.SDL_RenderCopy(renderer.sdlrenderer, tex_w, None, sdl2.SDL_Rect(int(cur_x), y_pos, tw, th))
                         sdl2.SDL_DestroyTexture(tex_w)
-                    cur_x += tw + space_width
+                    cur_x += tw + gap
             y_pos += step
         i += 1
 

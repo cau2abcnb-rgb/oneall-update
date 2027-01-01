@@ -1,3 +1,4 @@
+import atexit
 import sys
 import os
 import textwrap
@@ -162,6 +163,7 @@ def main():
         return None, 0, 0
 
     listener = Listener()
+    atexit.register(listener.release)
     base_path = os.environ.get("BOOKS_DIR", "/mnt/SDCARD/Books")
     if not os.path.exists(base_path):
         os.makedirs(base_path, exist_ok=True)
@@ -544,15 +546,17 @@ def main():
             image_loader = getattr(book, "image_loader", None)
             
             recalculate_layout()
-            listener.attach(filepath)
             if reader_lines:
                 reader_scroll_y = max(0, min(reader_scroll_y, len(reader_lines) - lines_per_page))
+            if not listener.attach(filepath):
+                listener.prepare(reader_lines, reader_scroll_y, filepath)
             return True
         except Exception as e:
             return False
 
     running = True
     needs_redraw = True
+    page_items_drawn, listen_seen = 1, None
     last_axis_scroll = 0
     show_hud = True
     
@@ -1346,14 +1350,18 @@ def main():
             dpad_timer = 0
             dpad_horiz_timer = 0
 
-        if listener.active:
-            if state == STATE_BROWSE:
+        if state == STATE_BROWSE:
+            if listener.active:
                 listener.stop()
-            elif state == STATE_READER:
-                line = listener.tick()
-                if line is not None:
-                    reader_scroll_y = line
-            needs_redraw = True
+            listener.release()
+        elif listener.active and state == STATE_READER:
+            line = listener.tick()
+            if line is not None and not reader_scroll_y <= line < reader_scroll_y + page_items_drawn:
+                reader_scroll_y = line
+            st = listener.st or {}
+            seen = (st.get("i"), st.get("status"), reader_scroll_y)
+            if seen != listen_seen:          # chỉ vẽ lại khi có thay đổi
+                listen_seen, needs_redraw = seen, True
 
         cover_manager.pump_ready(renderer)  # promote background-loaded covers to GPU textures
         if needs_redraw:
@@ -1379,7 +1387,8 @@ def main():
                     lines_per_page, line_height, font_medium, font_small, render_text,
                     current_filepath, chapter_offsets, show_hud, current_font_size,
                     word_spacing_mult, margin_side, space_width, inline_image_cache,
-                    image_loader, reader_rotation_idx
+                    image_loader, reader_rotation_idx,
+                    (listener.st or {}).get("para") if listener.active else None, listener.active
                 )
             elif render_state == STATE_TOC:
                 draw_toc_view(

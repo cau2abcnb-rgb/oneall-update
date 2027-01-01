@@ -1,0 +1,23 @@
+== Khoi phuc Fri Jan  1 10:20:36 +07 2027 root=/mnt/SDCARD/Apps
+BO QUA (config.json da ton tai, giu ca hai): /mnt/SDCARD/Apps/PortMaster
+Da khoi phuc 0 app; bo qua 1
+== Fix FW: /mnt/SDCARD/Apps/OneAll
+== Fix FW cho: CrossMix-OS (có /usr/trimui/crossmix-version.txt) (1.3.0) ==
+[ĐÃ SỬA] ghi hồ sơ firmware .fw/env.sh (thư mục app, đường dẫn thư viện)
+== Xong: 1 thay đổi ==
+Mở lại One All để áp dụng.
+== Kiểm tra One All trên: CrossMix-OS (có /usr/trimui/crossmix-version.txt) (1.3.0) ==
+[OK]      oneall có quyền chạy
+[OK]      oneall là file ELF
+[OK]      CPU aarch64
+[OK]      config.json hợp lệ
+[OK]      One All nằm trong thư mục app của firmware: /mnt/SDCARD/Apps
+[OK]      thấy libSDL2 ở: /usr/trimui/lib:/usr/lib:/usr/lib64
+[OK]      mọi thư viện của oneall đều tìm thấy
+[THÔNG TIN] không phải glibc (thiết bị không có getconf; Tina/OpenWrt thường dùng libc khác). Chỉ cần mọi thư viện đã tìm thấy.
+[OK]      có thiết bị nhập /dev/input/event*
+[OK]      có thiết bị hiển thị (fb0/dri)
+[OK]      ghi được vào thư mục One All
+[OK]      .fw/env.sh đã lưu hồ sơ firmware
+== Kết quả: 0 lỗi, 0 cảnh báo ==
+Không thấy lỗi cấu hình. Nếu vẫn không mở được: Báo cáo FW đầy đủ rồi gửi file.

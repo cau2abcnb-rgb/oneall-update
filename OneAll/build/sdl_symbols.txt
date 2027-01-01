@@ -47,3 +47,4 @@ SDL_GetRendererOutputSize
 SDL_RenderReadPixels
 SDL_RWFromFile
 SDL_SaveBMP_RW
+SDL_RenderDrawPoint

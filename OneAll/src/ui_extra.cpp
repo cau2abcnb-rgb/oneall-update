@@ -26,6 +26,8 @@ const char* kGroups[]={"Game","Công cụ","Fix","Khác"};
 const char* kFilters[]={"Tất cả","★ Yêu thích","Game","Công cụ","Fix","Khác"};
 struct ToolRow{const char*title;const char*help;const char*cmd;int kind;}; // kind: 0 chạy ngay, 1 hỏi xác nhận, 2 xem log
 const ToolRow kTools[]={
+  {"Dung lượng từng app (chỉ đọc)","Xem app nào chiếm bao nhiêu, cache bao nhiêu, thẻ còn trống","storage",0},
+  {"Xóa cache","Ảnh bìa, poster, video tạm; giữ truyện, nhạc, đăng nhập, cài đặt","clearcache",1},
   {"Nhận diện firmware đang chạy (chỉ đọc)","Stock / CrossMix / StockMix / NextUI / SpruceOS: tên, phiên bản, kiểu app","fwdetect",0},
   {"Kiểm tra One All có khớp firmware này không","Quyền chạy, CRLF, config.json/.pak, thư viện SDL, glibc; chỉ đọc","fwcheck",0},
   {"Fix FW: sửa One All cho khớp firmware này","Sửa quyền, CRLF, config.json/.pak, đường dẫn thư viện, thư mục app","fwfix",1},

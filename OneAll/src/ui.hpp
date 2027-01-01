@@ -17,6 +17,7 @@ class UI {
  public:
   UI(); ~UI();
   bool open(); void close(); bool isOpen() const { return window_!=nullptr; }
+  bool exitDue() const { return exitAt_ && SDL_GetTicks()>=exitAt_; }
   bool draw(AppManager& apps, SystemMonitor& monitor);
   pid_t takeLaunchPid() { pid_t p=launchPid_; launchPid_=-1; return p; }
   int takePowerAction() { int p=powerAction_; powerAction_=0; return p; } // 1 tắt máy, 2 khởi động lại
@@ -80,7 +81,7 @@ class UI {
   int joyA_{1}, joyB_{0}, joyX_{3}, joyY_{2}, joyL1_{4}, joyR1_{5}, joySelect_{6}, joyStart_{7}, joyZoomOut_{-1};
   int heldDir_{0}, axisX_{0}, axisY_{0}; Uint32 nextRepeat_{0};
   bool selMode_{false}; std::set<std::string> sel_; pid_t otaPid_{-1}; Uint32 lastOtaPoll_{0};
-  void startOtaJob(); void pollOta();
+  void startOtaJob(); void pollOta(); Uint32 exitAt_{0};
   // Hộp trạng thái OTA: giữ trên màn hình đến khi chạy xong và người dùng bấm A/B; có thanh % khi tải.
   bool otaModal_{false}, otaDone_{false}; int otaPct_{-1}, otaExit_{0}; std::string otaStage_, otaText_, otaFinal_; Uint32 otaLastPoll_{0}, otaStart_{0};
   void pollOtaProgress(); void drawOtaModal();
@@ -122,7 +123,7 @@ class UI {
   void toolAction(int row); std::vector<std::pair<std::string,std::string>> toolRows() const;
   void renderTools(); void renderOverlays(); void refreshAutostart();
   // Cài đặt chung (giao diện + hệ thống), lưu ở settings.conf
-  int setFocus_{0}, setCat_{0}, modeIdx_{0}, accentIdx_{0}, radiusIdx_{1}; bool showHints_{true};
+  int setFocus_{0}, setCat_{0}, modeIdx_{0}, accentIdx_{1}, radiusIdx_{1}; bool showHints_{true};
   struct SRow{std::string title,help,value; int id; int kind;}; // kind 0 tuỳ chọn(◀▶), 1 hành động, 2 thông tin
   std::vector<SRow> settingsRows() const;
   bool settingsAction(int action, AppManager& manager); void settingsApply(int id,int delta,AppManager& manager);

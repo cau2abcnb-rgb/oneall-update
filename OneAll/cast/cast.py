@@ -1,5 +1,5 @@
 """Chiếu màn hình máy lên tivi: trang xem qua trình duyệt (MJPEG kiểu PNG) và Google Cast (ảnh)."""
-import fcntl, json, os, select, socket, ssl, struct, sys, threading, time, zlib, random
+import io, re, urllib.request, urllib.parse, fcntl, json, os, select, socket, ssl, struct, sys, threading, time, zlib, random
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -44,7 +44,7 @@ def audio():
 PAGE = """<meta charset=utf-8><meta name=viewport content="width=device-width"><body style="margin:0;background:#000;font-family:sans-serif">
 <img id=s style="width:100vw;height:100vh;object-fit:contain"><audio id=a></audio>
 <button id=b style="position:fixed;right:16px;bottom:16px;font-size:28px;padding:14px 24px">Bấm OK để bật tiếng</button>
-<script>var on=false,cur="",B="/PIN/";function n(){s.src=B+"s.png?"+Date.now()}s.onload=s.onerror=function(){setTimeout(n,600)};n();
+<script>var on=false,cur="",B="/PIN/";function n(){s.src=B+"s.png?"+Date.now()}s.onload=s.onerror=function(){setTimeout(n,120)};n();
 b.onclick=function(){on=true;b.style.display="none";cur="";a.play().catch(function(){})};b.focus();
 setInterval(function(){if(!on)return;var x=new XMLHttpRequest();x.open("GET",B+"a.json?"+Date.now());x.onload=function(){var j=JSON.parse(x.responseText);
 if(!j.id){a.pause();return}if(j.id!=cur){cur=j.id;a.src=j.url;a.play().catch(function(){})}else if(!j.play)a.pause();else if(a.paused&&!a.ended)a.play().catch(function(){})};x.send()},700)</script>"""
@@ -87,6 +87,26 @@ def png(w, h, line, raw):
             chunk(b"IDAT", zlib.compress(b"".join(rows), 1)) + chunk(b"IEND", b""))
 
 
+sys.path.append(os.path.join(HERE, "..", "Relax", "TikTokLite", "pylib"))
+try:
+    from PIL import Image
+except Exception:
+    Image = None
+
+
+def encode(w, h, line, raw):
+    """JPEG (nhanh, nhẹ, tivi nào cũng đọc) nếu có PIL, không thì PNG."""
+    if Image:
+        out = io.BytesIO()
+        Image.frombuffer("RGB", (w, h), raw, "raw", "BGRX", line, 1).save(out, "JPEG", quality=80)
+        return out.getvalue()
+    return png(w, h, line, raw)
+
+
+def mime(b):
+    return "image/jpeg" if b[:2] == b"\xff\xd8" else "image/png"
+
+
 def capture():
     last = None
     while True:
@@ -94,11 +114,11 @@ def capture():
             g = grab()
             crc = zlib.crc32(g[3])
             if crc != last:
-                last, frame[0] = crc, png(*g)
+                last, frame[0] = crc, encode(*g)
                 frame[1] += 1
         except Exception as e:
             status["tv"] = "Lỗi đọc màn hình: %s" % e
-        time.sleep(0.5)
+        time.sleep(0.12 if Image else 0.5)
 
 
 def lan_ip():
@@ -166,7 +186,7 @@ def make_handler(pin):
             elif path == "/%s/a" % pin:
                 self.send_audio()
             elif path == "/%s/s.png" % pin:
-                self.send("image/png", frame[0])
+                self.send(mime(frame[0]), frame[0])
             else:
                 self.send_error(404)
     return H
@@ -192,6 +212,25 @@ def discover(wait=3):
         pass
     finally:
         s.close()
+    return found
+
+
+def scan(ip, port=8009):
+    """Dò cả dải mạng tìm cổng Google Cast: dùng khi router chặn mDNS (box cắm dây, máy dùng Wi-Fi)."""
+    if not ip:
+        return {}
+    base, found = ip.rsplit(".", 1)[0] + ".", {}
+    def probe(h):
+        try:
+            socket.create_connection((base + str(h), port), 0.6).close()
+            found["IP " + base + str(h)] = base + str(h)
+        except OSError:
+            pass
+    ts = [threading.Thread(target=probe, args=(h,), daemon=True) for h in range(1, 255)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
     return found
 
 
@@ -257,7 +296,7 @@ def cast(ip, name, url, port=8009):
             if app and not mode and frame[1] != shown and time.time() - loaded > 1.5:
                 shown, loaded, rid = frame[1], time.time(), rid + 1
                 send(app, "media", {"type": "LOAD", "requestId": rid, "autoplay": True, "media": {
-                    "contentId": "%s/s.png?%d" % (url, shown), "contentType": "image/png", "streamType": "NONE"}})
+                    "contentId": "%s/s.png?%d" % (url, shown), "contentType": mime(frame[0]), "streamType": "NONE"}})
             if not s.pending() and not select.select([s], [], [], 0.3)[0]:
                 continue
             data = s.recv(65536)
@@ -279,6 +318,71 @@ def cast(ip, name, url, port=8009):
                         send(app, "tp.connection", {"type": "CONNECT"})
                         status["tv"] = "Đang chiếu lên " + name
         send("receiver-0", "receiver", {"type": "STOP", "requestId": rid + 1})
+
+
+# ---- DLNA (Samsung, LG, Sony, TCL...) ----
+def dlna_discover(wait=3):
+    found = {}
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        q = ('M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: "ssdp:discover"\r\nMX: 2\r\n'
+             'ST: urn:schemas-upnp-org:service:AVTransport:1\r\n\r\n').encode()
+        s.sendto(q, ("239.255.255.250", 1900))
+        end, seen = time.time() + wait, set()
+        while time.time() < end:
+            if not select.select([s], [], [], 0.3)[0]:
+                continue
+            m = re.search(r"(?im)^location:\s*(\S+)", s.recvfrom(4000)[0].decode("utf-8", "replace"))
+            if not m or m.group(1) in seen:
+                continue
+            seen.add(m.group(1))
+            try:
+                x = urllib.request.urlopen(m.group(1), timeout=3).read().decode("utf-8", "replace")
+            except (OSError, ValueError):
+                continue
+            name = re.search(r"<friendlyName>(.*?)</friendlyName>", x)
+            ctl = re.search(r"AVTransport:1</serviceType>.*?<controlURL>(.*?)</controlURL>", x, re.S)
+            if name and ctl:
+                found["DLNA " + name.group(1)] = urllib.parse.urljoin(m.group(1), ctl.group(1))
+    except OSError:
+        pass
+    finally:
+        s.close()
+    return found
+
+
+def soap(ctl, action, args=""):
+    ns = "urn:schemas-upnp-org:service:AVTransport:1"
+    body = ('<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" '
+            's:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:%s xmlns:u="%s">'
+            '<InstanceID>0</InstanceID>%s</u:%s></s:Body></s:Envelope>') % (action, ns, args, action)
+    urllib.request.urlopen(urllib.request.Request(ctl, body.encode(), {
+        "Content-Type": 'text/xml; charset="utf-8"', "SOAPACTION": '"%s#%s"' % (ns, action)}), timeout=6).read()
+
+
+def dlna_cast(ctl, name, url):
+    shown, mode = None, sound_mode()
+    while selected() == name and sound_mode() == mode:
+        a = audio_info(url) if mode else None
+        key = a["id"] if mode else frame[1]
+        if key and key != shown and (mode or frame[0]):
+            src = a["url"] if mode else "%s/s.png?%d" % (url, key)
+            kind = a["type"] if mode else mime(frame[0])
+            cls = "object.item.audioItem" if mode else "object.item.imageItem.photo"
+            didl = ('<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" '
+                    'xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"><item id="1" parentID="0" restricted="1">'
+                    '<dc:title>One All</dc:title><upnp:class>%s</upnp:class><res protocolInfo="http-get:*:%s:*">%s</res>'
+                    '</item></DIDL-Lite>') % (cls, kind, src)
+            esc = lambda t: t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+            soap(ctl, "SetAVTransportURI", "<CurrentURI>%s</CurrentURI><CurrentURIMetaData>%s</CurrentURIMetaData>" % (esc(src), esc(didl)))
+            soap(ctl, "Play", "<Speed>1</Speed>")
+            shown = key
+            status["tv"] = "Đang chiếu lên " + name
+        time.sleep(1.5)
+    try:
+        soap(ctl, "Stop")
+    except OSError:
+        pass
 
 
 def sound_mode():
@@ -315,16 +419,20 @@ def main():
     def tv_loop():
         while True:
             tvs.update(discover())
+            tvs.update(dlna_discover())
+            if not any(not n.startswith("DLNA ") for n in tvs):
+                tvs.update(scan(lan_ip()))
             save("tvs.txt", "".join(n + "\n" for n in sorted(tvs)))
             name = selected()
             if name in tvs:
                 try:
-                    cast(tvs[name], name, "http://%s:%d/%s" % (lan_ip(), PORT, pin))
+                    (dlna_cast if name.startswith("DLNA ") else cast)(tvs[name], name, "http://%s:%d/%s" % (lan_ip(), PORT, pin))
                 except Exception as e:
                     status["tv"] = "Không chiếu được: %s" % e
+                    print("cast", name, repr(e), flush=True)
                     time.sleep(5)
             else:
-                status["tv"] = "Thấy %d tivi" % len(tvs) if tvs else "Chưa thấy tivi Google Cast"
+                status["tv"] = "Thấy %d tivi" % len(tvs) if tvs else "Chưa thấy tivi (hãy mở địa chỉ trên bằng trình duyệt)"
                 time.sleep(2)
 
     threading.Thread(target=tv_loop, daemon=True).start()

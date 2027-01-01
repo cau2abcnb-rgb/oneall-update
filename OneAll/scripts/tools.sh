@@ -6,8 +6,15 @@ SD="${ONEALL_SD:-/mnt/SDCARD}"
 APPS="${ONEALL_APPS_ROOT:-$SD/Apps}"
 BK="$SD/OneAll_Backup"
 RA="$SD/RetroArch"
+# thư mục cache an toàn để xóa (mỗi dòng một thư mục)
+CACHES="$APP_DIR/Relax/TikTokLite/cache
+$APP_DIR/Relax/GiaiTri/data/cache
+/tmp/music_ytdlp
+$APP_DIR/Relax/RetroBooks/data/covers"
 now(){ date +%Y%m%d_%H%M%S 2>/dev/null || echo manual; }
 
+case "$1" in storage|clearcache) IFS='
+';; esac
 case "$1" in
 fixloading)
   echo "== Sửa Loading =="
@@ -23,6 +30,36 @@ fixloading)
   sync
   echo "Xong: đã xóa $n file cache rỗng."
   echo "Chỉ xóa file có đúng 0 byte; không động tới cache có dữ liệu."
+  ;;
+
+storage)
+  echo "== Dung lượng =="
+  df -h "$SD" 2>/dev/null | awk 'END{print "Thẻ SD: tổng " $(NF-4) " · đã dùng " $(NF-3) " · còn trống " $(NF-2)}'
+  kb(){ du -sk "$1" 2>/dev/null | awk '{print $1}'; }
+  mb(){ awk '{k=$1; sub(/^[0-9]+\t/,""); printf "%8.1f MB  %s\n", k/1024, $0}'; }
+  c=0; for d in $CACHES; do [ -d "$d" ] && c=$((c+$(kb "$d"))); done
+  printf 'Cache xóa được: %s\n' "$(echo "$c" | awk '{printf "%.1f MB",$1/1024}')"
+  echo; echo "-- App (lớn nhất trước) --"
+  for d in "$APPS"/*/; do [ -d "$d" ] && { d=${d%/}; printf '%s\t%s\n' "$(kb "$d")" "${d##*/}"; }; done | sort -rn | mb
+  echo; echo "-- Bên trong One All/Relax --"
+  for d in "$APP_DIR"/Relax/*/; do [ -d "$d" ] && { d=${d%/}; printf '%s\t%s\n' "$(kb "$d")" "${d##*/}"; }; done | sort -rn | mb
+  ;;
+
+clearcache)
+  echo "== Xóa cache =="
+  total=0
+  for d in $CACHES; do
+    [ -d "$d" ] || continue
+    k=$(du -sk "$d" 2>/dev/null | awk '{print $1}')
+    # chỉ xóa nội dung, giữ lại thư mục
+    find "$d" -mindepth 1 -delete 2>/dev/null
+    left=$(du -sk "$d" 2>/dev/null | awk '{print $1}')
+    total=$((total+${k:-0}-${left:-0}))
+  done
+  sync
+  echo "$total" | awk '{printf "Xong: đã giải phóng %.1f MB.\n",$1/1024}'
+  echo "Chỉ xóa cache của One All."
+  echo "Giữ nguyên: app khác, truyện, nhạc, đăng nhập, cài đặt."
   ;;
 
 fixdpad)

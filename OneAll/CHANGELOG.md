@@ -1,3 +1,42 @@
+## v3.0.5
+- Đọc truyện: sửa mất chữ cuối dòng khi canh đều.
+
+## v3.0.4
+- Đọc truyện: một câu lỗi không còn làm dừng cả truyện; mở truyện chỉ tạo sẵn 2 câu.
+- Chiếu tivi: cập nhật giữ nguyên mã địa chỉ và tivi đã chọn.
+
+## v3.0.3
+- Tổng quản gom mọi lỗi và log về một file: Apps/OneAll/BaoCaoLoi.txt.
+
+## v3.0.2
+- Đọc truyện: giọng offline mới (Piper tiếng Việt) làm mặc định, không cần mạng; sửa nhảy trang khi bấm Nghe, sửa nút đổi giọng trong Cài đặt.
+- Giọng đọc: vais1000 (CC BY 4.0, IEEE DataPort).
+
+## v3.0.1
+- Chiếu tivi: không tìm thấy tivi Cast thì dò cả dải mạng theo cổng 8009 (hiện là "IP x.x.x.x").
+
+## v3.0.0
+- Đọc truyện: thêm giọng Google tiếng Việt (mặc định, cần Wi-Fi; mất mạng tự dùng giọng offline), nền tối và thanh nút theo video.
+- Chiếu tivi: thêm tivi DLNA, ảnh JPEG nhanh hơn, ghi lỗi vào cast/cast.log.
+
+## v2.12.12
+- Đọc truyện: tô cả đoạn đang đọc ngay trên trang, canh đều chữ, thanh điều khiển ở dưới; nạp giọng ngay khi mở truyện; đọc nối câu liền mạch.
+- Chữ chạy: thêm 3 kiểu chữ bay bướm, lượn sóng (Cài đặt).
+
+## v2.12.11
+- Tab tách rời, vòng sáng chạy quanh tab.
+- Thêm 10 đồng hồ cảnh động (vũ trụ, thác nước, cực quang, mưa, tuyết, biển, hoàng hôn, đom đóm, ma trận, pháo hoa).
+- Đọc truyện: ra tiếng sớm hơn, chuẩn bị trước nhiều câu, cắt khoảng lặng.
+
+## v2.12.10
+- Khi cập nhật: không tự khóa, không ngủ. Cài xong One All tự thoát để lần mở sau vào bản mới.
+
+## v2.12.9
+- Giao diện One All theo kiểu iOS 26: màu hệ thống, bo góc lớn, khối kính, thanh tab dạng viên thuốc; báo cáo hiện dạng danh sách từng ô.
+
+## v2.12.8
+- Công cụ: xem dung lượng từng app và thẻ SD; xóa cache One All bằng một nút (có hộp xác nhận).
+
 ## v2.12.7
 - Cài đặt → Giao diện → Kiểu chữ: DejaVu Thường/Đậm/Hẹp hoặc phông .ttf trong thư mục Fonts trên thẻ SD.
 - Chữ trong Cài đặt to hơn; Cỡ chữ áp dụng thêm cho các trang khác (phóng tối đa 112%).

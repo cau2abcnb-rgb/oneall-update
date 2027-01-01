@@ -122,11 +122,11 @@ std::vector<UI::SRow> UI::settingsRows() const {
      const bool on=castAlive();
      v.push_back({"Chiếu màn hình lên tivi",on?std::string("Vẫn chiếu khi thoát One All"):std::string("Cùng mạng Wi-Fi với tivi"),on?"BẬT":"TẮT",106,0});
      if(on)v.push_back({url.empty()?std::string("Đang khởi động..."):url,"Gõ đúng địa chỉ này vào trình duyệt của tivi","",108,1});
-     v.push_back({"Tivi Google Cast",on&&!st.empty()?st:std::string("Bật chiếu rồi bấm ◄ ► để chọn tivi"),sel.empty()?std::string("Không"):shortS(sel,18),107,0});
-     v.push_back({"Google Cast gửi lên tivi","Tiếng: nhạc và truyện đang phát (không kèm hình)",access((c+"sound").c_str(),F_OK)?"Hình":"Tiếng",109,0});}
+     v.push_back({"Chọn tivi (Cast / DLNA)",on&&!st.empty()?st:std::string("Bật chiếu rồi bấm ◄ ► để chọn tivi"),sel.empty()?std::string("Không"):shortS(sel,18),107,0});
+     v.push_back({"Gửi lên tivi","Tiếng: nhạc và truyện đang phát (không kèm hình)",access((c+"sound").c_str(),F_OK)?"Hình":"Tiếng",109,0});}
     {
-     static const char* vo[4]={"Nữ 1","Nữ 2","Nam 1","Nam 2"};static const char* rs[8]={"0.6x","0.75x","0.9x","1x","1.15x","1.3x","1.5x","1.75x"};
-     v.push_back({"Giọng đọc truyện","Thư giãn → đọc sách → A để nghe",vo[ttsGet("voice",0)%4],100,0});
+     static const char* vo[6]={"Chuẩn offline","Google (mạng)","Nữ 1","Nữ 2","Nam 1","Nam 2"};static const char* rs[8]={"0.6x","0.75x","0.9x","1x","1.15x","1.3x","1.5x","1.75x"};
+     v.push_back({"Giọng đọc truyện","Thư giãn → đọc sách → A để nghe",vo[ttsGet("voice",0)%6],100,0});
      v.push_back({"Tốc độ đọc truyện","Nhanh, chậm",rs[ttsGet("speed",3)%8],101,0});}
     std::uint64_t curMb=s.swapActive?s.swapTotalKb/1024:0;
     {const char* wv=wifiPid_>0?"ĐANG XỬ LÝ":s.wifiState==kWifiOff?"TẮT":(s.wifiState>=kWifiOnNoLink&&s.wifiState<=kWifiConnected)?"BẬT":s.wifiState==kWifiNone?"KHÔNG CÓ":"?";
@@ -156,6 +156,8 @@ std::vector<UI::SRow> UI::settingsRows() const {
      v.push_back({"Chữ chạy: tốc độ","◄ ► để đổi",sp[m.speed],95,0});
      v.push_back({"Chữ chạy: màu","◄ ► để đổi",co[m.color],96,0});
      v.push_back({"Chữ chạy: cỡ","◄ ► để đổi",sz[m.size],97,0});
+     static const char* fn[4]={"Thường","Uốn lượn","Bay bướm","Nét tròn"};
+     v.push_back({"Chữ chạy: kiểu chữ","Chữ bay bướm, lượn sóng",fn[m.font],300,0});
      v.push_back({"Chữ chạy: vị trí","◄ ► để đổi",po[m.pos],98,0});
      v.push_back({"Chữ chạy: giữ màn hình sáng","Lâu hơn sẽ tốn pin hơn",aw[m.awake],99,0});
     }
@@ -182,6 +184,7 @@ void UI::settingsApply(int id,int delta,AppManager&manager){
     else{const int o[5]={0,10,30,60,300};int k=1;for(int i=0;i<5;i++)if(o[i]==lc.idle)k=i;lc.idle=o[(k+d+5)%5];}
     lc.save(appHome());return;
   }
+  if(id==300){mq_.load(appHome());mq_.font=(mq_.font+d+4)%4;mq_.save(appHome());return;}
   if(id>=94&&id<=99){
     mq_.load(appHome());int* f[6]={&mq_.on,&mq_.speed,&mq_.color,&mq_.size,&mq_.pos,&mq_.awake};const int n[6]={2,5,6,3,3,4};
     int&x=*f[id-94];x=(x+d+n[id-94])%n[id-94];mq_.save(appHome());
@@ -201,7 +204,7 @@ void UI::settingsApply(int id,int delta,AppManager&manager){
     case 105:std::ofstream(appHome()+"/dongho/weather.now")<<"1\n";setToast("Sẽ cập nhật trong khoảng 10 giây (cần Wi-Fi)",5000);break;
     case 92:lockPick_=true;listLockDir("");break;
     case 93:mq_.load(appHome());osk_.begin(mq_.text);oskPurpose_=5;oskOn_=true;break;
-    case 100:ttsSet("voice",(ttsGet("voice",0)+d+4)%4);break;
+    case 100:ttsSet("voice",(ttsGet("voice",0)+d+6)%6);break;
     case 101:ttsSet("speed",(ttsGet("speed",3)+d+8)%8);break;
     case 91:{const int n=kAreaCount+1;const int k=(areaIdx()+1+d+n)%n-1;
       std::ofstream o(appHome()+"/weather.conf");

@@ -133,7 +133,7 @@ static bool busy(void) {   // đang cập nhật / tạo RAM ảo / sửa firmwa
   DIR *d = opendir("/proc"); if (!d) return false;
   struct dirent *e; bool r = false;
   while (!r && (e = readdir(d))) { int pid = atoi(e->d_name); if (pid <= 0) continue; std::string c = cmdline(pid);
-    r = c.find("ota.sh check") != std::string::npos || c.find("ota.sh online") != std::string::npos || c.find("swap.sh") != std::string::npos; }
+    r = c.find("ota.sh check") != std::string::npos || c.find("ota.sh online") != std::string::npos || c.find("ota.sh local") != std::string::npos || c.find("ota.sh rollback") != std::string::npos || c.find("swap.sh") != std::string::npos; }
   closedir(d); return r;
 }
 static void end_proc(pid_t pid) { kill(pid, SIGTERM); kill(pid, SIGCONT); }
@@ -245,7 +245,7 @@ int main(void) {
     }
     if (!show && (hat[0] || hat[1] || memchr(down, 1, sizeof down))) last = t;
     int enter = !show && (lock || (lc.idle > 0 && t - last >= lc.idle));
-    if (enter && !lock && busy()) { enter = 0; last = t; }
+    if (enter && busy()) { enter = 0; last = t; }   // đang cập nhật: luôn sáng, kể cả lỡ bấm nguồn
     if (enter) {
       menu = find_proc("MainUI"); app = find_proc("oneall");
       face.scan("/mnt/SDCARD"); face.loadFont("../assets/DejaVuSans-Bold.ttf"); face.px = canvas;
@@ -289,7 +289,7 @@ int main(void) {
         if (chim) kill(chim, SIGCONT);
         resume_screen_apps();
         show = 0; leaving = 0; last = t;
-      } else if (!startAt && clk::kMqAwake[face.mq.active() ? face.mq.awake : 0] > 0 && t - last >= clk::kMqAwake[face.mq.active() ? face.mq.awake : 0]) {
+      } else if (!startAt && clk::kMqAwake[face.mq.active() ? face.mq.awake : 0] > 0 && t - last >= clk::kMqAwake[face.mq.active() ? face.mq.awake : 0] && !busy()) {
         disp(0x102, 0); asleep = 1;
         fprintf(stderr, "ngu\n");
         if (lc.close && !busy()) close_apps();
@@ -298,7 +298,7 @@ int main(void) {
         last = now_s();
         if (ok) { asleep = 0; if (bright >= 0) disp(0x102, 8); drawn = 0; }
       } else if (asleep) {   // màn hình tắt: không vẽ gì cho đỡ tốn pin
-      } else if (t - drawn >= (hold > 0 ? 0.1 : 1.0)) { drawn = frame = t; face.draw(bg, style, locked, hold); face.animate(t); present(); }
+      } else if (t - drawn >= (hold > 0 || style >= 4 ? 0.1 : 1.0)) { drawn = frame = t; face.draw(bg, style, locked, hold); face.animate(t); present(); }
       else if (t - frame >= (face.mq.active() ? 0.04 : 0.08)) { frame = t; face.animate(t); present_icons(); }   // ~10 khung/giây
     }
     usleep(show ? (face.mq.active() && !asleep ? 25000 : 50000) : 100000);

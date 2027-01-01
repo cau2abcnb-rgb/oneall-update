@@ -49,7 +49,7 @@ UNZIP=""; for c in unzip "busybox unzip"; do $c >/dev/null 2>&1; [ $? -ne 127 ] 
 hex_at(){ dd if="$1" bs=1 skip="$2" count="$3" 2>/dev/null | od -An -tx1 | tr -d ' \n'; }
 
 # Các mục người dùng tự tạo: KHÔNG bao giờ bị cập nhật ghi đè
-is_userdata(){ case "$1" in swap.cfg|joymap.conf|ota.conf|apps_update.conf|wifi.conf|settings.conf|meta.tsv|*.log|ota.result|swap.result|wifi.result|.ota|guard.conf|.guard|weather.conf|clock.cfg|tts.conf|marquee.conf|lockbg.conf|lock.conf|weather.off) return 0;; esac; return 1; }
+is_userdata(){ case "$1" in swap.cfg|joymap.conf|ota.conf|apps_update.conf|wifi.conf|settings.conf|meta.tsv|*.log|ota.result|swap.result|wifi.result|.ota|guard.conf|BaoCaoLoi.txt|.guard|weather.conf|clock.cfg|tts.conf|marquee.conf|lockbg.conf|lock.conf|weather.off) return 0;; esac; return 1; }
 
 copy_items(){ # $1 nguồn, $2 đích ; chép từng mục theo kiểu "chép tạm rồi đổi tên" (an toàn khi binary đang chạy)
   SRCD="$1"; DST="$2"
@@ -72,6 +72,7 @@ copy_items(){ # $1 nguồn, $2 đích ; chép từng mục theo kiểu "chép t�
         rm -rf "$OTA/chim_user"; mkdir -p "$OTA/chim_user"
         for u in skin off nosweep; do [ -f "$DST/chimbay/$u" ] && cp -a "$DST/chimbay/$u" "$OTA/chim_user/"; done
       fi
+      if [ "$n" = cast ]; then for k in pin tv.sel sound; do [ -f "$DST/cast/$k" ] && cp -a "$DST/cast/$k" "$DST/cast.oneall_new/$k"; done; fi
       [ "$n" = dongho ] && [ -f "$DST/dongho/off" ] && cp -a "$DST/dongho/off" "$DST/$n.oneall_new/off"
       rm -rf "${DST:?}/$n"
     fi

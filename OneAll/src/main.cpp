@@ -44,6 +44,7 @@ int main(int argc,char**argv){
   if(!ui.open()){std::cerr<<"Không tạo được cửa sổ SDL2. Kiểm tra quyền truy cập màn hình và thư viện SDL2.\n";return 2;}
   while(ui.isOpen()){
     ui.draw(apps,monitor);
+    if(ui.exitDue()){ui.close();break;}
     int power=ui.takePowerAction();
     if(power){
       ui.close();

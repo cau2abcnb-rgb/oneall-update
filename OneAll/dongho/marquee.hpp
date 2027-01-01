@@ -10,7 +10,7 @@ const int kMqColor[6] = {0xF0F0F0, 0xFFD25A, 0x5AE6C8, 0x6EB4FF, 0xFF82B4, 0x8CE
 const int kMqSize[3] = {30, 40, 50};
 const int kMqAwake[4] = {15, 60, 300, 0};                  // giây sáng màn khi khóa; 0 = luôn sáng
 struct Marquee {
-  int on = 0, speed = 2, color = 1, size = 1, pos = 0, awake = 0; std::string text;
+  int on = 0, speed = 2, color = 1, size = 1, pos = 0, awake = 0, font = 0; std::string text;
   void load(const std::string& app) {
     *this = Marquee();
     FILE* f = std::fopen((app + "/marquee.conf").c_str(), "r"); if (!f) return;
@@ -26,12 +26,13 @@ struct Marquee {
       else if (!std::strcmp(l, "size")) size = num(2);
       else if (!std::strcmp(l, "pos")) pos = num(2);
       else if (!std::strcmp(l, "awake")) awake = num(3);
+      else if (!std::strcmp(l, "font")) font = num(3);
     }
     std::fclose(f);
   }
   void save(const std::string& app) const {
     if (FILE* f = std::fopen((app + "/marquee.conf").c_str(), "w")) {
-      std::fprintf(f, "on=%d\nspeed=%d\ncolor=%d\nsize=%d\npos=%d\nawake=%d\ntext=%s\n", on, speed, color, size, pos, awake, text.c_str());
+      std::fprintf(f, "on=%d\nspeed=%d\ncolor=%d\nsize=%d\npos=%d\nawake=%d\nfont=%d\ntext=%s\n", on, speed, color, size, pos, awake, font, text.c_str());
       std::fclose(f);
     }
   }

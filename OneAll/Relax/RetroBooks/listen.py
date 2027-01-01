@@ -1,5 +1,6 @@
 """Nghe truyện offline: đọc từng câu bằng giọng VITS (sherpa-onnx), tô chữ đang đọc."""
-import array, ctypes, json, os, re, subprocess, sys, threading, time, wave
+import array, ctypes, glob, json, os, re, ssl, subprocess, sys, threading, time, wave
+import urllib.parse, urllib.request
 import sdl2, ios
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -7,14 +8,14 @@ sys.path.append(os.path.join(HERE, "tts", "py"))
 CONF = os.path.join(HERE, "..", "..", "tts.conf")   # dùng chung với Cài đặt One All
 # Một model giọng nữ; giọng nam = phát chậm mẫu để hạ cao độ (hệ số < 1), bù lại bằng tốc độ tạo.
 # Supertonic 3: 0-4 giọng nữ, 5-9 giọng nam
-VOICES = [("Nữ 1", 0), ("Nữ 2", 3), ("Nam 1", 7), ("Nam 2", 5)]
+VOICES = [("Chuẩn offline", None), ("Google (mạng)", None), ("Nữ 1", 0), ("Nữ 2", 3), ("Nam 1", 7), ("Nam 2", 5)]
 SPEEDS = [0.6, 0.75, 0.9, 1.0, 1.15, 1.3, 1.5, 1.75]
 ROWS = [("voice", "Giọng đọc", [v[0] for v in VOICES]),
         ("speed", "Tốc độ", ["%gx" % s for s in SPEEDS]),
         ("pause", "Nghỉ giữa câu", ["Ngắn", "Vừa", "Dài"]),
         ("volume", "Âm lượng", ["25%", "50%", "75%", "100%"]),
         ("sleep", "Hẹn giờ tắt", ["Tắt", "15 phút", "30 phút", "60 phút"])]
-DEFAULT = dict(voice=0, speed=3, pause=1, volume=3, sleep=0)
+DEFAULT = dict(voice=0, speed=3, pause=0, volume=3, sleep=0)
 
 
 def load_conf():
@@ -29,29 +30,46 @@ def load_conf():
     return c
 
 
+def clean(text):
+    """Bỏ địa chỉ web, ngoặc kép, ngoặc đơn để giọng đọc không bị vấp."""
+    text = re.sub(r"(https?://|www\.)\S+", " ", text, flags=re.I)
+    return " ".join(re.sub(r'["“”‘’«»()\[\]*_]+', " ", text).split())
+
+
 def split_sentences(lines, start):
-    """[(câu, dòng bắt đầu)] từ dòng start; câu dài được cắt ở dấu phẩy/khoảng trắng."""
-    out, buf, first = [], "", start
+    """[(đoạn đọc, dòng đầu, dòng đầu đoạn văn, dòng cuối đoạn văn)]; không ghép qua đoạn khác."""
+    out, para = [], []
     def flush():
-        nonlocal buf
-        if re.search(r"\w", buf):
-            out.append((buf.strip(), first))
-        buf = ""
+        buf, first = "", 0
+        def emit():
+            nonlocal buf
+            t = clean(buf)
+            if re.search(r"\w", t):
+                out.append((t, first, para[0][0], para[-1][0]))
+            buf = ""
+        for i, s in para:
+            for word in s.split():
+                if not buf:
+                    first = i
+                elif len(buf) + len(word) > 190:
+                    emit()
+                    first = i
+                buf += word + " "
+                end = word.rstrip("\"”’)»")
+                if end.endswith((".", "!", "?", "…")) and (not out or len(buf) > 90) or (
+                        (not out and len(buf) > 30 or len(buf) > 140) and end.endswith((",", ";", ":"))):
+                    emit()
+        emit()
+        para.clear()
     for i in range(start, len(lines)):
         s = lines[i]
-        if not isinstance(s, str) or not s.strip():
+        text = s if isinstance(s, str) else ""
+        if para and (not text.strip() or text.startswith("   ")):
             flush()
-            continue
-        if s.startswith("   "):
-            flush()
-        for word in s.split():
-            if not buf:
-                first = i
-            buf += word + " "
-            end = word.rstrip("\"”’)»")
-            if end.endswith((".", "!", "?", "…")) or (len(buf) > 120 and end.endswith((",", ";", ":"))) or len(buf) > 200:
-                flush()
-    flush()
+        if text.strip():
+            para.append((i, text))
+    if para:
+        flush()
     return out
 
 
@@ -80,7 +98,100 @@ def read_state():
         return None
 
 
+def mp3_pcm(data):
+    """Giải mã MP3 bằng libmpg123 có sẵn trong gói -> (mẫu 16 bit, tần số)."""
+    libs = glob.glob(os.path.join(HERE, "..", "TikTokLite", "pylib", "pygame.libs", "libmpg123*.so*"))
+    m = ctypes.CDLL(libs[0] if libs else "libmpg123.so.0")
+    m.mpg123_init()
+    m.mpg123_new.restype = ctypes.c_void_p
+    h = ctypes.c_void_p(m.mpg123_new(None, None))
+    m.mpg123_open_feed(h)
+    out, done, pcm = ctypes.create_string_buffer(65536), ctypes.c_size_t(), array.array("h")
+    rate, ch, enc = ctypes.c_long(24000), ctypes.c_int(1), ctypes.c_int()
+    rc = m.mpg123_decode(h, data, ctypes.c_size_t(len(data)), out, ctypes.c_size_t(65536), ctypes.byref(done))
+    while True:
+        if rc == -11:
+            m.mpg123_getformat(h, ctypes.byref(rate), ctypes.byref(ch), ctypes.byref(enc))
+        pcm.frombytes(out.raw[:done.value])
+        if rc not in (0, -11):
+            break
+        rc = m.mpg123_decode(h, None, ctypes.c_size_t(0), out, ctypes.c_size_t(65536), ctypes.byref(done))
+    m.mpg123_delete(h)
+    return (pcm[::ch.value] if ch.value > 1 else pcm), rate.value
+
+
+def stretch(x, rate, k):
+    """Đổi tốc độ, giữ cao độ (ghép chồng có dò khớp sóng)."""
+    if k == 1.0:
+        return x
+    n, hop = rate // 25, rate // 50
+    out, pos = list(x[:n]), 0.0
+    while True:
+        pos += hop * k
+        a = int(pos)
+        if a + n + 240 >= len(x):
+            return out
+        tail = out[-hop:]
+        best = max(range(-200, 201, 8), key=lambda d: sum(tail[j] * x[max(0, a + d) + j] for j in range(0, hop, 6)))
+        a = max(0, a + best)
+        for j in range(hop):
+            w = j / hop
+            out[-hop + j] = tail[j] * (1 - w) + x[a + j] * w
+        out.extend(x[a + hop:a + n])
+
+
+def google(text, speed):
+    """Giọng Google tiếng Việt (cần Wi-Fi)."""
+    ctx = ssl.create_default_context()
+    ca = os.path.join(HERE, "..", "..", "assets", "cacert.pem")
+    if os.path.exists(ca):
+        ctx.load_verify_locations(ca)
+    url = "https://translate.google.com/translate_tts?" + urllib.parse.urlencode(
+        dict(ie="UTF-8", client="tw-ob", tl="vi", q=text[:200]))
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=8, context=ctx) as r:
+        pcm, rate = mp3_pcm(r.read())
+    loud = [k for k in range(0, len(pcm), 60) if abs(pcm[k]) > 300]
+    if loud:
+        pcm = pcm[max(0, loud[0] - rate // 40):loud[-1] + rate // 12]
+    return [v / 32768 for v in stretch(pcm, rate, SPEEDS[speed])], rate
+
+
 def load_tts():
+    """Google khi có mạng; giọng offline chỉ nạp khi cần (mở truyện nhanh)."""
+    local, retry = [None, None], [0]
+
+    def make(text, voice, speed):
+        if voice == 1 and time.time() > retry[0]:
+            try:
+                return google(text, speed)
+            except Exception as e:
+                sys.stderr.write("Google TTS lỗi, dùng giọng offline: %r\n" % e)
+                retry[0] = time.time() + 30
+        if voice < 2:                   # giọng chuẩn offline (cũng là dự phòng khi mất mạng)
+            if not local[1]:
+                local[1] = load_piper()
+            return local[1](text, speed)
+        if not local[0]:
+            local[0] = load_offline()
+        return local[0](text, voice - 1, speed)
+    return make
+
+
+def load_piper():
+    import sherpa_onnx as so
+    m = lambda n: os.path.join(HERE, "tts", "piper", n)
+    vits = so.OfflineTtsVitsModelConfig(model=m("vi_VN-vais1000-medium.onnx"), tokens=m("tokens.txt"),
+                                        data_dir=m("espeak-ng-data"))
+    tts = so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(vits=vits, num_threads=4)))
+
+    def make(text, speed):
+        a = tts.generate(text, sid=0, speed=SPEEDS[speed])
+        return a.samples, a.sample_rate
+    return make
+
+
+def load_offline():
     import sherpa_onnx as so
     m = lambda n: os.path.join(HERE, "tts", "model", n)
     cfg = so.OfflineTtsSupertonicModelConfig(
@@ -91,41 +202,55 @@ def load_tts():
 
     def make(text, voice, speed):
         g = so.GenerationConfig()
-        g.sid, g.speed, g.num_steps, g.extra = VOICES[voice][1], SPEEDS[speed], 4, {"lang": "vi"}
+        g.sid, g.speed, g.num_steps, g.extra = VOICES[voice][1], SPEEDS[speed], 3, {"lang": "vi"}
         a = tts.generate(text, g)
-        return a.samples, a.sample_rate
+        s, sr = a.samples, a.sample_rate
+        loud = [k for k in range(0, len(s), 80) if abs(s[k]) > 0.01]   # cắt khoảng lặng đầu/cuối câu
+        if loud:
+            s = s[max(0, loud[0] - sr // 20):loud[-1] + sr // 10]
+        return s, sr
     return make
 
 
 def serve():
-    """Dịch vụ nền: đọc truyện kể cả khi đã đóng trình đọc / khóa màn hình."""
-    job = json.load(open(JOB, encoding="utf-8"))
-    items, conf, began = job["items"], load_conf(), time.time()
-    st = dict(book=job["book"], i=0, n=len(items), line=items[0][1], text=items[0][0],
-              paused=False, status="Đang nạp giọng đọc...", frac=0)
-    cache, make, box = {}, [None], {"i": 0, "conf": conf, "error": ""}
+    """Dịch vụ nền: nạp sẵn giọng khi mở truyện, đọc liền mạch, chạy cả khi khóa màn hình."""
+    def read_job():
+        job = json.load(open(JOB, encoding="utf-8"))
+        items = job["items"]
+        return job, items, min(job.get("start", 0), len(items) - 1)
+    job, items, i = read_job()
+    conf, began = load_conf(), time.time()
+    standby = job.get("standby", False)
+    st = dict(book=job["book"], i=i, n=len(items), paused=False, frac=0, standby=standby)
+    make, box = [None], {"i": i, "conf": conf, "items": items, "cache": {}, "error": ""}
+
+    rate_seen = [0]
 
     def worker():
         try:
             make[0] = load_tts()
             while True:
-                c = box["conf"]
-                for i in range(box["i"], min(box["i"] + 3, len(items))):
-                    k = i, c["voice"], c["speed"]
-                    if k not in cache:
-                        cache[k] = make[0](items[i][0], c["voice"], c["speed"])
-                        break
+                c, its, cache, at = box["conf"], box["items"], box["cache"], box["i"]
                 for k in list(cache):
-                    if k[0] < box["i"] - 1:
+                    if k[0] < at - 1:
                         cache.pop(k, None)
-                time.sleep(0.05)
+                for n in range(at, min(at + (2 if box.get("standby") else 6), len(its))):
+                    k = n, c["voice"], c["speed"]
+                    if k not in cache:
+                        try:
+                            cache[k] = make[0](its[n][0], c["voice"], c["speed"])
+                        except Exception as e:      # một câu lỗi không được làm dừng cả truyện
+                            sys.stderr.write("bỏ qua câu %d: %r\n" % (n, e))
+                            cache[k] = [0.0] * 1600, 16000 if not rate_seen[0] else rate_seen[0]
+                        rate_seen[0] = cache[k][1]
+                        break
+                time.sleep(0.02)
         except Exception as e:
             box["error"] = "Không đọc được: %s" % e
 
     threading.Thread(target=worker, daemon=True).start()
     sdl2.SDL_InitSubSystem(sdl2.SDL_INIT_AUDIO)
-    dev = rate = total = 0
-    playing, gap_until, i = None, 0, 0
+    dev, rate, segs, nxt, shown = None, 0, [], i, -1     # segs: [câu, số byte, mẫu] đang chờ phát
     while True:
         try:
             cmd = open(CMD).read().strip()
@@ -134,56 +259,73 @@ def serve():
             cmd = ""
         if cmd == "stop":
             break
-        if cmd == "toggle":
-            st["paused"] = not st["paused"]
         new = load_conf()
         replay = any(new[k] != conf[k] for k in ("voice", "speed", "volume"))
         conf = box["conf"] = new
+        box["standby"] = standby
+        if cmd == "play":                      # bắt đầu từ trang đang xem, giữ nguyên giọng đã nạp
+            job, items, i = read_job()
+            box.update(items=items, cache={}, i=i)
+            st.update(book=job["book"], n=len(items), paused=False)
+            standby, began, replay = job.get("standby", False), time.time(), True
+        if cmd == "toggle":
+            st["paused"] = not st["paused"]
         if cmd in ("prev", "next"):
-            i = max(0, min(i + (1 if cmd == "next" else -1), len(items) - 1))
+            i, replay = max(0, min(i + (1 if cmd == "next" else -1), len(items) - 1)), True
+        if cmd in ("pprev", "pnext"):          # đoạn văn trước / sau
+            d, p = 1 if cmd == "pnext" else -1, items[i][2]
+            while 0 <= i + d < len(items) and items[i][2] == p:
+                i += d
+            while d < 0 and i > 0 and items[i - 1][2] == items[i][2]:
+                i -= 1
             replay = True
         if replay:
-            playing, gap_until = None, 0
+            segs, nxt, shown = [], i, -1
             if dev:
                 sdl2.SDL_ClearQueuedAudio(dev)
-        box["i"] = i
-        mins = (0, 15, 30, 60)[conf["sleep"]]
-        if mins and time.time() - began > mins * 60:
+        if standby and time.time() - began > 120:
             break
-        k = i, conf["voice"], conf["speed"]
-        if not st["paused"]:
-            queued = sdl2.SDL_GetQueuedAudioSize(dev) if dev else 0
-            if playing == i and not queued:
-                gap_until = gap_until or time.time() + (0.1, 0.4, 0.9)[conf["pause"]]
-                if time.time() >= gap_until:
-                    if i + 1 >= len(items):
-                        break
-                    i, gap_until = i + 1, 0
-            elif playing != i and k in cache:
-                samples, r = cache[k]
+        mins = (0, 15, 30, 60)[conf["sleep"]]
+        if not standby and mins and time.time() - began > mins * 60:
+            break
+        queued = sdl2.SDL_GetQueuedAudioSize(dev) if dev else 0
+        while segs and queued <= sum(x[1] for x in segs[1:]):
+            segs.pop(0)
+        if not standby and not st["paused"]:
+            k = nxt, conf["voice"], conf["speed"]
+            if len(segs) < 2 and k in box["cache"]:
+                samples, r = box["cache"][k]
                 if not dev:
+                    dev = sdl2.SDL_OpenAudioDevice(None, 0, sdl2.SDL_AudioSpec(r, sdl2.AUDIO_S16SYS, 1, 1024), None, 0)
                     rate = r
-                    dev = sdl2.SDL_OpenAudioDevice(None, 0, sdl2.SDL_AudioSpec(r, sdl2.AUDIO_S16SYS, 1, 2048), None, 0)
                 vol = (conf["volume"] + 1) / 4 * 32767
                 pcm = array.array("h", [int(max(-1.0, min(1.0, x)) * vol) for x in samples]).tobytes()
+                if segs:                       # nghỉ giữa câu, nối liền vào hàng chờ
+                    pcm = bytes(2 * int(rate * (0.05, 0.25, 0.6)[conf["pause"]])) + pcm
                 sdl2.SDL_QueueAudio(dev, pcm, len(pcm))
-                try:                 # bản WAV của câu đang đọc, để phần chiếu tivi phát tiếng
-                    with wave.open(os.path.join(DATA, "listen.wav.tmp"), "wb") as w:
-                        w.setnchannels(1); w.setsampwidth(2); w.setframerate(r)
-                        w.writeframes(array.array("h", [int(max(-1.0, min(1.0, x)) * 32767) for x in samples]).tobytes())
-                    os.replace(os.path.join(DATA, "listen.wav.tmp"), os.path.join(DATA, "listen.wav"))
-                    st["audio"] = "%d-%d" % (int(began), i)
-                except OSError:
-                    pass
-                playing, total = i, len(pcm)
+                segs.append([nxt, len(pcm), samples])
+                nxt += 1
+            if not segs and nxt >= len(items):
+                break
+        i = segs[0][0] if segs else min(nxt, len(items) - 1)
+        box["i"] = i
+        if segs and shown != i:
+            shown = i
+            try:                               # WAV câu đang đọc, để phần chiếu tivi phát tiếng
+                with wave.open(os.path.join(DATA, "listen.wav.tmp"), "wb") as w:
+                    w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate)
+                    w.writeframes(array.array("h", [int(max(-1.0, min(1.0, x)) * 32767) for x in segs[0][2]]).tobytes())
+                os.replace(os.path.join(DATA, "listen.wav.tmp"), os.path.join(DATA, "listen.wav"))
+                st["audio"] = "%d-%d" % (int(began), i)
+            except OSError:
+                pass
         if dev:
             sdl2.SDL_PauseAudioDevice(dev, int(st["paused"]))
-        st.update(i=i, line=items[i][1], text=items[i][0],
-                  frac=1 - sdl2.SDL_GetQueuedAudioSize(dev) / total if playing == i and total else 0,
+        st.update(i=i, line=items[i][1], text=items[i][0], para=items[i][2:4], standby=standby,
                   status=box["error"] or ("Đang nạp giọng đọc..." if not make[0] else "Tạm dừng" if st["paused"]
-                                          else "Đang đọc" if playing == i else "Đang tạo giọng..."))
+                                          else "Đang đọc" if segs else "Đang tạo giọng..."))
         write(STATE, json.dumps(st, ensure_ascii=False))
-        time.sleep(0.1)
+        time.sleep(0.05)
     for f in (PID, STATE):
         try:
             os.remove(f)
@@ -195,28 +337,49 @@ class Listener:
     """Phần điều khiển trong trình đọc; âm thanh do serve() phát."""
     def __init__(self):
         self.active, self.row, self.conf, self.st, self.since = False, 0, load_conf(), None, 0
+        self.menu = self.warm = False
 
     def attach(self, book):
         st = read_state()
-        self.active = bool(alive() and st and st["book"] == book)
+        self.active = bool(alive() and st and st["book"] == book and not st.get("standby"))
         self.st = st if self.active else None
+        return self.active
+
+    def _send(self, lines, line, book, standby):
+        items = split_sentences(lines, max(0, line - 60))
+        if not items:
+            return False
+        first = next((n for n, x in enumerate(items) if x[1] >= line), len(items) - 1)
+        os.makedirs(DATA, exist_ok=True)
+        write(JOB, json.dumps({"book": book, "items": items, "start": first, "standby": standby}, ensure_ascii=False))
+        if os.path.exists(STATE):
+            os.remove(STATE)
+        if alive():
+            write(CMD, "play")
+        else:
+            if os.path.exists(CMD):
+                os.remove(CMD)
+            p = subprocess.Popen([sys.executable, os.path.abspath(__file__), "serve"], start_new_session=True,
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                 stderr=open(os.path.join(DATA, "listen.log"), "w"))
+            write(PID, str(p.pid))
+            self.proc = p
+        return True
+
+    def prepare(self, lines, line, book):
+        """Mở truyện: nạp giọng và tạo sẵn câu đầu để bấm Nghe là phát ngay."""
+        self.active = self.menu = False
+        self.warm = self._send(lines, line, book, True)
 
     def start(self, lines, line, book):
-        items = split_sentences(lines, line)
-        if not items:
-            return
-        self.stop()
-        os.makedirs(DATA, exist_ok=True)
-        write(JOB, json.dumps({"book": book, "items": items}, ensure_ascii=False))
-        for f in (CMD, STATE):
-            if os.path.exists(f):
-                os.remove(f)
-        p = subprocess.Popen([sys.executable, os.path.abspath(__file__), "serve"], start_new_session=True,
-                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                             stderr=open(os.path.join(DATA, "listen.log"), "w"))
-        write(PID, str(p.pid))
-        self.active, self.st, self.since, self.proc = True, None, time.time(), p
-        self.conf = load_conf()
+        if self._send(lines, line, book, False):
+            self.active, self.st, self.since, self.warm, self.menu = True, None, time.time(), False, False
+            self.conf = load_conf()
+
+    def release(self):
+        if self.warm and not self.active:
+            self.stop()
+        self.warm = False
 
     def stop(self):
         if alive():
@@ -228,7 +391,9 @@ class Listener:
         self.active = False
 
     def tick(self):
-        self.st = read_state() or self.st
+        st = read_state()
+        if st and not st.get("standby"):     # bỏ trạng thái cũ của lúc chờ sẵn
+            self.st = st
         dead = getattr(self, "proc", None) and self.proc.poll() is not None
         if dead or (not alive() and time.time() - self.since > 2):
             self.active = False
@@ -237,49 +402,77 @@ class Listener:
 
     def button(self, b):
         s = sdl2
-        if b == s.SDL_CONTROLLER_BUTTON_A:          # nút B trên máy
-            self.stop()
+        d = {s.SDL_CONTROLLER_BUTTON_DPAD_LEFT: -1, s.SDL_CONTROLLER_BUTTON_DPAD_RIGHT: 1}.get(b)
+        v = {s.SDL_CONTROLLER_BUTTON_DPAD_UP: -1, s.SDL_CONTROLLER_BUTTON_DPAD_DOWN: 1}.get(b)
+        if b in (s.SDL_CONTROLLER_BUTTON_X, s.SDL_CONTROLLER_BUTTON_Y):
+            self.menu = not self.menu
+        elif b == s.SDL_CONTROLLER_BUTTON_A:        # nút B trên máy
+            if self.menu:
+                self.menu = False
+            else:
+                self.stop()
         elif b == s.SDL_CONTROLLER_BUTTON_B:        # nút A trên máy
             write(CMD, "toggle")
         elif b == s.SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
             write(CMD, "prev")
         elif b == s.SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
             write(CMD, "next")
-        elif b in (s.SDL_CONTROLLER_BUTTON_DPAD_UP, s.SDL_CONTROLLER_BUTTON_DPAD_DOWN):
-            self.row = (self.row + (1 if b == s.SDL_CONTROLLER_BUTTON_DPAD_DOWN else -1)) % len(ROWS)
-        elif b in (s.SDL_CONTROLLER_BUTTON_DPAD_LEFT, s.SDL_CONTROLLER_BUTTON_DPAD_RIGHT):
+        elif self.menu and v:
+            self.row = (self.row + v) % len(ROWS)
+        elif self.menu and d:
             k, _, vals = ROWS[self.row]
-            self.conf[k] = (self.conf[k] + (1 if b == s.SDL_CONTROLLER_BUTTON_DPAD_RIGHT else -1)) % len(vals)
+            self.conf[k] = (self.conf[k] + d) % len(vals)
             write(CONF, "".join("%s=%d\n" % kv for kv in self.conf.items()))
+        elif d:
+            write(CMD, "pnext" if d > 0 else "pprev")
 
     def draw(self, renderer, render_text, font, theme):
-        def put(text, x, y, color):
+        rd = renderer.sdlrenderer
+        def put(text, cx, y, color):
             tex, w, h = render_text(text, font, color)
             if tex:
-                sdl2.SDL_RenderCopy(renderer.sdlrenderer, tex, None, sdl2.SDL_Rect(x, y, w, h))
+                sdl2.SDL_RenderCopy(rd, tex, None, sdl2.SDL_Rect(cx - w // 2, y, w, h))
                 sdl2.SDL_DestroyTexture(tex)
-            return w
-        ios.panel(renderer, 12, 300, 1000, 456, 24, (18, 24, 38), 248, 60)
-        st = self.st or dict(status="Đang nạp giọng đọc...", i=0, n=1, text="", frac=0)
-        put("NGHE TRUYỆN  ·  %s  ·  câu %d/%d" % (st["status"], st["i"] + 1, st["n"]), 36, 312, (105, 220, 190))
-        words, done = st["text"].split(), st["frac"]
-        limit, chars, x, y = done * len(" ".join(words)), 0, 36, 354
-        w, h = ctypes.c_int(), ctypes.c_int()
-        for word in words:
-            sdl2.sdlttf.TTF_SizeUTF8(font, word.encode(), ctypes.byref(w), ctypes.byref(h))
-            if x + w.value > 980:
-                x, y = 36, y + 32
-            if y > 480:
-                break
-            x += put(word, x, y, (255, 214, 90) if chars < limit else (235, 240, 248)) + 8
-            chars += len(word) + 1
-        for n, (k, label, vals) in enumerate(ROWS):
-            yy = 516 + n * 38
-            if n == self.row:
-                ios.panel(renderer, 28, yy - 4, 968, 36, 12, (70, 110, 190), 150)
-            put(label, 48, yy, (235, 240, 248))
-            put("‹  %s  ›" % vals[self.conf[k]], 700, yy, (255, 255, 255))
-        put("A Dừng/Tiếp   B Thoát nghe   L1/R1 Câu trước/sau   ▲▼ Chọn   ◄► Đổi", 36, 716, (150, 165, 190))
+        def tri(x, y, d):                            # tam giác chỉ trái (-1) / phải (1)
+            sdl2.SDL_SetRenderDrawColor(rd, 235, 240, 235, 255)
+            for k in range(16):
+                half = (15 - k) * 3 // 4
+                sdl2.SDL_RenderDrawLine(rd, x + d * k, y - half, x + d * k, y + half)
+        st = self.st or dict(status="Đang nạp giọng đọc...", paused=False)
+        renderer.fill((0, 648, 1024, 120), (38, 40, 40, 255))
+        cy = 682
+        for x, d, bar, two in ((250, -1, True, False), (375, -1, False, True), (640, 1, False, True), (765, 1, True, False)):
+            tri(x, cy, d)
+            if two:
+                tri(x + d * 17, cy, d)
+            if bar:
+                renderer.fill((x + d * 18 - 2, cy - 11, 5, 23), (235, 240, 235, 255))
+        ios.panel(renderer, 480, 650, 64, 64, 32, (205, 232, 205), 255)
+        if st.get("paused"):
+            sdl2.SDL_SetRenderDrawColor(rd, 25, 45, 30, 255)
+            for k in range(22):
+                sdl2.SDL_RenderDrawLine(rd, 502 + k, 682 - (21 - k) * 2 // 3, 502 + k, 682 + (21 - k) * 2 // 3)
+        else:
+            for x in (500, 516):
+                renderer.fill((x, 668, 8, 28), (25, 45, 30, 255))
+        c = load_conf() if not self.menu else self.conf
+        info = "Hẹn giờ: %s     %gx     %s" % (ROWS[4][2][c["sleep"]], SPEEDS[c["speed"]], st.get("status", ""))
+        put("◷ " + ROWS[4][2][c["sleep"]], 170, 718, (215, 222, 215))
+        put(("%.2fx" % SPEEDS[c["speed"]]).replace(".", ","), 340, 718, (215, 222, 215))
+        put("Tắt (B)", 512, 718, (215, 222, 215))
+        put("≡♪", 684, 718, (215, 222, 215))
+        put("⚙", 854, 718, (215, 222, 215))
+        if st.get("status") != "Đang đọc":
+            put(st.get("status", ""), 512, 618, (150, 200, 165))
+        put("A dừng/tiếp  B thoát  L1/R1 câu  ◄► đoạn  X cài đặt", 512, 743, (140, 155, 145))
+        if self.menu:
+            ios.panel(renderer, 112, 340, 800, 296, 24, (30, 34, 34), 250, 60)
+            for n, (k, label, vals) in enumerate(ROWS):
+                yy = 366 + n * 52
+                if n == self.row:
+                    ios.panel(renderer, 132, yy - 8, 760, 46, 12, (90, 120, 100), 170)
+                put(label, 300, yy, (235, 240, 235))
+                put("‹  %s  ›" % vals[self.conf[k]], 700, yy, (255, 255, 255))
 
 
 if __name__ == "__main__" and sys.argv[1:] == ["serve"]:

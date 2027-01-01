@@ -436,6 +436,18 @@ else
 fi
 rm -f "$PR"
 
+# ---- MỘT CHỖ DUY NHẤT: Apps/OneAll/BaoCaoLoi.txt (file thường, mở được trên máy tính), ghi lại sau mỗi lần quét
+{
+  echo "BÁO CÁO LỖI TỔNG HỢP - One All  $(date '+%d/%m/%Y %H:%M:%S' 2>/dev/null)"
+  echo "== Tổng quản phát hiện =="
+  if [ -s "$F" ]; then awk -F"$TAB" '{t=($1=="E")?"LỖI":($1=="F")?"ĐÃ TỰ SỬA":"CẢNH BÁO"; print "[" t "] " $2 ": " $3; if($4!="") print "   " $4}' "$F"; else echo "Không phát hiện lỗi."; fi
+  for f in "$APP_DIR/oneall.log" "$APP_DIR/ota.log" "$APP_DIR/cast/cast.log" "$APP_DIR/Relax/RetroBooks/data/listen.log" "$APP_DIR"/Relax/*/*.log "$APP_DIR"/Relax/*/data/*.log "$G/ai_error"; do
+    [ -s "$f" ] || continue
+    case "$SEEN" in *"|$f|"*) continue;; esac; SEEN="$SEEN|$f|"
+    echo; echo "== ${f#"$APP_DIR"/} (40 dòng cuối) =="; tail -n 40 "$f"
+  done
+} 2>/dev/null | scrub > "$APP_DIR/BaoCaoLoi.txt.tmp" && mv -f "$APP_DIR/BaoCaoLoi.txt.tmp" "$APP_DIR/BaoCaoLoi.txt"
+
 # ---------------------------------------------------------------- ghi báo cáo
 LASTF=$(cat "$G/last_report" 2>/dev/null)
 NE0=$(grep -c "^E$TAB" "$F" 2>/dev/null); NW0=$(grep -c "^W$TAB" "$F" 2>/dev/null); NE0=${NE0:-0}; NW0=${NW0:-0}; NF0=$(grep -c "^F$TAB" "$F" 2>/dev/null); NF0=${NF0:-0}
