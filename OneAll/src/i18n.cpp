@@ -88,7 +88,7 @@ const char* const kPairs[][2] = {
   
   {"Cỡ chữ","Text size"},{"Cỡ chữ toàn bộ One All (Rất bé → Rất to, ◄ ► để đổi); tab Ứng dụng đổi cả số cột","Text size for all of One All (Tiny → Huge, ◄ ► to change); the Apps tab also changes its columns"},{"Cỡ chữ: ","Text size: "},
   {"Rất bé","Tiny"},{"Bé","Small"},{"Vừa","Medium"},{"Khá to","Large"},{"To","Larger"},{"Rất to","Huge"},{"Cỡ hiển thị: ","Display size: "},
-  {"Kiểu icon ứng dụng","App icon style"},{"Gốc · iOS · 3D · Kính · Tròn cho icon tab Ứng dụng","Original · iOS · 3D · Glass · Round for Apps tab icons"},
+  {"Kiểu icon ứng dụng","App icon style"},{"Gốc · iOS · 3D · Kính · Tròn · iOS 26 cho icon tab Ứng dụng","Original · iOS · 3D · Glass · Round · iOS 26 for Apps tab icons"},
   {"Icon cho app không có icon","Icon for apps without one"},{"Icon mẫu theo nhóm Game, Công cụ, Fix, Khác","Sample icons by group: Game, Tools, Fix, Other"},
   {"Khung trống, hiện chữ cái đầu của tên app","Empty frame showing the first letter of the name"},
   {"Icon nhóm","Group icon"},{"Chữ cái","Letter"},

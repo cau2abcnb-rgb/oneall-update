@@ -1,4 +1,5 @@
 // Tổng quản (quét lỗi nền) + chim AThu: tâm trạng ở header, thẻ Tổng quản trên Dashboard, cửa sổ chat với AI. (v1.8.0)
+#include "facemood.hpp"
 #include "ui.hpp"
 #include "theme.hpp"
 #include <algorithm>
@@ -556,7 +557,9 @@ void UI::drawChat(){
     const Blk&b=blks[i];y-=b.h;
     if(y+b.h>=area.y&&y<=area.y+area.h){
       int w=0;for(const auto&l:b.lines)w=std::max(w,textWidth(l,17));w+=28;
-      SDL_Rect br{b.user?area.x+area.w-12-w:area.x+12,y,w,b.h};
+      SDL_Rect br{b.user?area.x+area.w-58-w:area.x+58,y,w,b.h};
+      std::string all;for(const auto&l:b.lines)all+=l+" ";
+      drawFace(renderer_,b.user?area.x+area.w-30:area.x+30,y+18,16,b.user?0:faceMoodFor(all));
       if(b.user)panel(br,14,TH.sel);
       else if(bubbleColor_==0)panel(br,14,TH.card2);
       else{SDL_Color bo,bf;bubbleColors(bo,bf,TH.card2,TH.card2);panel({br.x-2,br.y-2,br.w+4,br.h+4},16,bo);panel(br,14,bf);}

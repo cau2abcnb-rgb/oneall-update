@@ -99,7 +99,7 @@ def encode(w, h, line, raw):
     """JPEG (nhanh, nhẹ, tivi nào cũng đọc) nếu có PIL, không thì PNG."""
     if Image:
         out = io.BytesIO()
-        Image.frombuffer("RGB", (w, h), raw, "raw", "BGRX", line, 1).save(out, "JPEG", quality=65)
+        Image.frombuffer("RGB", (w, h), raw, "raw", "BGRX", line, 1).save(out, "JPEG", quality=88, subsampling=0)
         return out.getvalue()
     return png(w, h, line, raw)
 
@@ -510,7 +510,7 @@ def mpv_send(sock, commands):
 
 
 def mpv_playing():
-    names = ("path", "pause", "time-pos", "speed", "seekable", "mute")
+    names = ("path", "pause", "time-pos", "speed", "seekable", "mute", "audio-files")
     for m in mpv_procs():
         try:
             st = dict(zip(names, mpv_send(m[3], [["get_property", n] for n in names])))
@@ -519,6 +519,12 @@ def mpv_playing():
         if st["path"] and st["pause"] is False:
             return m, st
     return None
+
+
+def audio_source(st):
+    """Video tách luồng (YouTube...): tiếng nằm ở audio-files, không nằm trong path."""
+    extra = st.get("audio-files")
+    return extra[0] if isinstance(extra, list) and extra else st["path"]
 
 
 class Tap:
@@ -552,10 +558,12 @@ class Tap:
         self.buf, self.sent, self.skip, self.got = b"", 0, 0, False
         self.opened = self.last = time.time()
         r, w = os.pipe()
+        src = audio_source(st)
+        print("tiếng: mở", "luồng tiếng riêng" if src != st["path"] else "tệp đang phát", "từ giây %d" % self.at, flush=True)
         cmd = argv + ["--no-config", "--no-video", "--msg-level=all=error", "--ao=pcm", "--ao-pcm-waveheader=no",
                       "--ao-pcm-file=/proc/self/fd/%d" % w, "--audio-samplerate=%d" % RATE,
                       "--audio-channels=stereo", "--audio-format=s16", "--speed=%s" % self.speed,
-                      "--start=%.2f" % self.at, "--", st["path"]]
+                      "--start=%.2f" % self.at, "--", src]
         if not self.seek:
             cmd.remove("--start=%.2f" % self.at)
         try:
@@ -573,9 +581,9 @@ class Tap:
         if not found:
             return self.close()
         m, st = found
-        key = (m[3], st["path"], st["speed"])
+        key = (m[3], audio_source(st), st["speed"])
         moved = (self.proc and key == self.key and self.got and self.seek and
-                 abs((st["time-pos"] or 0) - self.at - self.sent / BPS * self.speed) > 3)    # người dùng tua
+                 abs((st["time-pos"] or 0) - self.at - self.sent / BPS * self.speed) > 6)    # người dùng tua (video tải chậm lệch vài giây thì không mở lại)
         if key != self.key or moved:
             self.close()
             self.open(m, st)
@@ -636,7 +644,7 @@ def stream_avi(out):
                 sound, buf = buf[:step], buf[step:]
             else:
                 sound = tap.sound(step)
-            if sound:               # chỉ tắt loa máy khi có tiếng thật gửi lên tivi
+            if sound or story:      # đang đọc truyện thì loa máy im cả lúc nghỉ giữa câu; chỉ tắt loa máy khi có tiếng thật gửi lên tivi
                 heard()
             out.write(ck(b"00dc", frame[0]) + ck(b"01wb", sound.ljust(step, b"\0")))
             video["at"] = time.time()
@@ -656,11 +664,14 @@ MPEG = {"v.ts": ("mpegts", 1280, 720, "25", "DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.O
 def stream_mpeg(out, kind):
     """Đổi luồng AVI (stream_avi) sang MPEG bằng ffmpeg rồi đẩy cho tivi."""
     fmt, w, h, rate = MPEG[kind][:4]
+    rate_v, maxrate, buf_v = "4M", "6M", "1835k"
+    if fmt == "mpegts" and not os.path.exists(P("720p")):      # mặc định Full HD; tạo tệp cast/720p nếu giật
+        w, h, rate_v, maxrate, buf_v = 1920, 1080, "10M", "14M", "4M"
     # khung 4:3 của máy nằm giữa khung hình tivi, hai bên viền đen
     inner = (w * 3 // 4, h) if fmt == "mpegts" else (w, h)
     vf = "scale=%d:%d,pad=%d:%d:%d:0,setsar=%s" % (inner + (w, h, (w - inner[0]) // 2, "1" if fmt == "mpegts" else "8/9"))
     p = subprocess.Popen([FFMPEG, "-loglevel", "error", "-probesize", "32", "-analyzeduration", "0", "-f", "avi", "-i", "pipe:0",
-                          "-vf", vf, "-r", rate, "-c:v", "mpeg2video", "-b:v", "4M", "-maxrate", "6M", "-bufsize", "1835k",
+                          "-vf", vf, "-r", rate, "-c:v", "mpeg2video", "-threads", "4", "-b:v", rate_v, "-maxrate", maxrate, "-bufsize", buf_v,
                           "-g", "12", "-bf", "0", "-c:a", "ac3", "-b:a", "192k", "-ar", "48000", "-ac", "2",
                           "-muxdelay", "0.1", "-flush_packets", "1", "-f", fmt, "pipe:1"],
                          stdin=subprocess.PIPE, stdout=subprocess.PIPE)

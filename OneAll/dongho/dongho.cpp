@@ -155,7 +155,13 @@ static void close_apps(void) {
   for (int i = 0; i < nheld; i++) {
     std::string c = cmdline(held[i]);
     if (c.find("MainUI") != std::string::npos || c.find("chimbay") != std::string::npos || c.find("cast.py") != std::string::npos) held[n++] = held[i];
-    else { fprintf(stderr, "dong app %d\n", (int)held[i]); end_proc(held[i]); }
+    else {
+      char p[64], exe[320] = "", cwd[320] = ""; snprintf(p, sizeof p, "/proc/%d/exe", (int)held[i]); if (readlink(p, exe, sizeof exe - 1) < 0) exe[0] = 0;
+      snprintf(p, sizeof p, "/proc/%d/cwd", (int)held[i]); if (readlink(p, cwd, sizeof cwd - 1) < 0) cwd[0] = 0;
+      // dịch vụ của firmware (ngoài thẻ nhớ) chỉ tạm dừng, không đóng: đóng nhầm có thể làm máy khởi động lại
+      if (strncmp(exe, "/mnt/SDCARD/", 12) && strncmp(cwd, "/mnt/SDCARD/", 12)) held[n++] = held[i];
+      else { fprintf(stderr, "dong app %d\n", (int)held[i]); end_proc(held[i]); }
+    }
   }
   nheld = n;
 }
@@ -293,12 +299,12 @@ int main(void) {
         disp(0x102, 0); asleep = 1;
         fprintf(stderr, "ngu\n");
         if (lc.close && !busy()) close_apps();
-        bool ok = !music_running("..") && suspend_device();   // đứng ở đây tới khi bấm nút nguồn
-        fprintf(stderr, ok ? "thuc\n" : "khong ngu duoc, chi tat man hinh\n");
+        bool ok = !access("suspend", F_OK) && !music_running("..") && suspend_device();   // đứng ở đây tới khi bấm nút nguồn
+        fprintf(stderr, ok ? "thuc\n" : "chi tat man hinh\n");
         last = now_s();
         if (ok) { asleep = 0; if (bright >= 0) disp(0x102, 8); drawn = 0; }
       } else if (asleep) {   // màn hình tắt: không vẽ gì cho đỡ tốn pin
-      } else if (t - drawn >= (hold > 0 || style >= 4 ? 0.1 : 1.0)) { drawn = frame = t; face.draw(bg, style, locked, hold); face.animate(t); present(); }
+      } else if (t - drawn >= (hold > 0 || (style >= 4 && style < 14) ? 0.1 : 1.0)) { drawn = frame = t; face.draw(bg, style, locked, hold); face.animate(t); present(); }
       else if (t - frame >= (face.mq.active() ? 0.04 : 0.08)) { frame = t; face.animate(t); present_icons(); }   // ~10 khung/giây
     }
     usleep(show ? (face.mq.active() && !asleep ? 25000 : 50000) : 100000);

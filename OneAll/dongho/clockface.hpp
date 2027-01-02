@@ -18,7 +18,7 @@
 #include <strings.h>
 #include <vector>
 namespace clk {
-const int kStyles = 14;   // 4 mặt số + 10 mặt cảnh động
+const int kStyles = 16;   // +14 iOS 26, +15 Android 17;   // 4 mặt số + 10 mặt cảnh động
 struct Face {
   std::vector<std::string> pics;
   std::string loaded; oneall::Image img;
@@ -131,8 +131,11 @@ struct Face {
   }
   Marquee mq;
   std::vector<unsigned char> mqTtf; stbtt_fontinfo mqInfo{}; bool mqHas = false; double waveA = 0, waveT = 0;
+  int mqLoaded = 0;
   void loadMarqueeFont(const std::string& app) {   // chữ bay bướm; thiếu tệp thì dùng phông thường
-    mqHas = false; if (!mq.font) return;
+    if (!mq.font) { mqHas = false; return; }
+    if (mqHas && mqLoaded == mq.font) return;
+    mqHas = false; mqLoaded = mq.font;
     static const char* const n[3] = {"DancingScript", "GreatVibes", "Pacifico"};
     FILE* f = std::fopen((app + "/assets/fonts/" + n[mq.font - 1] + ".ttf").c_str(), "rb"); if (!f) return;
     unsigned char b[65536]; size_t got; mqTtf.clear();
@@ -288,6 +291,17 @@ struct Face {
       for (int k = 0; k < 5; k++) { double p = std::fmod(t * 0.45 + k * 0.2, 1.0); int cx = 140 + k * 185, cy = 150 + (k * 137) % 230; for (int j = 0; j < 36; j++) { double a = j * 0.1745; rect(cx + static_cast<int>(std::cos(a) * p * 150), cy + static_cast<int>(std::sin(a) * p * 150 + p * p * 60), p < 0.7 ? 6 : 3, p < 0.7 ? 6 : 3, col[k]); } }
     }
   }
+  // tấm kính mờ bo góc: pha màu tint lên nền, viền trên sáng nhẹ
+  void glass(int x, int y, int w, int h, int r, uint32_t tint, int alpha) {
+    for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) {
+      const int dx = i < r ? r - i : i >= w - r ? i - (w - r - 1) : 0, dy = j < r ? r - j : j >= h - r ? j - (h - r - 1) : 0;
+      if (dx * dx + dy * dy > r * r || x + i < 0 || x + i >= W || y + j < 0 || y + j >= H) continue;
+      uint32_t& p = px[static_cast<size_t>(y + j) * W + x + i]; const int a = j < 2 ? alpha + 60 : alpha;
+      uint32_t out = 0xFF000000u;
+      for (int s = 0; s < 24; s += 8) out |= ((((p >> s) & 255) * (255 - a) + ((tint >> s) & 255) * a) / 255) << s;
+      p = out;
+    }
+  }
   void draw(int bg, int style, bool locked, double hold) {     // vẽ phần tĩnh; gọi animate() sau đó để có icon thời tiết
     icons.clear();
     mq.load(app); loadMarqueeFont(app);
@@ -300,14 +314,16 @@ struct Face {
       if (img.w == W && img.h == H)   // làm mờ còn 60%
         for (size_t i = 0; i < static_cast<size_t>(W) * H; i++) { const uint8_t* s = &img.rgba[i * 4]; px[i] = 0xFF000000u | (s[0] * 3 / 5) << 16 | (s[1] * 3 / 5) << 8 | (s[2] * 3 / 5); }
     }
-    if (style >= 4) { scene(style - 4); style = 0; }
+    if (style >= 4 && style < 14) { scene(style - 4); style = 0; }
     if (locked) write("Giữ START 3 giây để mở khóa  ·  ◄ ► đổi hình nền", W / 2, 34, 22.f, 0, 150, 135);
     time_t t = time(nullptr); tm m{}; localtime_r(&t, &m);
     const uint32_t c = 0xAAB4BE, f = 0x78828C, red = 0xB0605A;
     int hm[4] = {m.tm_hour / 10, m.tm_hour % 10, m.tm_min / 10, m.tm_min % 10};
     int dx = (m.tm_min % 9 - 4) * 6, dy = (m.tm_min % 7 - 3) * 6, cx = W / 2 + dx, cy = H / 2 + dy - (style == 0 || style == 3 ? 72 : 0);
     int dateY = cy + 160;
-    if (style == 1) {                                    // đồng hồ kim
+    const int look = style;
+    if (look >= 14) {
+    } else if (style == 1) {                                    // đồng hồ kim
       const double pi = 3.14159265358979;
       auto ray = [&](double turn, double r0, double r1, int th, uint32_t col) {
         double a = turn * 2 * pi, sx = std::sin(a), sy = -std::cos(a);
@@ -333,12 +349,31 @@ struct Face {
       rect(cx - 12, cy - 70, 24, 24, c); rect(cx - 12, cy + 10, 24, 24, c);
     }
     static const char* wd[] = {"CHỦ NHẬT", "THỨ HAI", "THỨ BA", "THỨ TƯ", "THỨ NĂM", "THỨ SÁU", "THỨ BẢY"};
+    const bool sideStyle = style == 1 || style == 2 || style == 15;
     int wdY = style == 1 ? cy - 312 : style == 2 ? cy - 318 : style == 3 ? cy - 190 : cy - 150;
-    if (!(mq.active() && mq.pos == 0 && (style == 1 || style == 2))) write(wd[m.tm_wday % 7], cx, wdY, 44.f, 10, 200, 200);
+    if (look < 14 && !(mq.active() && mq.pos == 0 && (style == 1 || style == 2))) write(wd[m.tm_wday % 7], cx, wdY, 44.f, 10, 200, 200);
     char d[48]; std::snprintf(d, sizeof d, "%d Tháng %d %d", m.tm_mday, m.tm_mon + 1, m.tm_year + 1900);
     if (locked && !media.empty() && (style == 1 || style == 2)) dateY = 712;   // nhường chỗ cho hàng nút
-    write(d, cx, dateY + 36, 44.f, 1, 190, 190);
-    const bool side = style == 1 || style == 2, playing = locked && !media.empty();
+    if (look < 14) write(d, cx, dateY + 36, 44.f, 1, 190, 190);
+    else if (hasFont) {
+      char two[2][4], line2[96], hhmm[8];
+      std::snprintf(two[0], 4, "%02u", static_cast<unsigned>(m.tm_hour) % 100); std::snprintf(two[1], 4, "%02u", static_cast<unsigned>(m.tm_min) % 100);
+      std::snprintf(hhmm, sizeof hhmm, "%s:%s", two[0], two[1]);
+      std::snprintf(line2, sizeof line2, "%s, %d tháng %d", wd[m.tm_wday % 7], m.tm_mday, m.tm_mon + 1);
+      const int off = mq.active() && mq.pos == 0 ? 56 : 0;   // chữ chạy ở trên thì đẩy xuống
+      if (look == 14) {          // iOS 26: ngày ở trên, giờ lớn trong khung kính
+        glass(W / 2 - 350, 70 + off, 700, 360, 56, 0xFFFFFF, 30);
+        write(line2, W / 2, 142 + off, 40.f, 1, 232, 222);
+        write(hhmm, W / 2, 380 + off, 270.f, 0, 235, 195);
+      } else {                   // Android 17: giờ trên phút dưới, màu pastel, ngày trong viên thuốc
+        const int ax = W / 2 + 120;
+        write(two[0], ax, 260 + off, 240.f, 0, 255, 255, 0xC9B6FF);
+        write(two[1], ax, 460 + off, 240.f, 0, 255, 255, 0xFFD8A8);
+        glass(ax - 250, 490 + off, 500, 70, 35, 0xC9B6FF, 70);
+        write(line2, ax, 536 + off, 34.f, 0, 232, 232);
+      }
+    }
+    const bool side = sideStyle, playing = locked && !media.empty();
     weather(side, playing && !side);
     if (playing) controls(side);
     if (locked) {
@@ -348,7 +383,7 @@ struct Face {
     }
     if (mq.active() && hasFont) {
       const int h = mqHas ? kMqSize[mq.size] * 17 / 10 + 12 : kMqSize[mq.size] + 12, y = mq.pos == 0 ? 44 : mq.pos == 1 ? H / 2 - h / 2 : H - 14 - h;
-      const int left = (style == 1 || style == 2) ? 248 : 0;
+      const int left = sideStyle ? 248 : 0;
       icons.push_back(Icon{left, y, 0, -1, false, left, y, W - left, h, {}});
     }
     for (Icon& k : icons) {   // giữ lại nền dưới icon để mỗi khung hình chỉ phải vẽ lại ô nhỏ này

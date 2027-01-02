@@ -1,4 +1,13 @@
 ## v3.1.0
+- Chiếu tivi: Full HD, ảnh nét hơn; loa máy im khi đang đọc truyện lên tivi.
+- Đọc truyện: tạo sẵn 12 câu, giọng Google tải 3 câu cùng lúc.
+- Chiếu tivi: video tách luồng hình/tiếng (YouTube...) đã có tiếng.
+- Trợ lý: vá lỗi code đơn giản (xem trước, đồng ý, sao lưu, hoàn tác).
+- Thêm kiểu icon "iOS 26".
+- Trợ lý: mặt cảm xúc (vui, buồn, đang nghĩ) cạnh tin nhắn.
+- Màn hình khóa: thêm kiểu iOS 26 và Android 17 (D-pad lên/xuống để chọn).
+- AI đọc to câu trả lời: gõ "bật tiếng" / "tắt tiếng" trong khung chat.
+- Màn hình khóa: không đóng dịch vụ firmware khi ngủ; mặc định chỉ tắt màn hình (bật ngủ sâu bằng tệp dongho/suspend); không đọc lại phông mỗi lần vẽ.
 - Chiếu tivi DLNA: thêm luồng MPEG (MPEG-2 + AC3) bằng ffmpeg, để tivi Sony có cả hình lẫn tiếng.
 - Đọc truyện: hết văng khi mở (main.py gọi warm_up() mà listen.py không có); giọng được nạp sẵn khi vào mục đọc sách.
 - Đọc truyện: hết lỗi SIGSEGV khi thoát (hủy renderer, cửa sổ trước SDL_Quit).

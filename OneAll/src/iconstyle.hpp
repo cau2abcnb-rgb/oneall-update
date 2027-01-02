@@ -3,7 +3,7 @@
 // phản chiếu), 4 Tròn. Dựng hoàn toàn trên CPU, không cần SDL, nên kiểm thử được trên máy thường.
 #include "pngdec.hpp"
 namespace oneall {
-constexpr int kIconStyleCount = 5;
+constexpr int kIconStyleCount = 6;
 extern const char* const kIconStyleNames[kIconStyleCount];
 // Dựng icon kiểu `style` trong khung box x box (RGBA, nền trong suốt). style 0 hoặc không hợp lệ: trả src.
 Image styleIcon(const Image& src, int style, int box);

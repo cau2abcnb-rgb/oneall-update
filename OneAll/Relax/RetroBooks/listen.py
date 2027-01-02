@@ -22,7 +22,7 @@ DEFAULT = dict(voice=0, speed=3, pause=0, volume=3, sleep=0)
 
 def tv_has_sound():
     try:
-        return time.time() - os.path.getmtime(os.path.join(HERE, "..", "..", "cast", "heard")) < 4
+        return time.time() - os.path.getmtime(os.path.join(HERE, "..", "..", "cast", "heard")) < 12
     except OSError:
         return False
 
@@ -261,30 +261,47 @@ def serve():
 
     rate_seen = [0]
 
-    def worker():
+    lock, busy = threading.Lock(), set()
+
+    def worker(extra=False):
         try:
-            make[0] = load_tts()
+            if extra:          # luồng phụ chỉ tải giọng Google; giọng offline để một luồng lo
+                while make[0] is None:
+                    time.sleep(0.3)
+            else:
+                make[0] = load_tts()
             while True:
                 c, its, cache, at = box["conf"], box["items"], box["cache"], box["i"]
-                keep = {x[0] for x in its[max(0, at - 1):at + 6]}
+                if extra and VOICES[c["voice"]][1] is not None:
+                    time.sleep(0.3)
+                    continue
+                keep = {x[0] for x in its[max(0, at - 1):at + 12]}
                 for k in list(cache):
                     if k[0] not in keep:
                         cache.pop(k, None)
-                for n in range(at, min(at + (2 if box.get("standby") else 6), len(its))):
+                for n in range(at, min(at + (6 if box.get("standby") else 12), len(its))):
                     k = its[n][0], c["voice"], c["speed"]
-                    if k not in cache:
+                    with lock:             # mỗi câu chỉ một luồng nhận
+                        free = k not in cache and k not in busy
+                        if free:
+                            busy.add(k)
+                    if free:
                         try:
-                            cache[k] = make[0](its[n][0], c["voice"], c["speed"])
+                            s, r = make[0](its[n][0], c["voice"], c["speed"])
+                            cache[k] = array.array("f", s), r      # gọn RAM
                         except Exception as e:      # một câu lỗi không được làm dừng cả truyện
                             sys.stderr.write("bỏ qua câu %d: %r\n" % (n, e))
                             cache[k] = [0.0] * 1600, 16000 if not rate_seen[0] else rate_seen[0]
                         rate_seen[0] = cache[k][1]
+                        busy.discard(k)
                         break
                 time.sleep(0.02)
         except Exception as e:
             box["error"] = "Không đọc được: %s" % e
 
     threading.Thread(target=worker, daemon=True).start()
+    for _ in range(2):
+        threading.Thread(target=worker, args=(True,), daemon=True).start()
     sdl2.SDL_InitSubSystem(sdl2.SDL_INIT_AUDIO)
     dev, rate, segs, nxt, shown = None, 0, [], i, -1     # segs: [câu, số byte, mẫu] đang chờ phát
     while True:

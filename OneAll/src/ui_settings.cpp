@@ -102,7 +102,7 @@ std::vector<UI::SRow> UI::settingsRows() const {
     v.push_back({"Dạng xem ứng dụng","Lưới hoặc danh sách ở tab Ứng dụng",grid_?"Lưới":"Danh sách",4,0});
     v.push_back({"Cỡ chữ","Cỡ chữ toàn bộ One All (Rất bé → Rất to, ◄ ► để đổi); tab Ứng dụng đổi cả số cột",zoomLabel(),5,0});
     {std::string nm="DejaVu Thường";for(const auto&ft:fontList())if(ft.second==fontPath_)nm=ft.first;v.push_back({"Kiểu chữ","◄ ► để đổi · thêm phông .ttf vào thư mục Fonts trên thẻ SD",shortS(nm,22),110,0});}
-    v.push_back({"Kiểu icon ứng dụng","Gốc · iOS · 3D · Kính · Tròn cho icon tab Ứng dụng",kIconStyleNames[iconStyle_],70,0});
+    v.push_back({"Kiểu icon ứng dụng","Gốc · iOS · 3D · Kính · Tròn · iOS 26 cho icon tab Ứng dụng",kIconStyleNames[iconStyle_],70,0});
     v.push_back({"Icon cho app không có icon",iconFallback_?"Icon mẫu theo nhóm Game, Công cụ, Fix, Khác":"Khung trống, hiện chữ cái đầu của tên app",iconFallback_?"Icon nhóm":"Chữ cái",71,0});
     v.push_back({"Màu khung bong bóng chim & chat","Đổi màu khung nói của chim và tin nhắn chim trong chat (trái/phải để chọn)",kBubblePals[bubbleColor_].name,78,0});
   v.push_back({"Chim báo lỗi","App lỗi/crash: chim bay quanh ổ và nói lỗi trong bong bóng (A báo cáo, X hỏi AI, B đóng)",birdAlertOn_?"Bật":"Tắt",76,0});

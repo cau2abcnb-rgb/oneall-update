@@ -141,6 +141,25 @@ if [ "$MODE" = chat ]; then
   [ -s "$G/chat_in.txt" ] || { echo "câu hỏi trống" > "$G/ai_error"; exit 6; }
   rm -f "$G/chat_out.txt"
   Q=$(head -c 1500 "$G/chat_in.txt" | scrub)
+  # vá code: "vá <app>/<tệp>: mô tả lỗi" → xem → "đồng ý" → "hoàn tác"
+  R="$APP_DIR/Relax/RetroBooks"; PY="$R/python/bin/python3"
+  [ -x "$PY" ] && PYENV="PYTHONHOME=$R/python" || { PY=python3; PYENV="PYTHONDONTWRITEBYTECODE=1"; }
+  env "$PYENV" LD_LIBRARY_PATH="$R/python/lib:$LD_LIBRARY_PATH" PYTHONDONTWRITEBYTECODE=1 "$PY" "$APP_DIR/scripts/codefix.py" "$APP_DIR" 2>"$G/codefix.log"
+  if [ $? = 0 ]; then
+    { [ -f "$G/chat.tsv" ] && tail -n 38 "$G/chat.tsv"; printf 'u\t%s\n' "$(printf '%s' "$Q" | jesc)"; printf 'a\t%s\n' "$(jesc < "$G/chat_out.txt")"; } > "$G/chat.tsv.new" && mv -f "$G/chat.tsv.new" "$G/chat.tsv"
+    exit 0
+  fi
+  # giọng nói: gõ "bật tiếng" / "tắt tiếng"
+  V=""; case "$Q" in
+    "bật tiếng"|"Bật tiếng"|"bat tieng") : > "$G/voice.on"; V="Đã bật giọng nói.";;
+    "tắt tiếng"|"Tắt tiếng"|"tat tieng") rm -f "$G/voice.on"; V="Đã tắt giọng nói.";;
+  esac
+  if [ -n "$V" ]; then
+    echo "$V" > "$G/chat_out.txt"
+    { [ -f "$G/chat.tsv" ] && tail -n 38 "$G/chat.tsv"; printf 'u\t%s\n' "$(printf '%s' "$Q" | jesc)"; printf 'a\t%s\n' "$(printf '%s' "$V" | jesc)"; } > "$G/chat.tsv.new" && mv -f "$G/chat.tsv.new" "$G/chat.tsv"
+    [ -f "$G/voice.on" ] && sh "$APP_DIR/scripts/say.sh" "$G/chat_out.txt"
+    exit 0
+  fi
   # v2.0.2: "sửa lỗi" = chim sửa THẬT trên máy (không cần AI/mạng), kiểm tra lại rồi mới báo thành công. Câu hỏi "cách sửa..." vẫn hỏi AI.
   LQ=$(printf '%s' "$Q" | tr 'A-Z' 'a-z'); FIX=0
   case "$LQ" in *"sửa lỗi"*|*"Sửa lỗi"*|*"sua loi"*|*"fix lỗi"*|*"fix loi"*|*"fix bug"*|*"sửa giúp"*|*"sua giup"*|*"sửa đi"*|*"sua di"*) FIX=1;; esac
@@ -200,6 +219,7 @@ $REPTXT"
   } > "$BODY"
   AI_TIMEOUT=60 ai_call "$BODY"; RC=$?; rm -f "$BODY"; [ "$RC" = 0 ] || exit "$RC"
   printf '%s\n' "$TEXT" > "$G/chat_out.txt"
+  [ -f "$G/voice.on" ] && sh "$APP_DIR/scripts/say.sh" "$G/chat_out.txt"
   { [ -f "$G/chat.tsv" ] && tail -n 38 "$G/chat.tsv"; printf 'u\t%s\n' "$(printf '%s' "$Q" | jesc)"; printf 'a\t%s\n' "$(printf '%s' "$TEXT" | jesc)"; } > "$G/chat.tsv.new" && mv -f "$G/chat.tsv.new" "$G/chat.tsv"
   exit 0
 fi

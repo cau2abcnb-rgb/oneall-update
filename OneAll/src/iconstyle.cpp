@@ -4,7 +4,7 @@
 #include <cmath>
 #include <vector>
 namespace oneall {
-const char* const kIconStyleNames[kIconStyleCount] = {"Gốc", "iOS", "3D", "Kính", "Tròn"};
+const char* const kIconStyleNames[kIconStyleCount] = {"Gốc", "iOS", "3D", "Kính", "Tròn", "iOS 26"};
 namespace {
 struct RGB { float r, g, b; };
 struct Px { float r, g, b, a; };  // premultiplied (màu đã nhân alpha)
@@ -76,6 +76,20 @@ RGB avgColor(const Image& s) {
 }  // namespace
 
 Image styleIcon(const Image& src, int style, int box) {
+  if (style == 5 && box >= 8 && src.w > 0 && src.h > 0) {   // iOS 26: ô iOS + viền kính sáng, bóng loáng nửa trên
+    Image im = styleIcon(src, 1, box);
+    const Image base = im;
+    const int r = box / 32 + 1;
+    auto alpha = [&](int x, int y) { return x < 0 || y < 0 || x >= base.w || y >= base.h ? 0 : (int)base.rgba[(y * base.w + x) * 4 + 3]; };
+    for (int y = 0; y < im.h; y++) for (int x = 0; x < im.w; x++) {
+      if (!alpha(x, y)) continue;
+      float k = y < im.h / 2 ? 0.22f * (1.f - 2.f * y / im.h) : 0.f;
+      if (alpha(x - r, y) < 128 || alpha(x, y - r) < 128) k = 0.65f;
+      else if (alpha(x + r, y) < 128 || alpha(x, y + r) < 128) k = 0.35f;
+      for (int n = 0; n < 3; n++) { auto& v = im.rgba[(y * im.w + x) * 4 + n]; v = static_cast<unsigned char>(v + (255 - v) * k); }
+    }
+    return im;
+  }
   if (style <= 0 || style >= kIconStyleCount || box < 8 || src.w <= 0 || src.h <= 0) return src;
   const int S = box;
   const bool isRound = style == 4, isGlass = style == 3, is3d = style == 2;
