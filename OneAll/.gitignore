@@ -49,3 +49,21 @@ dongho/off
 dongho/weather.json
 dongho/weather.tmp
 dongho/weather.place
+
+# file giọng đọc nặng, cài riêng lên thẻ nhớ
+/voices/
+
+# Hồ sơ firmware và file chạy của máy: không đưa lên repo
+.fw/
+cast/pin
+cast/cast.pid
+cast/heard
+cast/status.txt
+cast/tvs.txt
+cast/tv.sel
+cast/tv.last
+cast/scan.txt
+cast/found.txt
+cast/rescan
+cast/sound
+cast/stop

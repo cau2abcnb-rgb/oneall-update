@@ -163,7 +163,8 @@ def main():
         return None, 0, 0
 
     listener = Listener()
-    atexit.register(listener.release)
+    listener.warm_up()          # nạp giọng ngay khi mở mục đọc sách
+    atexit.register(listener.shutdown)
     base_path = os.environ.get("BOOKS_DIR", "/mnt/SDCARD/Books")
     if not os.path.exists(base_path):
         os.makedirs(base_path, exist_ok=True)
@@ -1434,6 +1435,9 @@ def main():
         sdl2.SDL_DestroyTexture(loaded_image_tex)
     clear_inline_image_cache()
     # Khong dong font bang tay: tung lam crash khi thoat (TTF_CloseFont); tien trinh ket thuc thi he thong tu giai phong.
+    # Hủy renderer và cửa sổ TRƯỚC SDL_Quit: để Python tự hủy sau SDL_Quit sẽ bị SIGSEGV khi thoát.
+    renderer.destroy()
+    window.close()
     sdl2.SDL_Quit()
 
 if __name__ == "__main__":

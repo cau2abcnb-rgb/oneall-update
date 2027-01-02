@@ -324,6 +324,7 @@ sort -u "$LIST" | head -n 40 | while read -r lf; do
     function emit(lvl,msg,loc,   k){k=msg; gsub(/[0-9]+/,"#",k); if(!(k in cnt)){order[++no]=k; lv[k]=lvl; ms[k]=msg; lc[k]=loc} cnt[k]++; if(loc!="")lc[k]=loc; if(lvl=="E")lv[k]="E"}
     /ertificate|HTTPS-proxy|curl performs|bundle|--cacert|--insecure|Authority|More details here/ {next}
     /curl: \(|tải lỗi \(|chứng chỉ hệ thống không khớp|không phân giải|chưa có mạng|Couldn.t resolve|Could not resolve/ {next}   # dòng thử lại/echo của curl và mất mạng: không phải lỗi của app
+    /setterm: not found/ {next}   # thư viện của máy gọi lệnh không có sẵn, vô hại
     /^Traceback \(most recent call last\)/ {tb=1; loc=""; next}
     tb==1 && /^  File "/ {loc=$0; sub(/^  File /,"",loc); gsub(/"/,"",loc); next}
     tb==1 && /^[ \t]/ {next}
@@ -425,6 +426,7 @@ if [ -d "$APPS" ]; then
 fi
 for d in "$APP_DIR"/Relax/*/; do
   d="${d%/}"; [ -d "$d" ] || continue
+  case "${d##*/}" in __*) continue;; esac      # __pycache__ của Python không phải app
   [ -f "$d/launch.sh" ] || add E "App dựng sẵn: $(basename "$d")" "Thiếu launch.sh: app sẽ không mở được" "$d/launch.sh"
 done
 

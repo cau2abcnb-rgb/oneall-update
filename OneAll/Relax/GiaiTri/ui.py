@@ -904,6 +904,8 @@ class App:
                                 self.kh_fetch_eps(it["plid"])
                     fails = 0
                 except Exception as e:
+                    if "interpreter shutdown" in str(e):
+                        return                   # app dang thoat: khong phai loi
                     log("kiemhiep tai san: tam bo qua %s (%s: %s)" % (key, type(e).__name__, str(e)[:120]))
                     fails += 1
                     if fails >= 3:

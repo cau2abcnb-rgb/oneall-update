@@ -1,4 +1,4 @@
-# AThu - One All - v3.0.5
+# AThu - One All - v3.1.0
 
 ## Cài nhanh trên TrimUI Brick / Brick Pro (Stock OS)
 

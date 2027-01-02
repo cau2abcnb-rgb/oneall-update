@@ -201,8 +201,7 @@ def draw_browse_view(
     hint = "A  Mở   |   B  Đổi kiểu xem   |   L1/R1  Giao diện   |   SELECT  Thông tin   |   START  Thoát"
     if list_items:
         hint += f"      {sel_index + 1}/{len(list_items)}"
-    if not listening:
-            ios.bar(renderer, render_text, hint, font_small, {"text": library_theme["text"], "header": library_theme["header"]}, SCREEN_W, SCREEN_H)
+    ios.bar(renderer, render_text, hint, font_small, {"text": library_theme["text"], "header": library_theme["header"]}, SCREEN_W, SCREEN_H)
 
     return marquee_active
 

@@ -1,5 +1,7 @@
 // Tab "Cài đặt": tùy chỉnh CHUNG cho toàn bộ One All (giao diện, hệ thống, bảo trì).
 // Bố cục chuẩn 2 cột: danh mục bên trái, mục cài đặt bên phải. Lưu vào settings.conf.
+#include <sys/stat.h>
+#include <ctime>
 #include "ui.hpp"
 #include "theme.hpp"
 #include "wifi.hpp"
@@ -45,6 +47,12 @@ void UI::ttsSet(const char* key,int v){
   std::string out,l,k=std::string(key)+"=";
   {std::ifstream f(appHome()+"/tts.conf");while(std::getline(f,l))if(l.rfind(k,0)!=0)out+=l+"\n";}
   std::ofstream(appHome()+"/tts.conf")<<out<<k<<v<<"\n";
+}
+// Đang dò tivi: chấm chạy "..."; quá 40 giây mà chưa xong thì coi là lỗi.
+static std::string scanLabel(const std::string&c){
+  struct stat st{};if(::stat((c+"scan.txt").c_str(),&st)!=0)return "DÒ";
+  if(time(nullptr)-st.st_mtime>40)return "LỖI, DÒ LẠI";
+  return "ĐANG DÒ"+std::string(1+(SDL_GetTicks()/350)%3,'.');
 }
 bool UI::castAlive() const{
   std::ifstream f(appHome()+"/cast/cast.pid");int pid=0;if(!(f>>pid)||pid<=1)return false;
@@ -121,12 +129,16 @@ std::vector<UI::SRow> UI::settingsRows() const {
     {const std::string c=appHome()+"/cast/";std::string url,st,sel;{std::ifstream f(c+"status.txt");std::getline(f,url);std::getline(f,st);}{std::ifstream f(c+"tv.sel");std::getline(f,sel);}
      const bool on=castAlive();
      v.push_back({"Chiếu màn hình lên tivi",on?std::string("Vẫn chiếu khi thoát One All"):std::string("Cùng mạng Wi-Fi với tivi"),on?"BẬT":"TẮT",106,0});
+     if(!on){std::ifstream f(c+"cast.log");std::string l,last;while(std::getline(f,l))if(!l.empty())last=l;
+       if(!last.empty())v.push_back({"Lần bật trước bị lỗi (chụp gửi lại)",last,"",108,1});
+       else v.push_back({"Địa chỉ cho tivi","Bật chiếu ở dòng trên thì địa chỉ hiện ở đây","",108,1});}
      if(on)v.push_back({url.empty()?std::string("Đang khởi động..."):url,"Gõ đúng địa chỉ này vào trình duyệt của tivi","",108,1});
-     v.push_back({"Chọn tivi (Cast / DLNA)",on&&!st.empty()?st:std::string("Bật chiếu rồi bấm ◄ ► để chọn tivi"),sel.empty()?std::string("Không"):shortS(sel,18),107,0});
-     v.push_back({"Gửi lên tivi","Tiếng: nhạc và truyện đang phát (không kèm hình)",access((c+"sound").c_str(),F_OK)?"Hình":"Tiếng",109,0});}
+     v.push_back({"Dò tìm tivi cùng Wi-Fi",on&&!st.empty()?st:std::string("Bấm A để tìm, đợi vài giây"),scanLabel(c),127,0});
+     if(on){std::ifstream f(c+"tvs.txt");std::string l;for(int k=0;std::getline(f,l);++k)
+       v.push_back({l,l==sel?"Hình và tiếng phát trên tivi":"Bấm A để kết nối",l==sel?"ĐÃ CHỌN":"KẾT NỐI",400+k,0});}}
     {
-     static const char* vo[6]={"Chuẩn offline","Google (mạng)","Nữ 1","Nữ 2","Nam 1","Nam 2"};static const char* rs[8]={"0.6x","0.75x","0.9x","1x","1.15x","1.3x","1.5x","1.75x"};
-     v.push_back({"Giọng đọc truyện","Thư giãn → đọc sách → A để nghe",vo[ttsGet("voice",0)%6],100,0});
+     static const char* vo[8]={"Ngọc Ngạn","Phương Trang","Thanh Phương","Thiện Tâm","Trấn Thành","Tài An","Việt Thảo","Google (Wi-Fi)"};static const char* rs[8]={"0.6x","0.75x","0.9x","1x","1.15x","1.3x","1.5x","1.75x"};
+     v.push_back({"Giọng đọc truyện","Thư giãn → đọc sách → A để nghe",vo[ttsGet("voice",0)%8],100,0});
      v.push_back({"Tốc độ đọc truyện","Nhanh, chậm",rs[ttsGet("speed",3)%8],101,0});}
     std::uint64_t curMb=s.swapActive?s.swapTotalKb/1024:0;
     {const char* wv=wifiPid_>0?"ĐANG XỬ LÝ":s.wifiState==kWifiOff?"TẮT":(s.wifiState>=kWifiOnNoLink&&s.wifiState<=kWifiConnected)?"BẬT":s.wifiState==kWifiNone?"KHÔNG CÓ":"?";
@@ -190,21 +202,22 @@ void UI::settingsApply(int id,int delta,AppManager&manager){
     int&x=*f[id-94];x=(x+d+n[id-94])%n[id-94];mq_.save(appHome());
     if(id==94&&mq_.on&&mq_.text.empty())setToast("Hãy viết nội dung ở mục phía trên");return;
   }
+  if(id>=400){const std::string c=appHome()+"/cast/";std::ifstream f(c+"tvs.txt");std::string l;
+    for(int k=0;std::getline(f,l);++k)if(k==id-400){std::ofstream(c+"tv.sel")<<l;setToast("Đang kết nối "+l,4000);break;}
+    return;}
   switch(id){
+    case 127:{const std::string c=appHome()+"/cast/";std::ofstream(c+"rescan")<<"1\n";std::ofstream(c+"scan.txt")<<"1\n";
+      if(!castAlive()){const std::string cmd="setsid sh '"+c+"start.sh' >/dev/null 2>&1 </dev/null &";if(std::system(cmd.c_str())!=0){setToast("Không bật được chiếu màn hình");break;}}
+      setToast("Đang dò tivi, chờ vài giây",4000);}break;
     case 108:{std::ifstream f(appHome()+"/cast/status.txt");std::string u;std::getline(f,u);if(!u.empty())setToast(u,10000);}break;
     case 106:{const std::string c=appHome()+"/cast/";
       if(castAlive()){std::ofstream(c+"stop")<<"1\n";std::remove((c+"tv.sel").c_str());}
       else{const std::string cmd="setsid sh '"+c+"start.sh' >/dev/null 2>&1 </dev/null &";if(std::system(cmd.c_str())!=0)setToast("Không bật được chiếu màn hình");else setToast("Đang bật, chờ vài giây",4000);}}break;
-    case 107:{const std::string c=appHome()+"/cast/";std::vector<std::string> tv{""};std::string l,sel;
-      {std::ifstream f(c+"tvs.txt");while(std::getline(f,l))if(!l.empty())tv.push_back(l);}{std::ifstream f(c+"tv.sel");std::getline(f,sel);}
-      const int n=(int)tv.size();int i=(int)(std::find(tv.begin(),tv.end(),sel)-tv.begin());if(i>=n)i=0;
-      std::ofstream(c+"tv.sel")<<tv[(i+d+n)%n];if(n==1)setToast("Chưa tìm thấy tivi Google Cast",4000);}break;
-    case 109:{const std::string p=appHome()+"/cast/sound";if(std::remove(p.c_str())!=0)std::ofstream(p)<<"1\n";}break;
     case 104:{const std::string p=appHome()+"/weather.off";if(std::remove(p.c_str())!=0)std::ofstream(p)<<"1\n";}break;
     case 105:std::ofstream(appHome()+"/dongho/weather.now")<<"1\n";setToast("Sẽ cập nhật trong khoảng 10 giây (cần Wi-Fi)",5000);break;
     case 92:lockPick_=true;listLockDir("");break;
     case 93:mq_.load(appHome());osk_.begin(mq_.text);oskPurpose_=5;oskOn_=true;break;
-    case 100:ttsSet("voice",(ttsGet("voice",0)+d+6)%6);break;
+    case 100:ttsSet("voice",(ttsGet("voice",0)+d+8)%8);break;
     case 101:ttsSet("speed",(ttsGet("speed",3)+d+8)%8);break;
     case 91:{const int n=kAreaCount+1;const int k=(areaIdx()+1+d+n)%n-1;
       std::ofstream o(appHome()+"/weather.conf");

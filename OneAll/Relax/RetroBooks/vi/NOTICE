@@ -1,0 +1,2 @@
+foreign.csv: từ điển phiên âm từ nước ngoài của NghiTTS (github.com/nghimestudio/nghitts, giấy phép Apache 2.0).
+locale/C.UTF-8/LC_CTYPE: bảng chữ cái Unicode tạo bằng localedef của GNU C Library (LGPL).

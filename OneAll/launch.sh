@@ -13,6 +13,13 @@ if [ -z "${ONEALL_SD:-}" ]; then
   esac
 fi
 export ONEALL_SD
+export PYTHONDONTWRITEBYTECODE=1
+rm -rf "$APP_DIR/Relax/__pycache__"   # rác Python, từng bị báo nhầm là app thiếu launch.sh
+# Chiếu tivi: đã từng chọn tivi thì mở One All là tự dò và nối lại (tắt: tạo file cast/noauto)
+if [ -s "$APP_DIR/cast/tv.last" ] && [ ! -f "$APP_DIR/cast/noauto" ]; then
+  p=$(cat "$APP_DIR/cast/cast.pid" 2>/dev/null)
+  grep -q cast.py "/proc/${p:-0}/cmdline" 2>/dev/null || setsid sh "$APP_DIR/cast/start.sh" >/dev/null 2>&1 </dev/null &
+fi
 # Màn hình chờ/khóa ở menu máy: chạy nền ngay và tự chạy khi bật máy
 if [ -f "$APP_DIR/dongho/start.sh" ]; then
   mkdir -p "$ONEALL_SD/System/starts" 2>/dev/null

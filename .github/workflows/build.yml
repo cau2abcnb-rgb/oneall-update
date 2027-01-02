@@ -93,6 +93,7 @@ jobs:
           python3 tests/kh_cache_test.py
           python3 tests/kiemhiep_test.py
           python3 tests/v286_test.py
+          python3 tests/retrobooks_test.py
           python3 tests/relay_test.py
           python3 tests/music_core_test.py
           python3 tests/music_player_test.py
@@ -132,7 +133,7 @@ jobs:
           cd /tmp/pkg/OneAll
           cp "$APP/.zigbuild/oneall" ./oneall
           echo "https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/latest.txt" > scripts/ota_default.url
-          rm -rf .zigbuild .git .github .ota .guard guard.conf ota.conf ./*.log ./*.result swap.cfg joymap.conf wifi.conf settings.conf meta.tsv oneall_update.zip* weather.conf clock.cfg tts.conf marquee.conf lockbg.conf lock.conf weather.off cast/pin cast/sound cast/tv.sel cast/tvs.txt cast/status.txt cast/cast.pid Relax/RetroBooks/data/listen.* dongho/off dongho/weather.json dongho/weather.tmp dongho/weather.place \
+          rm -rf voices .zigbuild .git .github .ota .guard guard.conf ota.conf ./*.log ./*.result swap.cfg joymap.conf wifi.conf settings.conf meta.tsv oneall_update.zip* weather.conf clock.cfg tts.conf marquee.conf lockbg.conf lock.conf weather.off cast/pin cast/sound cast/tv.sel cast/tvs.txt cast/status.txt cast/cast.pid cast/heard cast/scan.txt cast/found.txt cast/rescan cast/tv.last cast/stop .fw Relax/RetroBooks/data/listen.* dongho/off dongho/weather.json dongho/weather.tmp dongho/weather.place \
                  Relax/TikTokLite/cache Relax/TikTokLite/data/*.tmp Relax/TikTokLite/data/bricktok Relax/TikTokLite/TikTok_Cau2abc/userdata \
                  Relax/Music/data/last.json Relax/Music/data/player.pid Relax/Music/data/handover Relax/Music/data/control.txt
           # dữ liệu do máy dev / bộ kiểm thử sinh ra: không được đè lên máy người dùng

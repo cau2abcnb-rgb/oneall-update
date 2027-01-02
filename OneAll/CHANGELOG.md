@@ -1,3 +1,47 @@
+## v3.1.0
+- Chiếu tivi DLNA: thêm luồng MPEG (MPEG-2 + AC3) bằng ffmpeg, để tivi Sony có cả hình lẫn tiếng.
+- Đọc truyện: hết văng khi mở (main.py gọi warm_up() mà listen.py không có); giọng được nạp sẵn khi vào mục đọc sách.
+- Đọc truyện: hết lỗi SIGSEGV khi thoát (hủy renderer, cửa sổ trước SDL_Quit).
+- Đọc truyện: giọng đã chọn chưa có file thì dùng giọng offline đang có.
+- Tổng quản: không còn báo __pycache__ thiếu launch.sh và "setterm: not found".
+- Giải trí: thoát app không còn ghi lỗi tải sẵn.
+- Thêm kiểm thử tests/retrobooks_test.py.
+
+## v3.0.14
+- Đọc truyện: sửa đúng nguyên nhân đánh vần. Máy không có locale UTF-8 nên chữ có dấu không được coi là chữ cái; nay mang theo locale (vi/locale).
+- Bỏ phần tự sửa file giọng và bộ phát âm kèm theo của v3.0.13 (chẩn đoán sai).
+- Trình đọc thoát thẳng khi tắt, tránh sập onnxruntime.
+
+## v3.0.13
+- Đọc truyện: hết đánh vần (kèm sẵn bộ phát âm tiếng Việt; tự sửa file giọng khai báo sai ngôn ngữ).
+- Đọc truyện: đọc đúng số, đơn vị (km, kg, cm...), phần trăm, viết tắt, từ nước ngoài; "Chap" đọc là "Chương".
+- Đọc truyện: bỏ dòng quảng cáo trang web.
+- Chiếu tivi DLNA: tiếng 44,1 kHz stereo, có thêm tiếng nhạc; loa máy chỉ tắt khi có tiếng gửi lên tivi.
+
+## v3.0.12
+- Đọc truyện: có lại giọng Google (Wi-Fi), mất mạng tự dùng giọng offline.
+
+## v3.0.11
+- Chiếu tivi DLNA: phát video kèm tiếng đọc truyện; tivi không nhận thì quay về gửi ảnh.
+- Đọc truyện: hết đánh vần, bấm đọc nhanh hơn.
+
+## v3.0.10
+- Chiếu tivi: luôn có dòng địa chỉ; không bật được thì hiện lỗi ngay trong Cài đặt.
+
+## v3.0.9
+- Chiếu tivi: dấu "..." khi đang dò, báo kết quả; dò không bị chết giữa chừng; cổng bận thì đổi cổng.
+
+## v3.0.8
+- Chiếu tivi: giảm độ trễ (trình duyệt nhận luồng ảnh liên tục; Cast/DLNA đổi ảnh nhanh hơn).
+
+## v3.0.7
+- Chiếu tivi: dò tìm tivi cùng Wi-Fi, bấm để kết nối; bỏ mục chọn Hình/Tiếng.
+- Tivi đang phát tiếng truyện/nhạc thì máy tự tắt loa.
+
+## v3.0.6
+- Đọc truyện: 7 giọng đọc offline (Ngọc Ngạn, Phương Trang, Thanh Phương, Thiện Tâm, Trấn Thành, Tài An, Việt Thảo), cân đều âm lượng.
+- File giọng cài riêng (OneAll/voices), không nằm trong gói OTA.
+
 ## v3.0.5
 - Đọc truyện: sửa mất chữ cuối dòng khi canh đều.
 

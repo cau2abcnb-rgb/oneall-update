@@ -14,6 +14,7 @@ cd "$APP_DIR"
 
 # Du lieu nguoi dung nam trong data/. Lan dau: lay tien do doc tu RetroBooks ban rieng trong Apps/ (neu co).
 mkdir -p "$APP_DIR/data"
+rm -f "$APP_DIR/crash_python.log"   # lỗi cũ không bị báo lại ở lần chạy sau
 OLD_SAVES="${ONEALL_SD:-/mnt/SDCARD}/Apps/RetroBooks/saves.json"
 [ ! -f "$APP_DIR/data/saves.json" ] && [ -f "$OLD_SAVES" ] && cp "$OLD_SAVES" "$APP_DIR/data/saves.json"
 

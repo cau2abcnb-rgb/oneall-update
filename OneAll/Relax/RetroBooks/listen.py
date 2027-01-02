@@ -1,14 +1,16 @@
 """Nghe truyện offline: đọc từng câu bằng giọng VITS (sherpa-onnx), tô chữ đang đọc."""
-import array, ctypes, glob, json, os, re, ssl, subprocess, sys, threading, time, wave
-import urllib.parse, urllib.request
+import array, ctypes, glob, json, locale, os, re, subprocess, sys, threading, time, unicodedata, wave
+import ssl, urllib.parse, urllib.request
+import speak
 import sdl2, ios
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.join(HERE, "tts", "py"))
 CONF = os.path.join(HERE, "..", "..", "tts.conf")   # dùng chung với Cài đặt One All
-# Một model giọng nữ; giọng nam = phát chậm mẫu để hạ cao độ (hệ số < 1), bù lại bằng tốc độ tạo.
-# Supertonic 3: 0-4 giọng nữ, 5-9 giọng nam
-VOICES = [("Chuẩn offline", None), ("Google (mạng)", None), ("Nữ 1", 0), ("Nữ 2", 3), ("Nam 1", 7), ("Nam 2", 5)]
+# 7 giọng Piper chạy offline: (tên hiện trên máy, file trong OneAll/voices)
+VOICES = [("Ngọc Ngạn", "ngoc_ngan"), ("Phương Trang", "phuong_trang"), ("Thanh Phương", "thanh_phuong"),
+          ("Thiện Tâm", "thien_tam"), ("Trấn Thành", "tran_thanh"), ("Tài An", "tai_an"), ("Việt Thảo", "viet_thao"),
+          ("Google (Wi-Fi)", None)]          # cần mạng; mất mạng tự dùng giọng offline
 SPEEDS = [0.6, 0.75, 0.9, 1.0, 1.15, 1.3, 1.5, 1.75]
 ROWS = [("voice", "Giọng đọc", [v[0] for v in VOICES]),
         ("speed", "Tốc độ", ["%gx" % s for s in SPEEDS]),
@@ -16,6 +18,13 @@ ROWS = [("voice", "Giọng đọc", [v[0] for v in VOICES]),
         ("volume", "Âm lượng", ["25%", "50%", "75%", "100%"]),
         ("sleep", "Hẹn giờ tắt", ["Tắt", "15 phút", "30 phút", "60 phút"])]
 DEFAULT = dict(voice=0, speed=3, pause=0, volume=3, sleep=0)
+
+
+def tv_has_sound():
+    try:
+        return time.time() - os.path.getmtime(os.path.join(HERE, "..", "..", "cast", "heard")) < 4
+    except OSError:
+        return False
 
 
 def load_conf():
@@ -32,6 +41,8 @@ def load_conf():
 
 def clean(text):
     """Bỏ địa chỉ web, ngoặc kép, ngoặc đơn để giọng đọc không bị vấp."""
+    # Sách hay lưu dấu tách rời (NFD) hoặc chèn ký tự ẩn làm giọng đọc đánh vần: ghép lại thành chữ liền
+    text = unicodedata.normalize("NFC", re.sub("[\u00ad\u200b-\u200d\u2060\ufeff]", "", text))
     text = re.sub(r"(https?://|www\.)\S+", " ", text, flags=re.I)
     return " ".join(re.sub(r'["“”‘’«»()\[\]*_]+', " ", text).split())
 
@@ -44,7 +55,7 @@ def split_sentences(lines, start):
         def emit():
             nonlocal buf
             t = clean(buf)
-            if re.search(r"\w", t):
+            if re.search(r"\w", speak.strip_ads(t)):       # bỏ hẳn dòng quảng cáo
                 out.append((t, first, para[0][0], para[-1][0]))
             buf = ""
         for i, s in para:
@@ -74,6 +85,7 @@ def split_sentences(lines, start):
 
 
 DATA = os.path.join(HERE, "data")
+VOICE_DIR = os.path.join(HERE, "..", "..", "voices")   # ngoài Relax/ để OTA không xóa mất
 PID, STATE, CMD, JOB = (os.path.join(DATA, "listen." + x) for x in ("pid", "state", "cmd", "job"))
 
 
@@ -146,70 +158,93 @@ def google(text, speed):
     ca = os.path.join(HERE, "..", "..", "assets", "cacert.pem")
     if os.path.exists(ca):
         ctx.load_verify_locations(ca)
-    url = "https://translate.google.com/translate_tts?" + urllib.parse.urlencode(
-        dict(ie="UTF-8", client="tw-ob", tl="vi", q=text[:200]))
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(req, timeout=8, context=ctx) as r:
-        pcm, rate = mp3_pcm(r.read())
+    parts = [""]                      # Google nhận tối đa 200 ký tự mỗi lần
+    for word in text.split():
+        if parts[-1] and len(parts[-1]) + len(word) >= 200:
+            parts.append("")
+        parts[-1] = (parts[-1] + " " + word).strip()
+    pcm = array.array("h")
+    for part in parts:
+        url = "https://translate.google.com/translate_tts?" + urllib.parse.urlencode(
+            dict(ie="UTF-8", client="tw-ob", tl="vi", q=part[:200]))
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=8, context=ctx) as r:
+            data, rate = mp3_pcm(r.read())
+        pcm.extend(data)
     loud = [k for k in range(0, len(pcm), 60) if abs(pcm[k]) > 300]
     if loud:
         pcm = pcm[max(0, loud[0] - rate // 40):loud[-1] + rate // 12]
     return [v / 32768 for v in stretch(pcm, rate, SPEEDS[speed])], rate
 
 
+def has_voice(n):
+    name = VOICES[n][1]
+    return bool(name) and os.path.isfile(os.path.join(VOICE_DIR, name + ".onnx"))
+
+
 def load_tts():
-    """Google khi có mạng; giọng offline chỉ nạp khi cần (mở truyện nhanh)."""
-    local, retry = [None, None], [0]
+    """Mỗi lúc chỉ giữ một giọng trong RAM; đổi giọng thì nạp lại."""
+    loaded = [None, None]               # [số giọng, model]
+
+    retry = [0]
 
     def make(text, voice, speed):
-        if voice == 1 and time.time() > retry[0]:
-            try:
-                return google(text, speed)
-            except Exception as e:
-                sys.stderr.write("Google TTS lỗi, dùng giọng offline: %r\n" % e)
-                retry[0] = time.time() + 30
-        if voice < 2:                   # giọng chuẩn offline (cũng là dự phòng khi mất mạng)
-            if not local[1]:
-                local[1] = load_piper()
-            return local[1](text, speed)
-        if not local[0]:
-            local[0] = load_offline()
-        return local[0](text, voice - 1, speed)
+        text = speak.speakable(text)
+        if not re.search(r"\w", text):
+            return [0.0] * 1600, 22050
+        if VOICES[voice][1] is None:
+            if time.time() > retry[0]:
+                try:
+                    return google(text, speed)
+                except Exception as e:
+                    sys.stderr.write("Google TTS lỗi, dùng giọng offline: %r\n" % e)
+                    retry[0] = time.time() + 30
+            voice = 0
+        if not has_voice(voice):        # chưa chép file giọng đã chọn: dùng giọng offline đang có
+            voice = next((n for n in range(len(VOICES)) if has_voice(n)), voice)
+        if loaded[0] != voice:
+            loaded[:] = None, None      # nhả giọng cũ trước khi nạp giọng mới
+            loaded[:] = voice, load_voice(VOICES[voice][1])
+        a = loaded[1].generate(text, sid=0, speed=SPEEDS[speed])
+        if not a.sample_rate or not len(a.samples):     # bộ giọng không đổi được chữ: đừng làm sập dịch vụ
+            raise RuntimeError("giọng trả về âm thanh rỗng")
+        s = a.samples
+        peak = max(map(abs, s), default=0)
+        if peak > 0.05:                 # các giọng to nhỏ khác nhau: cân về cùng một mức
+            s = [x * 0.9 / peak for x in s]
+        return s, a.sample_rate
     return make
 
 
-def load_piper():
+def utf8_locale():
+    """espeak chỉ coi chữ có dấu là chữ cái khi có locale UTF-8; không có thì đánh vần từng chữ.
+
+    TrimUI không cài sẵn locale nào, nên mang theo vi/locale/C.UTF-8.
+    """
+    libc = ctypes.CDLL(None)
+    for own in (False, True):
+        if own:
+            os.environ["LOCPATH"] = os.path.join(HERE, "vi", "locale")
+        try:
+            locale.setlocale(locale.LC_CTYPE, "C.UTF-8")
+        except locale.Error:
+            pass
+        if libc.iswalpha(0x1EEF):               # "ữ" đã được coi là chữ cái
+            return True
+    return False
+
+
+def load_voice(name):
     import sherpa_onnx as so
-    m = lambda n: os.path.join(HERE, "tts", "piper", n)
-    vits = so.OfflineTtsVitsModelConfig(model=m("vi_VN-vais1000-medium.onnx"), tokens=m("tokens.txt"),
-                                        data_dir=m("espeak-ng-data"))
-    tts = so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(vits=vits, num_threads=4)))
-
-    def make(text, speed):
-        a = tts.generate(text, sid=0, speed=SPEEDS[speed])
-        return a.samples, a.sample_rate
-    return make
-
-
-def load_offline():
-    import sherpa_onnx as so
-    m = lambda n: os.path.join(HERE, "tts", "model", n)
-    cfg = so.OfflineTtsSupertonicModelConfig(
-        duration_predictor=m("duration_predictor.int8.onnx"), text_encoder=m("text_encoder.int8.onnx"),
-        vector_estimator=m("vector_estimator.int8.onnx"), vocoder=m("vocoder.int8.onnx"),
-        tts_json=m("tts.json"), unicode_indexer=m("unicode_indexer.bin"), voice_style=m("voice.bin"))
-    tts = so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(supertonic=cfg, num_threads=4)))
-
-    def make(text, voice, speed):
-        g = so.GenerationConfig()
-        g.sid, g.speed, g.num_steps, g.extra = VOICES[voice][1], SPEEDS[speed], 3, {"lang": "vi"}
-        a = tts.generate(text, g)
-        s, sr = a.samples, a.sample_rate
-        loud = [k for k in range(0, len(s), 80) if abs(s[k]) > 0.01]   # cắt khoảng lặng đầu/cuối câu
-        if loud:
-            s = s[max(0, loud[0] - sr // 20):loud[-1] + sr // 10]
-        return s, sr
-    return make
+    m = lambda *n: os.path.join(HERE, "tts", *n)
+    if not os.path.isfile(os.path.join(VOICE_DIR, name + ".onnx")):
+        raise FileNotFoundError("thiếu file giọng OneAll/voices/%s.onnx" % name)
+    ok = utf8_locale()                          # phải bật trước khi espeak khởi động
+    sys.stderr.write("UTF-8: %s\n" % ("đã bật" if ok else "KHÔNG bật được, giọng sẽ đánh vần"))
+    vits = so.OfflineTtsVitsModelConfig(model=os.path.join(VOICE_DIR, name + ".onnx"),
+                                        tokens=os.path.join(VOICE_DIR, "tokens.txt"),
+                                        data_dir=m("piper", "espeak-ng-data"))
+    return so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(vits=vits, num_threads=4)))
 
 
 def serve():
@@ -231,11 +266,12 @@ def serve():
             make[0] = load_tts()
             while True:
                 c, its, cache, at = box["conf"], box["items"], box["cache"], box["i"]
+                keep = {x[0] for x in its[max(0, at - 1):at + 6]}
                 for k in list(cache):
-                    if k[0] < at - 1:
+                    if k[0] not in keep:
                         cache.pop(k, None)
                 for n in range(at, min(at + (2 if box.get("standby") else 6), len(its))):
-                    k = n, c["voice"], c["speed"]
+                    k = its[n][0], c["voice"], c["speed"]
                     if k not in cache:
                         try:
                             cache[k] = make[0](its[n][0], c["voice"], c["speed"])
@@ -265,7 +301,7 @@ def serve():
         box["standby"] = standby
         if cmd == "play":                      # bắt đầu từ trang đang xem, giữ nguyên giọng đã nạp
             job, items, i = read_job()
-            box.update(items=items, cache={}, i=i)
+            box.update(items=items, i=i)
             st.update(book=job["book"], n=len(items), paused=False)
             standby, began, replay = job.get("standby", False), time.time(), True
         if cmd == "toggle":
@@ -283,7 +319,7 @@ def serve():
             segs, nxt, shown = [], i, -1
             if dev:
                 sdl2.SDL_ClearQueuedAudio(dev)
-        if standby and time.time() - began > 120:
+        if standby and time.time() - began > 600:
             break
         mins = (0, 15, 30, 60)[conf["sleep"]]
         if not standby and mins and time.time() - began > mins * 60:
@@ -292,13 +328,13 @@ def serve():
         while segs and queued <= sum(x[1] for x in segs[1:]):
             segs.pop(0)
         if not standby and not st["paused"]:
-            k = nxt, conf["voice"], conf["speed"]
-            if len(segs) < 2 and k in box["cache"]:
+            k = items[min(nxt, len(items) - 1)][0], conf["voice"], conf["speed"]
+            if len(segs) < 2 and nxt < len(items) and k in box["cache"]:
                 samples, r = box["cache"][k]
                 if not dev:
                     dev = sdl2.SDL_OpenAudioDevice(None, 0, sdl2.SDL_AudioSpec(r, sdl2.AUDIO_S16SYS, 1, 1024), None, 0)
                     rate = r
-                vol = (conf["volume"] + 1) / 4 * 32767
+                vol = 0 if tv_has_sound() else (conf["volume"] + 1) / 4 * 32767
                 pcm = array.array("h", [int(max(-1.0, min(1.0, x)) * vol) for x in samples]).tobytes()
                 if segs:                       # nghỉ giữa câu, nối liền vào hàng chờ
                     pcm = bytes(2 * int(rate * (0.05, 0.25, 0.6)[conf["pause"]])) + pcm
@@ -331,6 +367,9 @@ def serve():
             os.remove(f)
         except OSError:
             pass
+    # thoát thẳng: luồng tạo giọng có thể còn đang chạy, dọn dẹp kiểu thường làm onnxruntime sập
+    sys.stderr.flush()
+    os._exit(0)
 
 
 class Listener:
@@ -366,10 +405,24 @@ class Listener:
             self.proc = p
         return True
 
+    def warm_up(self):
+        """Mở mục đọc sách: bật dịch vụ và nạp giọng sẵn (chưa gắn với truyện nào)."""
+        try:
+            if not alive():
+                # self.warm vẫn False: màn hình thư viện gọi release() liên tục, không được tắt mất
+                self._send(["Xin chào."], 0, "", True)
+        except Exception as e:          # nạp sẵn hỏng thì vẫn phải đọc được sách
+            sys.stderr.write("không nạp sẵn được giọng: %r\n" % e)
+
+    def shutdown(self):
+        """Thoát trình đọc: tắt dịch vụ nếu không đang đọc."""
+        if not self.active:
+            self.stop()
+
     def prepare(self, lines, line, book):
         """Mở truyện: nạp giọng và tạo sẵn câu đầu để bấm Nghe là phát ngay."""
         self.active = self.menu = False
-        self.warm = self._send(lines, line, book, True)
+        self.warm = self._send(lines[:line + 80], line, book, True)
 
     def start(self, lines, line, book):
         if self._send(lines, line, book, False):

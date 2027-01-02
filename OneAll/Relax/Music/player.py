@@ -7,6 +7,7 @@
 - v2.0.6: Radio (src "radio": link luong truc tiep, https di qua relay) va SoundCloud (src "sc": sc_resolver(url) -> link phat qua yt-dlp).
 - Ap dung cai dat: am luong, toc do, EQ (bo loc lavfi), hen gio tat.
 """
+import time
 import os, random, sys, urllib.parse
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -168,6 +169,14 @@ class Player:
         self.sleep_end = mc.sleep_end(self.now(), minutes)
 
     def tick(self):
+        try:                      # tivi đang phát tiếng thì tắt loa máy
+            f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "cast", "heard")
+            mute = os.path.exists(f) and time.time() - os.path.getmtime(f) < 4
+            if mute != getattr(self, "_tvmute", False):
+                self.mpv.set("mute", mute)
+                self._tvmute = mute
+        except Exception:
+            pass
         """Goi dinh ky. Tra True neu vua tat theo hen gio."""
         if self.sleep_end and self.now() >= self.sleep_end:
             self.sleep_end = None
