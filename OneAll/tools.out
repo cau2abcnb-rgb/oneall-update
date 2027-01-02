@@ -1,3 +1,0 @@
-Đã ghi báo cáo: /usr/trimui/lib:/usr/lib:/usr/lib64
-Gửi file này cho người hỗ trợ nếu firmware không được nhận diện hoặc One All vẫn lỗi.
-cat: can't open '/usr/trimui/lib:/usr/lib:/usr/lib64': No such file or directory
